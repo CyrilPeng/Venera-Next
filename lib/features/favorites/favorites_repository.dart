@@ -378,18 +378,35 @@ class FavoritesRepository {
     ]);
   }
 
-  void updateInfo(String folder, FavoriteItem item) {
+  void updateInfo(String folder, FavoriteItem item, {bool updateCover = true}) {
     db.execute(
-      'UPDATE ${_table(folder)} SET name = ?, author = ?, cover_path = ?, tags = ? WHERE id = ? AND type = ?;',
+      'UPDATE ${_table(folder)} SET name = ?, author = ?, '
+      'cover_path = COALESCE(?, cover_path), tags = ? WHERE id = ? AND type = ?;',
       [
         item.name,
         item.author,
-        item.coverPath,
+        updateCover ? item.coverPath : null,
         item.tags.join(','),
         item.id,
         item.type.value,
       ],
     );
+  }
+
+  bool updateCoverIfCurrent(
+    String folder,
+    String id,
+    int type,
+    String previousCover,
+    String time,
+    String cover,
+  ) {
+    db.execute(
+      'UPDATE ${_table(folder)} SET cover_path = ? '
+      'WHERE id = ? AND type = ? AND cover_path = ? AND time = ? AND cover_path <> ?;',
+      [cover, id, type, previousCover, time, cover],
+    );
+    return db.updatedRows > 0;
   }
 
   /// Metadata and tracking time are one logical commit. An unchanged time
@@ -405,7 +422,8 @@ class FavoritesRepository {
       [item.id, item.type.value],
     ).firstOrNull;
     if (row == null) throw StateError('Favorite no longer exists');
-    updateInfo(folder, item);
+    // Cover refresh publishes the address after verifying the new image.
+    updateInfo(folder, item, updateCover: false);
     if (updateTime == null || row['last_update_time'] == updateTime) {
       updateCheckTime(folder, item.id, item.type.value, checkedAt);
       return false;
