@@ -9,7 +9,6 @@ import 'package:venera_next/network/request_scope.dart';
 
 Future<void> Function(String, void Function()) _captureWrite(
   ComicCoverIdentity identity,
-  RequestScope? request,
 ) {
   final source = ComicSource.find(identity.sourceKey);
   final favorites = LocalFavoritesManager.cache;
@@ -28,7 +27,6 @@ Future<void> Function(String, void Function()) _captureWrite(
         );
   return (cover, checkActive) async {
     void check() {
-      request?.check();
       checkActive();
       if (source == null ||
           !identical(ComicSource.find(identity.sourceKey), source)) {
@@ -73,7 +71,7 @@ ComicCoverManager initializeComicCovers(CacheManager cache) {
       final source = ComicSource.find(identity.sourceKey);
       final load = source?.loadComicInfo;
       if (load == null) return null;
-      final publish = _captureWrite(identity, scope);
+      final publish = _captureWrite(identity);
       final response = await load(identity.id);
       scope.check();
       if (!identical(ComicSource.find(identity.sourceKey), source)) {
@@ -98,10 +96,7 @@ ComicCoverManager initializeComicCovers(CacheManager cache) {
       return null;
     }
     final identity = ComicCoverIdentity(sourceKey, id);
-    return manager.captureMetadata(
-      identity,
-      _captureWrite(identity, RequestScope.current),
-    );
+    return manager.captureMetadata(identity, _captureWrite(identity));
   });
   return manager;
 }

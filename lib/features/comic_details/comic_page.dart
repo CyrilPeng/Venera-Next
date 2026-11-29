@@ -924,11 +924,12 @@ class _ComicPageState extends LoadingState<ComicPage, ComicDetails>
   }
 
   String? get _cover {
-    final cover = comic.cover.trim().isNotEmpty ? comic.cover : widget.cover;
-    if (cover == null || cover.trim().isEmpty) {
-      return null;
-    }
-    return cover;
+    // The existing cover stays usable until the refresh publishes a version.
+    final previous = widget.cover;
+    if (previous != null && previous.trim().isNotEmpty) return previous;
+    final historyCover = history?.cover;
+    if (historyCover != null && historyCover.contains('/')) return historyCover;
+    return comic.cover.trim().isEmpty ? null : comic.cover;
   }
 
   CachedImageProvider? get _coverProvider {

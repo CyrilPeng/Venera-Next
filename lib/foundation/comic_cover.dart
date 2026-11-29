@@ -150,9 +150,7 @@ class ComicCoverManager {
       if (record != null) {
         entry.url = record.url;
         entry.cacheKey = record.cacheKey;
-        if (entry.metadataUrl == null) {
-          entry.nextAttempt = record.checkedAt.add(freshness);
-        }
+        entry.nextAttempt = record.checkedAt.add(freshness);
         entry.publish();
       }
     });
@@ -200,15 +198,19 @@ class ComicCoverManager {
     _trim();
   }
 
-  /// Capture before a source request, not after it. A newer request or a closed
-  /// producer invalidates both this publication and its queued database writes.
+  /// Capture before a source request. Its result is a candidate until the
+  /// corresponding image has been decoded and cached by a cover refresh.
   Future<void> Function(String) captureMetadata(
     ComicCoverIdentity identity,
     Future<void> Function(String, void Function()) persist,
   ) {
     final entry = _entry(identity, '');
     final sequence = ++entry.sequence;
+    final request = RequestScope.current;
+    final checkOwner = _captureOwner?.call(identity);
     void check() {
+      request?.check();
+      checkOwner?.call();
       if (_closed ||
           _held ||
           entry.sequence != sequence ||
@@ -222,15 +224,18 @@ class ComicCoverManager {
       if (url.trim().isEmpty || url.startsWith('file://')) return;
       await entry.ready;
       check();
-      await persist(url, check);
-      check();
-      final sameUrl = url == (entry.metadataUrl ?? entry.record?.url);
-      entry.metadataUrl = url;
-      entry.metadataCheckedAt = _now();
-      // Reading details with the same URL has not revalidated the image.
-      if (sameUrl) return;
-      entry.nextAttempt = _now();
-      entry.scope?.cancel();
+      final sameUrl =
+          url == (entry.pendingMetadata?.value.url ?? entry.record?.url);
+      final now = _now();
+      entry.pendingMetadata = (
+        value: ComicCoverMetadata(url, persist),
+        receivedAt: now,
+        checkOwner: checkOwner,
+      );
+      if (!sameUrl) {
+        entry.nextAttempt = now;
+        entry.scope?.cancel();
+      }
       _schedule(entry);
     };
   }
@@ -382,18 +387,25 @@ class ComicCoverManager {
       ownerCheck = _captureOwner?.call(entry.identity);
       check();
       sequence = ++entry.sequence;
+      final pending = entry.pendingMetadata;
+      entry.pendingMetadata = null;
       ComicCoverMetadata? metadata;
-      if (force ||
-          entry.metadataUrl == null ||
-          !entry.metadataCheckedAt!.add(freshness).isAfter(_now())) {
-        metadata = await runZoned(
-          () =>
-              scope.runToCompletion(() => _loadMetadata(entry.identity, scope)),
-          zoneValues: {_metadataZone: true},
-        );
-        check();
+      if (!force &&
+          pending != null &&
+          pending.receivedAt.add(freshness).isAfter(_now())) {
+        try {
+          pending.checkOwner?.call();
+          metadata = pending.value;
+        } on RequestCancelled {
+          // The current source or database must supply a fresh candidate.
+        }
       }
-      final url = metadata?.url ?? entry.metadataUrl ?? entry.url;
+      metadata ??= await runZoned(
+        () => scope.runToCompletion(() => _loadMetadata(entry.identity, scope)),
+        zoneValues: {_metadataZone: true},
+      );
+      check();
+      final url = metadata?.url ?? entry.url;
       if (url.isEmpty || url.startsWith('file://')) {
         throw const FormatException('Invalid cover URL');
       }
@@ -440,8 +452,6 @@ class ComicCoverManager {
       entry.record = record;
       entry.url = url;
       entry.cacheKey = contentKey;
-      entry.metadataUrl = url;
-      entry.metadataCheckedAt = record.checkedAt;
       entry.nextAttempt = record.checkedAt.add(freshness);
       entry.publish();
     } catch (error) {
@@ -494,8 +504,7 @@ class ComicCoverManager {
       _held = false;
       _preparation = null;
       for (final entry in _entries.values.toList()) {
-        entry.metadataUrl = null;
-        entry.metadataCheckedAt = null;
+        entry.pendingMetadata = null;
         entry.nextAttempt = _now();
         _schedule(entry);
       }
@@ -559,8 +568,12 @@ class _CoverEntry extends ChangeNotifier {
   final ComicCoverIdentity identity;
   String url;
   String? cacheKey;
-  String? metadataUrl;
-  DateTime? metadataCheckedAt;
+  ({
+    ComicCoverMetadata value,
+    DateTime receivedAt,
+    void Function()? checkOwner,
+  })?
+  pendingMetadata;
   CoverCacheRecord? record;
   late Future<void> ready;
   int leases = 0;

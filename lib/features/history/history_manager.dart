@@ -764,7 +764,6 @@ class HistoryManager with ChangeNotifier {
         return await updateMetadata(
           title: comicDetails.title,
           subtitle: comicDetails.subTitle ?? '',
-          cover: comicDetails.cover,
         );
       } catch (e, s) {
         Log.error("History", "Exception while refreshing history info: $e\n$s");

@@ -4,7 +4,7 @@
 
 Online comic covers can change on the source website. The app displays the existing cover first and validates only covers currently on screen. Successful validation replaces the image. The default interval is 24 hours, with at most two concurrent updates. Scrolling away, hiding the page or backgrounding the app stops presentation-related updates for that cover. Failed attempts retain the old image and can retry after five minutes while visible.
 
-Opening details, refreshing comic information or checking for updates publishes a new cover URL to existing favorites and history for that comic. Cover publication preserves favorite order, timestamps, tags and reading progress.
+Opening details, refreshing comic information or checking for updates records the new cover URL reported by the source. The app checks the image when the cover is visible or you refresh it manually. The URL in existing favorites and history changes only after the image can be decoded and cached. If the check fails, the old image remains available, including covers cached before the upgrade. Cover updates preserve favorite order, timestamps, tags and reading progress.
 
 Choose **Refresh cover** from the menu at the top right of the comic details page to fetch the current cover URL and image immediately. The menu button shows progress and the app reports success or failure. A failed attempt leaves the previous cover available.
 

@@ -1,10 +1,45 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sqlite3/sqlite3.dart';
+import 'package:venera_next/features/favorites/favorites_api.dart';
 import 'package:venera_next/foundation/comic_type.dart';
 
 import 'support/favorites_manager_fixture.dart';
 
 void main() {
+  test(
+    'follow checks preserve the cover until a validated replacement',
+    () async {
+      await withFavoritesManager((manager) async {
+        const candidate = 'https://fixture.invalid/new.png';
+        await manager.createFolder('A');
+        await manager.addComic('A', managerFavorite('comic'));
+        await manager.prepareTableForFollowUpdates('A');
+        final publish = manager.captureCoverUpdate('comic', ComicType.local);
+
+        final updated = await manager.applyFollowUpdate(
+          'A',
+          FavoriteItem(
+            id: 'comic',
+            name: 'New title',
+            coverPath: candidate,
+            author: '',
+            type: ComicType.local,
+            tags: const [],
+          ),
+          '2026-11-29',
+          generation: manager.connectionGeneration,
+          checkActive: () {},
+        );
+        expect(updated, isTrue);
+        expect(manager.getFolderComics('A').single.title, 'New title');
+        expect(manager.getFolderComics('A').single.cover, 'cover-comic.jpg');
+
+        await publish(candidate, () {});
+        expect(manager.getFolderComics('A').single.cover, candidate);
+      });
+    },
+  );
+
   test(
     'cover publication updates all captured references while preserving every other column',
     () async {

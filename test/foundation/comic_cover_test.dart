@@ -7,6 +7,7 @@ import 'package:venera_next/components/comic_cover.dart';
 import 'package:venera_next/foundation/cache_manager.dart';
 import 'package:venera_next/foundation/comic_cover.dart';
 import 'package:venera_next/foundation/cover_cache_record.dart';
+import 'package:venera_next/foundation/image_provider/cached_image.dart';
 import 'package:venera_next/network/images.dart';
 import 'package:venera_next/network/request_scope.dart';
 
@@ -100,9 +101,69 @@ void main() {
         published = true;
       })(f.url);
       await pumpEventQueue();
-      expect(published, true);
+      expect(published, false);
       expect(lease.snapshot.cacheKey, key);
       expect(f.imageCalls, 1);
+    },
+  );
+
+  test(
+    'a failed candidate from details keeps a legacy cached cover across reopening',
+    () async {
+      final f = CoverCacheFixture();
+      final previousUrl = f.url;
+      final previousBytes = f.bytes;
+      await f.cache.writeCache(
+        '$previousUrl@${_id.sourceKey}@${_id.id}',
+        previousBytes,
+      );
+      expect(await f.cache.readCoverRecord(_id.storageKey), isNull);
+
+      var savedUrl = previousUrl;
+      f.url = 'https://fixture.invalid/unavailable.png';
+      f.bytes = Uint8List.fromList('<html>not an image</html>'.codeUnits);
+      final receive = f.manager.captureMetadata(_id, (url, check) async {
+        check();
+        savedUrl = url;
+      });
+      await receive(f.url);
+      expect(savedUrl, previousUrl);
+
+      final lease = f.manager.acquire(_id, savedUrl);
+      try {
+        await expectLater(f.manager.refresh(_id, savedUrl), throwsA(anything));
+        expect(f.imageCalls, 2);
+        expect(f.metadataCalls, 1);
+        expect(lease.snapshot.url, previousUrl);
+        expect(f.publications, isEmpty);
+        expect(savedUrl, previousUrl);
+      } finally {
+        lease.release();
+      }
+      await f.manager.dispose();
+      await f.cache.dispose();
+
+      final previousCache = CacheManager.instance;
+      final reopened = CacheManager.open(
+        dataPath: f.root.path,
+        cacheRoot: f.root.path,
+      );
+      CacheManager.instance = reopened;
+      addTearDown(() async {
+        await reopened.dispose();
+        CacheManager.instance = previousCache;
+      });
+      final chunks = StreamController<ImageChunkEvent>.broadcast();
+      addTearDown(chunks.close);
+      expect(await reopened.readCoverRecord(_id.storageKey), isNull);
+      expect(
+        await CachedImageProvider(
+          savedUrl,
+          sourceKey: _id.sourceKey,
+          cid: _id.id,
+        ).load(chunks, () {}),
+        previousBytes,
+      );
     },
   );
 
@@ -293,6 +354,11 @@ void main() {
         first('https://fixture.invalid/old.png'),
         throwsA(isA<RequestCancelled>()),
       );
+      expect(saved, isEmpty);
+      final lease = f.manager.acquire(_id, f.url);
+      addTearDown(lease.release);
+      await coverChanged(lease, (snapshot) => snapshot.cacheKey != null);
+      expect(lease.snapshot.url, 'https://fixture.invalid/new.png');
       expect(saved, ['https://fixture.invalid/new.png']);
       expect(f.metadataCalls, 0);
     },
