@@ -16,7 +16,18 @@
         "kind": "monthly"
       }
     ],
-    "love": [],
+    "love": [
+      {
+        "name": "爱发电用户_c85e8",
+        "tier": 10,
+        "kind": "monthly"
+      },
+      {
+        "name": "爱发电用户_7b169",
+        "tier": 10,
+        "kind": "monthly"
+      }
+    ],
     "historical": []
   }
 }
