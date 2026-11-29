@@ -2,13 +2,6 @@
   "schemaVersion": 1,
   "graceDays": 2,
   "oneTimeMinimum": 30,
-  "allowPlainRemark": true,
-  "remarkPrefixes": [
-    "公开昵称：",
-    "公开昵称:",
-    "鸣谢昵称：",
-    "鸣谢昵称:"
-  ],
   "planTiers": {},
   "profiles": {}
 }

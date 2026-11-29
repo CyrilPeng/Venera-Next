@@ -23,8 +23,6 @@ def _config(**overrides) -> afdian.SyncConfig:
     values = {
         "grace_days": 2,
         "one_time_minimum": Decimal("30"),
-        "allow_plain_remark": True,
-        "remark_prefixes": ("公开昵称：", "公开昵称:"),
         "plan_tiers": {"p10": 10, "p30": 30, "p80": 80, "p200": 200},
         "profiles": {},
     }
@@ -45,12 +43,13 @@ def _plan(plan_id: str, price: int, expire: str) -> dict:
 def _sponsor(
     user_id: str,
     *,
+    name: str = "Sponsor",
     started: str,
     current_plan: dict | None = None,
     plans: list[dict] | None = None,
 ) -> dict:
     return {
-        "user": {"user_id": user_id, "name": f"Afdian {user_id}"},
+        "user": {"user_id": user_id, "name": name},
         "first_pay_time": _timestamp(started),
         "last_pay_time": _timestamp(started),
         "current_plan": current_plan or {"name": ""},
@@ -60,7 +59,7 @@ def _sponsor(
 
 def _order(
     user_id: str,
-    remark: str,
+    remark: str = "",
     *,
     plan_id: str = "",
     amount: str = "30.00",
@@ -117,24 +116,6 @@ class AfdianSponsorSyncTest(unittest.TestCase):
         payload = json.loads(captured[0][0].data.decode("utf-8"))
         self.assertEqual(payload["params"], '{"a":333}')
 
-    def test_remark_requires_an_explicit_safe_public_name(self) -> None:
-        strict = _config(allow_plain_remark=False)
-        self.assertEqual(
-            afdian.extract_display_name("公开昵称：Venera Friend", strict),
-            "Venera Friend",
-        )
-        self.assertIsNone(afdian.extract_display_name("普通留言", strict))
-        self.assertIsNone(
-            afdian.extract_display_name("公开昵称：https://example.com", strict)
-        )
-
-        permissive = _config(allow_plain_remark=True)
-        self.assertEqual(
-            afdian.extract_display_name("直接填写的昵称", permissive),
-            "直接填写的昵称",
-        )
-        self.assertIsNone(afdian.extract_display_name("第一行\n第二行", permissive))
-
     def test_sync_classifies_active_historical_and_one_time_sponsors(self) -> None:
         active_plan = _plan("p200", 200, "2026-08-01T00:00:00")
         recently_expired = _plan("p80", 80, "2026-07-21T00:00:00")
@@ -142,39 +123,61 @@ class AfdianSponsorSyncTest(unittest.TestCase):
         sponsor_rows = [
             _sponsor(
                 "active",
+                name="Studio",
                 started="2025-01-01T00:00:00",
                 current_plan=active_plan,
                 plans=[active_plan],
             ),
             _sponsor(
                 "grace",
+                name="  Grace  ",
                 started="2025-02-01T00:00:00",
                 current_plan=recently_expired,
                 plans=[recently_expired],
             ),
             _sponsor(
                 "historical",
+                name="Past",
                 started="2025-03-01T00:00:00",
                 plans=[historical_plan],
             ),
-            _sponsor("one-time", started="2025-04-01T00:00:00"),
+            _sponsor("one-time", name="One Time", started="2025-04-01T00:00:00"),
             _sponsor(
-                "private",
+                "empty-name",
+                name=" ",
                 started="2025-05-01T00:00:00",
                 current_plan=_plan("p30", 30, "2026-08-01T00:00:00"),
             ),
+            _sponsor(
+                "love",
+                name="Love Supporter",
+                started="2025-05-01T00:00:00",
+                current_plan=_plan("unmapped-p10", 10, "2026-08-01T00:00:00"),
+            ),
+            _sponsor(
+                "past-love",
+                name="Past Love Supporter",
+                started="2025-06-01T00:00:00",
+                plans=[_plan("p10", 10, "2026-05-01T00:00:00")],
+            ),
+            _sponsor(
+                "downgraded",
+                name="Past Higher-tier Supporter",
+                started="2025-07-01T00:00:00",
+                current_plan=_plan("p10", 10, "2026-08-01T00:00:00"),
+                plans=[historical_plan],
+            ),
         ]
         order_rows = [
-            _order("active", "Studio", plan_id="p200", amount="200.00"),
-            _order("grace", "公开昵称：Grace", plan_id="p80", amount="80.00"),
+            _order("active", "公开昵称：", plan_id="p200", amount="200.00"),
+            _order("one-time", "付款附言", amount="50.00"),
+            _order("empty-name", "公开昵称：旧称", plan_id="p30"),
             _order(
-                "historical",
-                "公开昵称：Past",
-                plan_id="p80",
-                amount="80.00",
+                "love",
+                "非公开备注",
+                plan_id="p10",
+                amount="10.00",
             ),
-            _order("one-time", "One Time", amount="50.00"),
-            _order("private", "", plan_id="p30", amount="30.00"),
         ]
         config = _config(
             profiles={
@@ -190,10 +193,17 @@ class AfdianSponsorSyncTest(unittest.TestCase):
             order_rows,
             config,
             now=datetime(2026, 7, 22, 12, tzinfo=afdian.SHANGHAI),
+            one_time_public_user_ids=frozenset({"one-time"}),
         )
 
         records = {record["name"]: record for record in result.payload["sponsors"]}
-        self.assertEqual(set(records), {"Studio", "Grace", "Past", "One Time"})
+        self.assertEqual(
+            set(records),
+            {
+                "Studio", "Grace", "Past", "One Time", "Love Supporter",
+                "Past Love Supporter", "Past Higher-tier Supporter",
+            },
+        )
         self.assertEqual(records["Studio"]["status"], "active")
         self.assertEqual(records["Studio"]["tier"], 200)
         self.assertEqual(records["Studio"]["url"], "https://example.com")
@@ -201,8 +211,81 @@ class AfdianSponsorSyncTest(unittest.TestCase):
         self.assertEqual(records["Past"]["status"], "historical")
         self.assertEqual(records["Past"]["endedAt"], "2026-06-01")
         self.assertEqual(records["One Time"]["kind"], "oneTime")
+        self.assertEqual(records["Love Supporter"]["tier"], 10)
+        self.assertEqual(records["Love Supporter"]["status"], "active")
+        self.assertEqual(records["Past Love Supporter"]["tier"], 10)
+        self.assertEqual(records["Past Love Supporter"]["status"], "historical")
+        self.assertEqual(records["Past Higher-tier Supporter"]["tier"], 80)
+        self.assertEqual(records["Past Higher-tier Supporter"]["status"], "historical")
+        self.assertEqual(records["Past Higher-tier Supporter"]["endedAt"], "2026-06-01")
         self.assertEqual(result.skipped_without_name, 1)
+        self.assertEqual(result.unknown_plan_ids, ())
         generate_sponsors.parse_source(result.payload)
+
+    def test_one_time_acknowledgement_requires_consent_and_successful_order(self) -> None:
+        users = {
+            "approved": "Supporter",
+            "unapproved": "Supporter",
+            "unpaid": "Unpaid",
+            "under-minimum": "Under minimum",
+        }
+        result = afdian.build_sponsor_source(
+            [
+                _sponsor(
+                    user_id,
+                    name=name,
+                    started=f"2026-07-{day:02}T00:00:00",
+                    current_plan=(
+                        _plan("p10", 10, "2026-08-01T00:00:00")
+                        if user_id == "approved"
+                        else None
+                    ),
+                )
+                for day, (user_id, name) in enumerate(users.items(), start=1)
+            ],
+            [
+                _order("approved"),
+                _order("unapproved", "公开昵称：Other supporter"),
+                _order("unpaid", status=1),
+                _order("under-minimum", amount="29.99"),
+            ],
+            _config(),
+            now=datetime(2026, 7, 22, tzinfo=afdian.SHANGHAI),
+            one_time_public_user_ids=frozenset({"approved", "unpaid", "under-minimum"}),
+        )
+
+        self.assertEqual(
+            result.payload["sponsors"],
+            [{
+                "name": "Supporter",
+                "tier": 30,
+                "status": "historical",
+                "kind": "oneTime",
+                "startedAt": "2026-07-01",
+            }],
+        )
+
+    def test_distinct_accounts_with_the_same_nickname_are_both_published(self) -> None:
+        plan = _plan("p30", 30, "2026-08-01T00:00:00")
+        first = _sponsor(
+            "first", name="小明", started="2026-07-01T00:00:00", current_plan=plan
+        )
+        second = _sponsor(
+            "second", name="小明", started="2026-07-02T00:00:00", current_plan=plan
+        )
+        result = afdian.build_sponsor_source(
+            [first, second, first],
+            [],
+            _config(),
+            now=datetime(2026, 7, 22, tzinfo=afdian.SHANGHAI),
+        )
+
+        parsed = generate_sponsors.parse_source(result.payload)
+        public = json.loads(
+            generate_sponsors.render_public_json(generate_sponsors.build_sections(parsed))
+        )
+        expected_entry = {"name": "小明", "tier": 30, "kind": "monthly"}
+        self.assertEqual(public["sections"]["current"], [expected_entry, expected_entry])
 
     def test_price_fallback_recognizes_tiers_without_plan_mapping(self) -> None:
         plan = _plan("unknown-plan", 30, "2026-08-01T00:00:00")
@@ -214,7 +297,7 @@ class AfdianSponsorSyncTest(unittest.TestCase):
                     current_plan=plan,
                 )
             ],
-            [_order("fallback", "Fallback", plan_id="unknown-plan")],
+            [],
             _config(plan_tiers={}),
             now=datetime(2026, 7, 22, tzinfo=afdian.SHANGHAI),
         )
@@ -233,7 +316,7 @@ class AfdianSponsorSyncTest(unittest.TestCase):
                     current_plan=plan,
                 )
             ],
-            [_order("quarterly", "Quarterly", plan_id="quarterly", amount="90")],
+            [],
             _config(plan_tiers={}),
             now=datetime(2026, 7, 22, tzinfo=afdian.SHANGHAI),
         )
@@ -242,14 +325,19 @@ class AfdianSponsorSyncTest(unittest.TestCase):
         self.assertEqual(result.payload["sponsors"][0]["monthlyAmount"], 30)
 
     def test_existing_public_names_cannot_disappear_silently(self) -> None:
-        previous = {
-            "schemaVersion": 1,
-            "sponsors": [{"name": "Existing"}],
-        }
-        current = {"schemaVersion": 1, "sponsors": []}
+        for before, after in ((1, 0), (2, 1)):
+            with self.subTest(before=before, after=after):
+                previous = {
+                    "schemaVersion": 1,
+                    "sponsors": [{"name": "Existing"}] * before,
+                }
+                current = {
+                    "schemaVersion": 1,
+                    "sponsors": [{"name": "Existing"}] * after,
+                }
 
-        with self.assertRaisesRegex(ValueError, "Existing"):
-            afdian._validate_removals(previous, current)
+                with self.assertRaisesRegex(ValueError, "Existing"):
+                    afdian._validate_removals(previous, current)
 
 
 if __name__ == "__main__":

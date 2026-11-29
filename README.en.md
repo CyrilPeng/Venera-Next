@@ -11,7 +11,7 @@
   ![License](https://img.shields.io/badge/License-GPL--3.0-10B981?style=flat-square)
   <br>
   [![Downloads](https://img.shields.io/github/downloads/CyrilPeng/venera-next/total?style=flat-square&color=2ea44f&logo=github)](https://tooomm.github.io/github-release-stats/?user=CyrilPeng&repo=venera-next)
-  [![Afdian](https://img.shields.io/badge/Afdian-Sponsor-ff69b4?style=flat-square)](https://ifdian.net/a/cyril)
+  [![Afdian](https://img.shields.io/badge/Afdian-Sponsor-ff69b4?style=flat-square)](https://ifdian.net/a/cyril/plan)
 
   <a href="https://trendshift.io/repositories/140830?utm_source=repository-badge&amp;utm_medium=badge&amp;utm_campaign=badge-repository-140830" target="_blank" rel="noopener noreferrer"><img src="https://trendshift.io/api/badge/repositories/140830" alt="VeneraNext repository badge on Trendshift" width="250" height="55" /></a>
   <a href="https://trendshift.io/repositories/140830?utm_source=trendshift-badge&amp;utm_medium=badge&amp;utm_campaign=badge-trendshift-140830" target="_blank" rel="noopener noreferrer"><img src="https://trendshift.io/api/badge/trendshift/repositories/140830/daily?language=Dart" alt="VeneraNext daily Dart ranking on Trendshift" width="250" height="55" /></a>
@@ -57,9 +57,9 @@
 
 This fork focuses on fewer interruptions and more reading: Waterfall mode scrolls across chapters without leaving the reader, long-pressing Favorite skips the folder picker, and nighttime and E-Ink devices get their own reading adjustments. Local import, offline downloads, reading statistics, and multi-device sync make finding comics, reading them, and following ongoing series easier.
 
-Venera's JavaScript extensions, local reading, search and categories, favorites, downloads, and source-dependent login, comments, and ratings remain available.
+The app supports Venera-compatible JavaScript extensions, local reading, search, categories, favorites, and downloads. Login, comments, and ratings depend on the comic source.
 
-The interface supports Simplified Chinese, Traditional Chinese, English, German and Japanese. Choose a language in **Settings → App → Language**. The default project README remains Chinese. German and Japanese are included in stable releases starting with `v1.18.5`.
+The interface supports Simplified Chinese, Traditional Chinese, English, German and Japanese. Choose a language in **Settings → App → Language**.
 
 **Quick links:** [Install](#download-and-installation) · [Usage](#usage-guide) · [Write a source](doc/api/comic_source.en.md) · [JavaScript API](doc/api/js.en.md) · [Changelog](CHANGELOG.md)
 
@@ -116,7 +116,7 @@ A fresh install creates this folder automatically (named "追更" by default). T
 - **Favorites gallery and search shortcuts**: switch favorites to a cover gallery, save frequent author/tag searches as shortcuts, and browse saved images per comic.
 
 <a id="core-venera-capabilities-retained"></a>
-### 2.4 Core Venera capabilities retained
+### 2.4 Core features
 
 - **Extensible sources:** use JavaScript to provide search, aggregate search, exploration pages, categories, rankings, and tag translation.
 - **Flexible reading:** Gallery pagination, scrolling within a chapter, zoom, and multi-image layouts, with touch, keyboard, and mobile volume-key controls.
@@ -179,7 +179,7 @@ See [Windows Distribution](doc/distribution/windows.en.md) for installer, portab
 <a id="harmonyos"></a>
 ### 3.4 HarmonyOS
 
-Download the HarmonyOS package from Assets on the [latest stable Release](https://github.com/CyrilPeng/Venera-Next/releases/latest). Starting with `v1.18.5`, HarmonyOS shares the version and release schedule of the other platforms. Public attachments can be downloaded directly without signing in to GitHub:
+Download the HAP package from Assets on the [latest stable release](https://github.com/CyrilPeng/Venera-Next/releases/latest).
 
 | File | Description | Recommended for |
 |---|---|---|
@@ -201,7 +201,7 @@ Download the package matching your distribution and architecture from the [lates
 
 Replace `xxx` with the actual version in the downloaded filename. RPM and AppImage packages are available for both x86_64 and ARM64. Use `uname -m` to check your architecture.
 
-Linux packages are built on Ubuntu 22.04 with a glibc 2.35 baseline. The current stable AppImage includes GTK 3 and WebKitGTK 4.1, so no separate GTK/WebKit installation is needed. It still requires host glibc 2.35 or newer and compatible OpenGL/EGL graphics drivers. See [Linux Installation and Distribution](doc/distribution/linux.en.md) for dependencies, FUSE troubleshooting, and distribution compatibility.
+Linux packages are built on Ubuntu 22.04 and require glibc 2.35 or newer. The AppImage bundles GTK 3 and WebKitGTK 4.1 and requires compatible OpenGL/EGL graphics drivers. See [Linux Installation and Distribution](doc/distribution/linux.en.md) for dependencies, FUSE troubleshooting, and distribution compatibility.
 
 <a id="ios"></a>
 ### 3.6 iOS
@@ -237,7 +237,7 @@ Download `VeneraNext-xxx.dmg` from the [latest stable release](https://github.co
 - **Preloading:** adjust the image preload count in Settings → Reading to prepare upcoming images and reduce waits. Loading more images also uses more data and memory.
 - **Resume:** progress stores the chapter and page, and Waterfall records the chapter you are actually reading. Ascending/descending on the details page only changes the list display.
 - **Separate reader settings:** enable device-specific or per-comic settings so you do not have to readjust them each time.
-- **v1.18.4:** lock the reader menu from its toolbar and unlock with the small edge lock; page turns, scrolling, and zoom remain available. Vertical Continuous and Waterfall provide Crop white side borders, off by default. Turning it off restores the complete display; original files, downloads, and exports remain intact. See [side margins and cropping](doc/user/reader_width.en.md).
+- Lock the reader menu from its toolbar and unlock it with the small lock at the edge. Page turns, scrolling, and zoom are available while the menu is locked. Vertical Continuous and Waterfall offer Crop white side borders, off by default. Turning it off restores the complete display. Cropping only affects the display. See [side margins and cropping](doc/user/reader_width.en.md).
 
 | Single-page view | Split double-page view |
 |---|---|
@@ -260,7 +260,7 @@ Download `VeneraNext-xxx.dmg` from the [latest stable release](https://github.co
 <a id="favorites-read-later-and-update-tracking"></a>
 ### 5.4 Favorites, Read Later, and update tracking
 
-`v1.18.4` provides Select comics in the wide-screen toolbar or narrow-screen More menu and adds Sort subfolders. Select All, Invert Selection, and Deselect appear in the toolbar when space permits, and desktop Escape exits selection or search. The comic-detail favorite panel uses the full available height and keeps New Folder on the right of its fixed toolbar. See [favorite folders and bulk actions](doc/user/favorite_folders.en.md).
+To select comics, use the toolbar on wide screens or the More menu on narrow screens. You can also sort subfolders. Select All, Invert Selection, and Deselect appear in the toolbar when space permits. Press Escape on desktop to exit selection or search. The comic-detail favorite panel uses the full available height and keeps New Folder on the right of its fixed toolbar. See [favorite folders and bulk actions](doc/user/favorite_folders.en.md).
 
 - **Favorites:** tap Favorite on the details page to open the panel and pick a local folder or the source account (extension-dependent). The favorites page supports list and cover-gallery layouts (auto or 2–6 columns).
 - **Quick Favorite:** long-press Favorite on the details page to add the comic directly to the selected local folder, which defaults to the Follow Updates folder. Change the target in Settings → Local Favorites → Quick Favorite.
@@ -307,7 +307,7 @@ Remote CBZ/ZIP/7Z/CB7 archives must be extracted on the server or restored local
 <a id="keyword-blocking"></a>
 ### 5.8 Keyword blocking
 
-Manage comic and comment keywords separately in **Settings → Explore**. `v1.18.4` provides **Contains text**, **Whole word**, **Exact tag**, and per-rule case settings. Try sample text before saving, or click a comic list's hidden count to view reasons and edit a rule. **Whole word** is recommended for short abbreviations such as `BL` to avoid matching `black`; existing rules retain their original behavior.
+Manage comic and comment keywords separately in **Settings → Explore**. Choose **Contains text**, **Whole word**, or **Exact tag**, and set case sensitivity for each rule. Try sample text before saving, or click a comic list's hidden count to view reasons and edit a rule. Choose **Whole word** for short abbreviations such as `BL` to avoid matching `black`.
 
 See [keyword blocking and match reasons](doc/user/keyword_blocking.en.md) for examples and backup compatibility.
 
@@ -325,7 +325,7 @@ See [keyword blocking and match reasons](doc/user/keyword_blocking.en.md) for ex
 
 Chinese editions: [漫画源编写指南](doc/api/comic_source.zh.md) · [JavaScript API](doc/api/js.zh.md) · [本地调试](doc/development/source_debugging.zh.md).
 
-This fork continues to maintain Venera-compatible extension interfaces. Waterfall, split spreads, and night dimming are reader responsibilities. Extensions supply stable comic/chapter IDs, correctly ordered chapters and images, and valid update dates; they do not need separate rules for every reader mode.
+The extension API is compatible with Venera. The reader handles Waterfall mode, split spreads, and night dimming. For all reading modes, extensions supply stable comic and chapter IDs, correctly ordered chapters and images, and valid update dates.
 
 <a id="faq"></a>
 ## 7. FAQ
@@ -361,7 +361,7 @@ Run `winget upgrade --id CyrilPeng.VeneraNext --exact`. Public-source availabili
 ## 8. Developer resources
 
 - [Build and Development](doc/development/build.en.md): Flutter/Rust, locked dependencies, tests, and releases.
-- [HarmonyOS Builds and Releases](doc/development/harmonyos_releases.en.md): same-source bundled releases, independent SDK, unsigned HAP and optional device reports.
+- [HarmonyOS Builds and Releases](doc/development/harmonyos_releases.en.md) covers the build environment, HAP verification, and release process.
 - [Contributing](CONTRIBUTING.en.md) · [Dependency Governance](doc/development/dependencies.en.md).
 - [Windows Distribution](doc/distribution/windows.en.md) · [Headless Mode](doc/user/headless.en.md).
 - [Security Policy](SECURITY.md) · [Code of Conduct](CODE_OF_CONDUCT.md) · [Documentation Index](doc/README.en.md).
@@ -395,9 +395,9 @@ Network reading uses extensions compatible with the JavaScript API. Users are re
 <a id="sponsors"></a>
 ## 11. Sponsors
 
-VeneraNext is maintained as a personal-interest project and is not operated for profit. If it helps with your daily reading, you can support ongoing maintenance through [Afdian](https://ifdian.net/a/cyril).
+VeneraNext is free and open source, and voluntary donations support ongoing maintenance. We recommend the [¥30/month tier on Afdian](https://ifdian.net/a/cyril/plan).
 
-Sponsorship status is synchronized periodically through the Afdian API. To request public acknowledgement, put `公开昵称：Your name` in the order remark. Orders without an explicit public name are not displayed.
+Your Afdian nickname appears under Current Sponsors in the app and on GitHub while your ¥30/month sponsorship is active. The ¥10/month tier has its own list. You can contact the maintainer to have your name removed.
 
 See [SPONSORS.md](SPONSORS.md) for the sponsor list and display policy.
 

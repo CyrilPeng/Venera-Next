@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:venera_next/app_shell/home_page.dart';
+import 'package:venera_next/components/gesture.dart';
 import 'package:venera_next/components/tv_navigation.dart';
 import 'package:venera_next/features/favorites/favorites_manager.dart';
 import 'package:venera_next/features/favorites/favorites_scope.dart';
@@ -12,6 +13,7 @@ import 'package:venera_next/features/follow_updates/follow_updates_scope.dart';
 import 'package:venera_next/features/history/history.dart';
 import 'package:venera_next/features/history/history_scope.dart';
 import 'package:venera_next/features/local_comics/local_comics.dart';
+import 'package:venera_next/features/settings/settings_page.dart';
 import 'package:venera_next/features/sync/sync.dart';
 import 'package:venera_next/foundation/app.dart';
 import 'package:venera_next/foundation/appdata.dart';
@@ -34,8 +36,25 @@ Finder get _editor => find.widgetWithText(AppBar, 'Customize home');
 Finder _toggle(String id) =>
     find.descendant(of: _module(id), matching: find.byType(SwitchListTile));
 
+Finder _shortcut(String label) => find.widgetWithText(TextButton, label);
+Finder get _layoutToggle =>
+    find.widgetWithText(SwitchListTile, 'Show home layout shortcut');
+
 Future<void> _open(WidgetTester tester) async {
-  await tester.tap(find.widgetWithText(TextButton, 'Customize home'));
+  await tester.tap(_shortcut('Customize home'));
+  await tester.pumpAndSettle();
+  expect(_editor, findsOneWidget);
+}
+
+Future<void> _openFromSettings(
+  WidgetTester tester,
+  NavigatorState navigator,
+) async {
+  navigator.push<void>(MaterialPageRoute(builder: (_) => const SettingsPage()));
+  await tester.pumpAndSettle();
+  await tester.tap(find.text('Appearance'));
+  await tester.pumpAndSettle();
+  await tester.tap(find.widgetWithText(ListTile, 'Customize home'));
   await tester.pumpAndSettle();
   expect(_editor, findsOneWidget);
 }
@@ -50,7 +69,7 @@ Future<void> _save(WidgetTester tester) async {
     await tester.runAsync(() => Future<void>.delayed(Duration.zero));
     await tester.pump(const Duration(milliseconds: 50));
   }
-  expect(editor, findsNothing, reason: 'Saving should return to the homepage');
+  expect(editor, findsNothing, reason: 'Saving should close the layout editor');
   await tester.pumpAndSettle();
 }
 
@@ -67,17 +86,20 @@ class _ReadCountingHistory extends HistoryManager {
 
 void main() {
   testWidgets(
-    'home layout saves drag, hides history, and restores using TV input',
+    'hiding home layout moves sponsorship below the modules until restored',
     (tester) async {
       final directory = Directory.systemTemp.createTempSync(
         'venera-home-layout-',
       );
       App.dataPath = App.cachePath = directory.path;
       appdata.settings['language'] = 'en-US';
-      tester.view.physicalSize = const Size(375, 740);
+      tester.view.physicalSize = const Size(640, 740);
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.resetPhysicalSize);
       addTearDown(tester.view.resetDevicePixelRatio);
+      final navigatorKey = GlobalKey<NavigatorState>();
+      final sponsor = _shortcut('Sponsor the project');
+      final layoutShortcut = _shortcut('Customize home');
 
       final history = _ReadCountingHistory();
       final pictures = ImageFavoriteManager.create(history: history);
@@ -115,6 +137,7 @@ void main() {
             child: DataSyncScope(
               controller: sync,
               child: MaterialApp(
+                navigatorKey: navigatorKey,
                 builder: (_, child) => TvNavigation(enabled: tv, child: child!),
                 home: const Scaffold(body: HomePage()),
               ),
@@ -132,6 +155,16 @@ void main() {
         await tester.pumpWidget(app());
         await tester.pumpAndSettle();
         expect(find.byType(HistorySummary), findsOneWidget);
+        expect(sponsor.hitTestable(), findsOneWidget);
+        expect(layoutShortcut.hitTestable(), findsOneWidget);
+        expect(
+          tester.getCenter(sponsor).dy,
+          equals(tester.getCenter(layoutShortcut).dy),
+        );
+        expect(
+          tester.getCenter(sponsor).dx,
+          lessThan(tester.getCenter(layoutShortcut).dx),
+        );
         expect(
           tester.getTopLeft(find.text('History')).dy,
           lessThan(tester.getTopLeft(find.text('Read later · 0')).dy),
@@ -141,14 +174,16 @@ void main() {
           of: _module('image-favorites'),
           matching: find.byType(ReorderableDragStartListener),
         );
-        final start = tester.getCenter(drag);
-        final gesture = await tester.startGesture(start);
-        await gesture.moveBy(const Offset(0, -24));
-        await tester.pump(const Duration(milliseconds: 250));
-        await gesture.moveTo(
-          Offset(start.dx, tester.getTopLeft(_module('history')).dy - 8),
-        );
+        await tester.ensureVisible(drag);
         await tester.pumpAndSettle();
+        final start = tester.getCenter(drag, warnIfMissed: true);
+        final firstRow = tester.getRect(_module('history'));
+        final destination = Offset(start.dx, firstRow.top - firstRow.height);
+        final gesture = await tester.startGesture(start);
+        for (var step = 1; step <= 6; step++) {
+          await gesture.moveTo(Offset.lerp(start, destination, step / 6)!);
+          await tester.pump(const Duration(milliseconds: 60));
+        }
         await gesture.up();
         await tester.pumpAndSettle();
         expect(
@@ -156,8 +191,36 @@ void main() {
           lessThan(tester.getTopLeft(_module('read-later')).dy),
         );
         await tester.tap(_toggle('history'));
+        await tester.ensureVisible(_layoutToggle);
+        await tester.tap(_layoutToggle);
         await _save(tester);
         expect(find.byType(HistorySummary), findsNothing);
+        expect(layoutShortcut, findsNothing);
+        await tester.ensureVisible(sponsor);
+        await tester.pumpAndSettle();
+        expect(sponsor.hitTestable(), findsOneWidget);
+        final lastCard = find.widgetWithText(ClickInkWell, 'Comic Source');
+        expect(
+          tester.getTopLeft(sponsor).dy - tester.getBottomLeft(lastCard).dy,
+          inInclusiveRange(0, 24),
+        );
+
+        tester.view.physicalSize = const Size(640, 360);
+        await tester.pumpAndSettle();
+        expect(sponsor.hitTestable(), findsNothing);
+        await tester.scrollUntilVisible(
+          sponsor,
+          140,
+          scrollable: find.byType(Scrollable).first,
+        );
+        await tester.pumpAndSettle();
+        expect(sponsor.hitTestable(), findsOneWidget);
+        expect(
+          tester.getTopLeft(sponsor).dy - tester.getBottomLeft(lastCard).dy,
+          inInclusiveRange(0, 24),
+        );
+        tester.view.physicalSize = const Size(640, 740);
+        await tester.pumpAndSettle();
 
         final readsWhileHidden = history.recentReads;
         final comic = History(
@@ -182,29 +245,46 @@ void main() {
         await tester.runAsync(() async {
           appdata.settings[HomePreferences.moduleOrder.key] = <String>[];
           appdata.settings[HomePreferences.hiddenModules.key] = <String>[];
+          appdata.settings[HomePreferences.showLayoutShortcut.key] = true;
           await appdata.loadDataForTesting(directory.path);
         });
         await tester.pumpWidget(app(tv: true));
         await tester.pumpAndSettle();
         expect(find.byType(HistorySummary), findsNothing);
+        expect(layoutShortcut, findsNothing);
         expect(
           tester.getTopLeft(find.text('Image Favorites')).dy,
           lessThan(tester.getTopLeft(find.text('Read later · 0')).dy),
         );
-        await _open(tester);
+        final navigator = navigatorKey.currentState!;
+        await _openFromSettings(tester, navigator);
         expect(find.byType(ReorderableDragStartListener), findsNothing);
+        expect(tester.widget<SwitchListTile>(_layoutToggle).value, isFalse);
+        expect(
+          find.widgetWithText(SwitchListTile, 'Sponsor the project'),
+          findsNothing,
+        );
         for (final id in _modules.where((id) => id != 'history')) {
           await tester.ensureVisible(_toggle(id));
           await tester.tap(_toggle(id));
           await tester.pump();
         }
         await _save(tester);
+        navigator.popUntil((route) => route.isFirst);
+        await tester.pumpAndSettle();
         for (final id in _modules) {
           expect(_module(id), findsNothing);
         }
         expect(find.text('Search'), findsOneWidget);
         expect(find.text('Sync Data'), findsOneWidget);
-        await _open(tester);
+        expect(layoutShortcut, findsNothing);
+        expect(sponsor.hitTestable(), findsOneWidget);
+        final syncTile = find.widgetWithText(ListTile, 'Sync Data');
+        expect(
+          tester.getTopLeft(sponsor).dy - tester.getBottomLeft(syncTile).dy,
+          inInclusiveRange(0, 24),
+        );
+        await _openFromSettings(tester, navigator);
         await tester.tap(
           find.widgetWithText(OutlinedButton, 'Restore defaults'),
         );
@@ -222,14 +302,21 @@ void main() {
         await tester.sendKeyEvent(LogicalKeyboardKey.select);
         await tester.pumpAndSettle();
         await _save(tester);
+        navigator.popUntil((route) => route.isFirst);
+        await tester.pumpAndSettle();
 
         expect(find.byType(HistorySummary), findsOneWidget);
+        expect(layoutShortcut.hitTestable(), findsOneWidget);
+        expect(sponsor.hitTestable(), findsOneWidget);
+        expect(
+          tester.getBottomLeft(sponsor).dy,
+          lessThan(tester.getTopLeft(find.text('Read later · 0')).dy),
+        );
         expect(
           tester.getTopLeft(find.text('Read later · 0')).dy,
           lessThan(tester.getTopLeft(find.text('History')).dy),
         );
         expect(history.find(comic.id, comic.type)?.page, 8);
-        expect(tester.takeException(), isNull);
       } finally {
         await tester.pumpWidget(const SizedBox());
         await tester.runAsync(() async {

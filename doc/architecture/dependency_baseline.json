@@ -664,6 +664,7 @@
     "features/settings/data_sync_schedule_fields.dart",
     "features/settings/debug.dart",
     "features/settings/explore_settings.dart",
+    "features/settings/home_layout.dart",
     "features/settings/keyword_blocking.dart",
     "features/settings/local_favorites.dart",
     "features/settings/local_storage_settings.dart",

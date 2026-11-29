@@ -46,6 +46,8 @@ class GenerateSponsorsTest(unittest.TestCase):
                 ),
                 _monthly("Later current", 80, "2026-02-01"),
                 _monthly("Earlier current", 30, "2025-02-01"),
+                _monthly("Current love", 10, "2026-02-01"),
+                _monthly("Past love", 10, "2025-03-01", status="historical"),
                 _monthly(
                     "Historical monthly",
                     80,
@@ -80,13 +82,27 @@ class GenerateSponsorsTest(unittest.TestCase):
         public = json.loads(sponsors.render_public_json(sections))
         self.assertEqual(public["schemaVersion"], 2)
         self.assertEqual(public["sections"]["featured"][0]["name"], "Higher featured")
-        self.assertEqual(len(public["sponsors"]), 6)
+        self.assertEqual(
+            public["sections"]["love"],
+            [
+                {"name": "Past love", "tier": 10, "kind": "monthly"},
+                {"name": "Current love", "tier": 10, "kind": "monthly"},
+            ],
+        )
+        legacy_sections = (
+            public["sections"]["featured"]
+            + public["sections"]["current"]
+            + public["sections"]["historical"]
+        )
+        self.assertEqual(public["sponsors"], legacy_sections)
+        self.assertEqual(len(legacy_sections), 6)
+        self.assertTrue(all(item["tier"] in {30, 80, 200} for item in legacy_sections))
 
     def test_source_rejects_non_public_and_inconsistent_entries(self) -> None:
         invalid_payloads = [
             {
                 "schemaVersion": 1,
-                "sponsors": [_monthly("Private tier", 10, "2026-01-01")],
+                "sponsors": [_monthly("Unknown tier", 20, "2026-01-01")],
             },
             {
                 "schemaVersion": 1,
@@ -132,6 +148,7 @@ class GenerateSponsorsTest(unittest.TestCase):
                     "2025-01-01",
                     status="historical",
                 ),
+                _monthly("Love Supporter", 10, "2025-01-01"),
             ],
         }
         sections = sponsors.build_sections(sponsors.parse_source(payload))
@@ -142,6 +159,9 @@ class GenerateSponsorsTest(unittest.TestCase):
         self.assertIn("## 历史赞助者", markdown)
         self.assertIn("👑 **[Featured Studio]", markdown)
         self.assertIn("**Past Supporter**", markdown)
+        love_section = markdown.split("<details>", 1)[1].split("</details>", 1)[0]
+        self.assertIn("<summary>¥10/月爱心赞助</summary>", love_section)
+        self.assertIn("Love Supporter", love_section)
 
         readme = (
             "before\n"

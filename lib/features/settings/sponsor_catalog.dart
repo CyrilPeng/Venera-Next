@@ -1,21 +1,20 @@
 enum SponsorKind { monthly, oneTime }
 
-enum SponsorSection { featured, current, historical }
-
 class Sponsor {
   const Sponsor({required this.name, required this.tier, required this.kind});
 
-  factory Sponsor.fromJson(Object? value) {
+  factory Sponsor.fromJson(Object? value, {bool loveTier = false}) {
     if (value is! Map) {
       throw const FormatException("Sponsor must be an object");
     }
     var name = value["name"];
     var tier = value["tier"];
     var kind = value["kind"] ?? "monthly";
+    final validTiers = loveTier ? const {10} : const {30, 80, 200};
     if (name is! String || name.trim().isEmpty) {
       throw const FormatException("Sponsor name must be a non-empty string");
     }
-    if (tier is! int || !const {30, 80, 200}.contains(tier)) {
+    if (tier is! int || !validTiers.contains(tier)) {
       throw const FormatException("Sponsor tier is invalid");
     }
     if (kind != "monthly" && kind != "oneTime") {
@@ -39,6 +38,7 @@ class SponsorCatalog {
   const SponsorCatalog({
     required this.featured,
     required this.current,
+    this.love = const [],
     required this.historical,
   });
 
@@ -54,6 +54,7 @@ class SponsorCatalog {
       return SponsorCatalog(
         featured: _parseList(sections["featured"], "featured"),
         current: _parseList(sections["current"], "current"),
+        love: _parseList(sections["love"], "love"),
         historical: _parseList(sections["historical"], "historical"),
       );
     }
@@ -76,17 +77,12 @@ class SponsorCatalog {
 
   final List<Sponsor> current;
 
+  final List<Sponsor> love;
+
   final List<Sponsor> historical;
 
-  bool get isEmpty => featured.isEmpty && current.isEmpty && historical.isEmpty;
-
-  List<Sponsor> section(SponsorSection section) {
-    return switch (section) {
-      SponsorSection.featured => featured,
-      SponsorSection.current => current,
-      SponsorSection.historical => historical,
-    };
-  }
+  bool get isEmpty =>
+      featured.isEmpty && current.isEmpty && love.isEmpty && historical.isEmpty;
 
   static List<Sponsor> _parseList(Object? value, String field) {
     if (value == null) {
@@ -95,6 +91,10 @@ class SponsorCatalog {
     if (value is! List) {
       throw FormatException("Sponsor section $field must be a list");
     }
-    return List.unmodifiable(value.map(Sponsor.fromJson));
+    return List.unmodifiable(
+      value.map(
+        (sponsor) => Sponsor.fromJson(sponsor, loveTier: field == "love"),
+      ),
+    );
   }
 }

@@ -1,9 +1,10 @@
 """Synchronize the normalized sponsor source from Afdian OpenAPI.
 
-Secrets are read from ``AFDIAN_USER_ID`` and ``AFDIAN_API_TOKEN``. The script
-never writes Afdian user IDs, order IDs, avatars, or raw order data to disk.
-Only sponsors who supplied a valid public nickname in a successful order
-remark are eligible for publication.
+Secrets are read from ``AFDIAN_USER_ID`` and ``AFDIAN_API_TOKEN``. Public names
+come from the sponsor's Afdian account. For one-time acknowledgements, record
+consenting supporters in ``AFDIAN_ONE_TIME_PUBLIC_USER_IDS`` (comma-separated
+Afdian user IDs). The script never writes user IDs, avatars, or raw order data
+to the public catalog.
 """
 
 from __future__ import annotations
@@ -12,8 +13,8 @@ import argparse
 import hashlib
 import json
 import os
-import sys
 import time
+from collections import Counter
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from decimal import Decimal, InvalidOperation
@@ -28,8 +29,8 @@ CONFIG_PATH = ROOT / ".github" / "data" / "afdian_sync.json"
 OUTPUT_PATH = ROOT / ".github" / "data" / "sponsors.json"
 
 AFDIAN_API_ROOT = "https://ifdian.net/api/open"
-PUBLIC_TIERS = {30, 80, 200}
-ALL_TIERS = {10, 30, 80, 200}
+LOVE_TIER = 10
+MONTHLY_TIERS = {LOVE_TIER, 30, 80, 200}
 SHANGHAI = ZoneInfo("Asia/Shanghai")
 
 
@@ -41,8 +42,6 @@ class AfdianApiError(RuntimeError):
 class SyncConfig:
     grace_days: int
     one_time_minimum: Decimal
-    allow_plain_remark: bool
-    remark_prefixes: tuple[str, ...]
     plan_tiers: dict[str, int]
     profiles: dict[str, dict[str, object]]
 
@@ -97,15 +96,6 @@ def load_config(path: Path = CONFIG_PATH) -> SyncConfig:
     one_time_minimum = _decimal(payload.get("oneTimeMinimum", 30))
     if one_time_minimum is None or one_time_minimum <= 0:
         raise ValueError("oneTimeMinimum must be a positive number")
-    allow_plain_remark = payload.get("allowPlainRemark", False)
-    if not isinstance(allow_plain_remark, bool):
-        raise ValueError("allowPlainRemark must be a boolean")
-
-    raw_prefixes = payload.get("remarkPrefixes", [])
-    if not isinstance(raw_prefixes, list) or not all(
-        isinstance(prefix, str) and prefix for prefix in raw_prefixes
-    ):
-        raise ValueError("remarkPrefixes must be a list of non-empty strings")
 
     raw_plan_tiers = payload.get("planTiers", {})
     if not isinstance(raw_plan_tiers, dict):
@@ -114,7 +104,7 @@ def load_config(path: Path = CONFIG_PATH) -> SyncConfig:
     for plan_id, tier in raw_plan_tiers.items():
         if not isinstance(plan_id, str) or not plan_id:
             raise ValueError("planTiers keys must be non-empty plan IDs")
-        if type(tier) is not int or tier not in ALL_TIERS:
+        if type(tier) is not int or tier not in MONTHLY_TIERS:
             raise ValueError("planTiers values must be 10, 30, 80, or 200")
         plan_tiers[plan_id] = tier
 
@@ -136,8 +126,6 @@ def load_config(path: Path = CONFIG_PATH) -> SyncConfig:
     return SyncConfig(
         grace_days=grace_days,
         one_time_minimum=one_time_minimum,
-        allow_plain_remark=allow_plain_remark,
-        remark_prefixes=tuple(raw_prefixes),
         plan_tiers=plan_tiers,
         profiles=profiles,
     )
@@ -246,23 +234,9 @@ class AfdianClient:
                 )
 
 
-def extract_display_name(remark: object, config: SyncConfig) -> str | None:
-    value = _non_empty_string(remark)
-    if value is None:
-        return None
-    name: str | None = None
-    for prefix in config.remark_prefixes:
-        if value.startswith(prefix):
-            name = value[len(prefix) :].splitlines()[0].strip()
-            break
-    if (
-        name is None
-        and config.allow_plain_remark
-        and "\n" not in value
-        and "\r" not in value
-    ):
-        name = value
-    if not name or len(name) > 40:
+def _account_nickname(value: object) -> str | None:
+    name = _non_empty_string(value)
+    if name is None or len(name) > 40 or len(name.splitlines()) != 1:
         return None
     if any(ord(character) < 32 for character in name):
         return None
@@ -277,10 +251,8 @@ def _plan_monthly_amount(plan: dict[str, object]) -> Decimal | None:
         return None
     pay_month = _int(plan.get("pay_month")) or 1
     normalized = amount / pay_month
-    if normalized in {Decimal(tier) for tier in ALL_TIERS}:
+    if normalized in MONTHLY_TIERS:
         return normalized
-    if amount in {Decimal(tier) for tier in ALL_TIERS}:
-        return amount
     return amount
 
 
@@ -297,7 +269,7 @@ def _tier_for_plan(
         return config.plan_tiers[plan_id], amount
     if amount is not None and amount == amount.to_integral_value():
         inferred = int(amount)
-        if inferred in ALL_TIERS:
+        if inferred in MONTHLY_TIERS:
             return inferred, amount
     if plan_id:
         unknown_plan_ids.add(plan_id)
@@ -340,25 +312,26 @@ def build_sponsor_source(
     config: SyncConfig,
     *,
     now: datetime,
+    one_time_public_user_ids: frozenset[str] = frozenset(),
 ) -> SyncResult:
     if now.tzinfo is None:
         raise ValueError("now must be timezone-aware")
     now = now.astimezone(SHANGHAI)
-    orders_by_user: dict[str, list[dict[str, object]]] = {}
-    display_names: dict[str, str] = {}
+    qualifying_one_time_users: set[str] = set()
     for order in order_rows:
-        if not _valid_order(order):
-            continue
         user_id = _non_empty_string(order.get("user_id"))
-        if user_id is None:
-            continue
-        orders_by_user.setdefault(user_id, []).append(order)
-        if user_id not in display_names:
-            display_name = extract_display_name(order.get("remark"), config)
-            if display_name:
-                display_names[user_id] = display_name
+        if (
+            user_id is not None
+            and user_id in one_time_public_user_ids
+            and _valid_order(order)
+            and not _non_empty_string(order.get("plan_id"))
+            and (_int(order.get("product_type")) or 0) == 0
+            and (_decimal(order.get("total_amount")) or Decimal(0))
+            >= config.one_time_minimum
+        ):
+            qualifying_one_time_users.add(user_id)
 
-    records: list[dict[str, object]] = []
+    records_by_user: dict[str, dict[str, object]] = {}
     unknown_plan_ids: set[str] = set()
     skipped_without_name = 0
     for sponsor in sponsor_rows:
@@ -366,14 +339,9 @@ def build_sponsor_source(
         if not isinstance(user, dict):
             continue
         user_id = _non_empty_string(user.get("user_id"))
-        if user_id is None:
-            continue
-        original_name = display_names.get(user_id)
-        if original_name is None:
-            skipped_without_name += 1
+        if user_id is None or user_id in records_by_user:
             continue
 
-        user_orders = orders_by_user.get(user_id, [])
         plans = sponsor.get("sponsor_plans")
         if not isinstance(plans, list):
             plans = []
@@ -386,28 +354,38 @@ def build_sponsor_source(
             if isinstance(current_plan, dict)
             else None
         )
+
+        recognized_plans: list[tuple[int, int | None]] = []
+        for plan in [*plans, current_plan]:
+            tier, _ = _tier_for_plan(plan, config, unknown_plan_ids)
+            if tier is not None and isinstance(plan, dict):
+                recognized_plans.append((tier, _int(plan.get("expire_time"))))
+
+        has_one_time_acknowledgement = user_id in qualifying_one_time_users
+        if not (recognized_plans or has_one_time_acknowledgement):
+            continue
+
+        higher_plans = [plan for plan in recognized_plans if plan[0] != LOVE_TIER]
+        # Keep the existing acknowledgement when a higher-tier sponsor switches
+        # to the ¥10 tier. Publish only one record per Afdian account.
+        historical_plans = higher_plans or (
+            [] if has_one_time_acknowledgement else recognized_plans
+        )
         active = (
-            current_tier in PUBLIC_TIERS
+            current_tier is not None
+            and (
+                current_tier != LOVE_TIER
+                or not (higher_plans or has_one_time_acknowledgement)
+            )
             and current_expire is not None
             and datetime.fromtimestamp(current_expire, SHANGHAI)
             + timedelta(days=config.grace_days)
             >= now
         )
 
-        recognized_plans: list[tuple[int, Decimal | None, int | None]] = []
-        for plan in [*plans, current_plan]:
-            tier, amount = _tier_for_plan(plan, config, unknown_plan_ids)
-            if tier in PUBLIC_TIERS and isinstance(plan, dict):
-                recognized_plans.append((tier, amount, _int(plan.get("expire_time"))))
-
-        one_time_eligible = any(
-            not _non_empty_string(order.get("plan_id"))
-            and (_int(order.get("product_type")) or 0) == 0
-            and (_decimal(order.get("total_amount")) or Decimal(0))
-            >= config.one_time_minimum
-            for order in user_orders
-        )
-        if not active and not recognized_plans and not one_time_eligible:
+        original_name = _account_nickname(user.get("name"))
+        if original_name is None:
+            skipped_without_name += 1
             continue
 
         started_at = (
@@ -440,13 +418,13 @@ def build_sponsor_source(
                 "monthlyAmount": monthly_amount,
                 **profile_fields,
             }
-        elif recognized_plans:
-            tier = max(plan[0] for plan in recognized_plans)
+        elif historical_plans:
+            tier = max(plan[0] for plan in historical_plans)
             profile_result = _profile_fields(original_name, config, featured=False)
             if profile_result is None:
                 continue
             name, _ = profile_result
-            expire_times = [plan[2] for plan in recognized_plans if plan[2]]
+            expire_times = [expire for _, expire in historical_plans if expire]
             ended_at = (
                 _timestamp_date(max(expire_times))
                 if expire_times
@@ -475,10 +453,11 @@ def build_sponsor_source(
                 "kind": "oneTime",
                 "startedAt": started_at,
             }
-        records.append(record)
+        records_by_user[user_id] = record
 
-    records.sort(
-        key=lambda record: (str(record["startedAt"]), str(record["name"]).casefold())
+    records = sorted(
+        records_by_user.values(),
+        key=lambda record: (str(record["startedAt"]), str(record["name"]).casefold()),
     )
     payload: dict[str, object] = {"schemaVersion": 1, "sponsors": records}
     return SyncResult(
@@ -498,16 +477,16 @@ def _validate_removals(previous: object, current: dict[str, object]) -> None:
     new_records = current.get("sponsors")
     if not isinstance(old_records, list) or not isinstance(new_records, list):
         return
-    old_names = {
+    old_names = Counter(
         record.get("name")
         for record in old_records
         if isinstance(record, dict) and isinstance(record.get("name"), str)
-    }
-    new_names = {
+    )
+    new_names = Counter(
         record.get("name")
         for record in new_records
         if isinstance(record, dict) and isinstance(record.get("name"), str)
-    }
+    )
     missing = sorted(old_names - new_names)
     if missing:
         raise ValueError(
@@ -546,6 +525,11 @@ def main() -> None:
         raise SystemExit("AFDIAN_USER_ID and AFDIAN_API_TOKEN are required")
 
     config = load_config()
+    one_time_public_user_ids = frozenset(
+        value.strip()
+        for value in os.environ.get("AFDIAN_ONE_TIME_PUBLIC_USER_IDS", "").split(",")
+        if value.strip()
+    )
     now = datetime.fromisoformat(args.as_of) if args.as_of else datetime.now(SHANGHAI)
     if now.tzinfo is None:
         now = now.replace(tzinfo=SHANGHAI)
@@ -553,8 +537,14 @@ def main() -> None:
     client = AfdianClient(user_id, token)
     client.ping()
     sponsor_rows = client.query_all("query-sponsor")
-    order_rows = client.query_all("query-order")
-    result = build_sponsor_source(sponsor_rows, order_rows, config, now=now)
+    order_rows = client.query_all("query-order") if one_time_public_user_ids else []
+    result = build_sponsor_source(
+        sponsor_rows,
+        order_rows,
+        config,
+        now=now,
+        one_time_public_user_ids=one_time_public_user_ids,
+    )
 
     previous = _read_json(OUTPUT_PATH)
     if not args.allow_removal:
@@ -565,7 +555,7 @@ def main() -> None:
     print(f"Afdian orders fetched: {result.order_count}")
     print(f"Public sponsors generated: {result.published_count}")
     print(
-        f"Sponsors skipped without an explicit public nickname: {result.skipped_without_name}"
+        f"Sponsors skipped without a valid Afdian nickname: {result.skipped_without_name}"
     )
     if result.unknown_plan_ids:
         print(

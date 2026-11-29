@@ -103,7 +103,15 @@ abstract final class AppearancePreferences {
 abstract final class HomePreferences {
   static const moduleOrder = StringListPreference('homeModuleOrder');
   static const hiddenModules = StringListPreference('hiddenHomeModules');
-  static const all = <Preference<Object>>[moduleOrder, hiddenModules];
+  static const showLayoutShortcut = BoolPreference(
+    'showHomeLayoutShortcut',
+    true,
+  );
+  static const all = <Preference<Object>>[
+    moduleOrder,
+    hiddenModules,
+    showLayoutShortcut,
+  ];
 }
 
 abstract final class DiscoveryPreferences {

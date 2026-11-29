@@ -12,7 +12,7 @@ on:
         type: boolean
         default: true
       allow_removal:
-        description: "允许移除已有公开昵称，仅在人工确认后启用"
+        description: "发布时允许替换或移除已有公开昵称，核对预览后启用"
         required: true
         type: boolean
         default: false
@@ -31,6 +31,7 @@ jobs:
     env:
       AFDIAN_USER_ID: ${{ secrets.AFDIAN_USER_ID }}
       AFDIAN_API_TOKEN: ${{ secrets.AFDIAN_API_TOKEN }}
+      AFDIAN_ONE_TIME_PUBLIC_USER_IDS: ${{ secrets.AFDIAN_ONE_TIME_PUBLIC_USER_IDS }}
     steps:
       - name: 检出仓库
         uses: actions/checkout@v7
@@ -53,7 +54,7 @@ jobs:
       - name: 从爱发电同步赞助数据
         run: |
           args=()
-          if [ "${{ inputs.allow_removal }}" = "true" ]; then
+          if [ "${{ inputs.dry_run }}" = "true" ] || [ "${{ inputs.allow_removal }}" = "true" ]; then
             args+=(--allow-removal)
           fi
           python3 .github/scripts/sync_afdian_sponsors.py "${args[@]}"
