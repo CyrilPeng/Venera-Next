@@ -112,7 +112,7 @@ class _SponsorsPageState extends State<SponsorsPage> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Text(
-                'This project is free and open source. Voluntary donations help keep it updated.'
+                'VeneraNext is open source, ad-free, and always free to use. Every donation helps the developer maintain the project for longer.'
                     .tl,
               ),
               const SizedBox(height: 12),
@@ -121,7 +121,7 @@ class _SponsorsPageState extends State<SponsorsPage> {
                 icon: const Icon(Icons.open_in_new),
                 iconAlignment: IconAlignment.end,
                 label: Text(
-                  'Afdian · ¥30/month recommended'.tl,
+                  'Sponsor on Afdian'.tl,
                   textAlign: TextAlign.center,
                 ),
               ),

@@ -1,14 +1,13 @@
-"""Generate public sponsor data and repository acknowledgements.
+"""Build the project homepage, sponsor page, and public sponsor catalog.
 
-The normalized source is synchronized from Afdian OpenAPI into
-``.github/data/sponsors.json``. Public sponsors use the following fields:
+The normalized export uses the following fields:
 
 - name: public display name
 - tier: earned display tier (10, 30, 80, or 200)
 - status: active or historical
 - kind: monthly or oneTime
 - startedAt: first sponsorship date (YYYY-MM-DD)
-- endedAt: required for historical monthly sponsors
+- endedAt: required for historical monthly sponsors outside the CNY 10 tier
 - monthlyAmount: required for monthly sponsors; used to order featured sponsors
 - url/image/imageAlt: optional promotion for active tier-200 sponsors only
 
@@ -22,16 +21,26 @@ from __future__ import annotations
 import argparse
 import html
 import json
-import sys
+import time
+from collections import Counter
 from dataclasses import dataclass
 from datetime import date
 from pathlib import Path
+from string import Template
+from urllib.error import HTTPError
 from urllib.parse import urlparse
+from urllib.request import Request, urlopen
 
 ROOT = Path(__file__).resolve().parents[2]
-SOURCE_PATH = ROOT / ".github" / "data" / "sponsors.json"
-JSON_OUTPUT_PATH = ROOT / "sponsors.json"
-MARKDOWN_OUTPUT_PATH = ROOT / "SPONSORS.md"
+SITE_URL = "https://cyrilpeng.github.io/Venera-Next/"
+LEGACY_PATH = ROOT / "sponsors.json"
+SITE_SOURCE = ROOT / "site"
+STATIC_SITE_FILES = {
+    "index.html": SITE_SOURCE / "index.html",
+    "site.css": SITE_SOURCE / "site.css",
+    "assets/icon.svg": ROOT / "assets" / "Venera-Next.svg",
+    "assets/reader-home.jpg": SITE_SOURCE / "assets" / "reader-home.jpg",
+}
 README_LABELS = {
     ROOT / "README.md": "置顶赞助",
     ROOT / "README.en.md": "Featured sponsors",
@@ -46,6 +55,12 @@ LOVE_TIER = 10
 VALID_TIERS = {LOVE_TIER, 30, 80, 200}
 VALID_STATUSES = {"active", "historical"}
 VALID_KINDS = {"monthly", "oneTime"}
+SECTION_TIERS = {
+    "featured": {200},
+    "current": {30, 80},
+    "love": {LOVE_TIER},
+    "historical": {30, 80, 200},
+}
 ALLOWED_FIELDS = {
     "name",
     "tier",
@@ -178,7 +193,7 @@ def parse_source(payload: object) -> list[Sponsor]:
                 )
             if status == "active" and ended_at is not None:
                 raise ValueError(f"sponsors[{index}] is active and cannot have endedAt")
-            if status == "historical" and ended_at is None:
+            if status == "historical" and tier != LOVE_TIER and ended_at is None:
                 raise ValueError(
                     f"sponsors[{index}] is historical monthly and requires endedAt"
                 )
@@ -221,10 +236,6 @@ def parse_source(payload: object) -> list[Sponsor]:
             )
         )
     return sponsors
-
-
-def load_source(path: Path = SOURCE_PATH) -> list[Sponsor]:
-    return parse_source(json.loads(_read_text(path)))
 
 
 def build_sections(sponsors: list[Sponsor]) -> SponsorSections:
@@ -293,91 +304,6 @@ def render_public_json(sections: SponsorSections) -> str:
     return json.dumps(payload, ensure_ascii=False, indent=2) + "\n"
 
 
-def _escape_markdown(value: str) -> str:
-    escaped = value.replace("\\", "\\\\")
-    for character in "*_[]<>`":
-        escaped = escaped.replace(character, f"\\{character}")
-    return escaped
-
-
-def _markdown_sponsor(sponsor: Sponsor) -> str:
-    name = _escape_markdown(sponsor.name)
-    if sponsor.url:
-        name = f"[{name}]({sponsor.url})"
-    if sponsor.tier >= 80:
-        name = f"**{name}**"
-    if sponsor.tier == 200:
-        name = f"👑 {name}"
-    detail = "一次性赞助" if sponsor.kind == "oneTime" else f"¥{sponsor.tier} 档"
-    return f"- {name}（{detail}）"
-
-
-def _markdown_section(sponsors: tuple[Sponsor, ...]) -> str:
-    if not sponsors:
-        return "*暂无*"
-    return "\n".join(_markdown_sponsor(sponsor) for sponsor in sponsors)
-
-
-def render_sponsors_markdown(sections: SponsorSections) -> str:
-    return f"""# 赞助者名单
-
-感谢每一位支持 VeneraNext 持续维护的赞助者 ❤️
-
-名单分为置顶赞助、当前赞助者、¥10/月爱心赞助和历史赞助者。停止赞助后仍会保留昵称，赞助者可以随时申请修改昵称或取消展示。
-
-VeneraNext 免费开源，靠自愿赞助维持更新。欢迎在爱发电选择[推荐的 ¥30/月档位](https://ifdian.net/a/cyril/plan)，支持项目维护。
-
-<!-- 此文件根据爱发电 API 同步结果自动生成，请勿直接编辑名单。 -->
-
----
-
-## 置顶赞助
-
-{_markdown_section(sections.featured)}
-
-## 当前赞助者
-
-{_markdown_section(sections.current)}
-
-<details>
-<summary>¥10/月爱心赞助</summary>
-
-{_markdown_section(sections.love)}
-
-</details>
-
-## 历史赞助者
-
-{_markdown_section(sections.historical)}
-
----
-
-## 赞助档位
-
-- **推荐 ¥30/月 · 加入鸣谢**会在应用和 GitHub 赞助名单的「当前赞助者」中展示爱发电昵称。
-- **¥10/月 · 爱心赞助**的爱发电昵称列在独立的「¥10/月爱心赞助」名单中，停止赞助后仍保留。
-- **¥80/月 · 殿堂发电**包含 ¥30 档的鸣谢权益，昵称加粗展示。符合项目方向的 Bug 反馈或功能建议会优先查看和回复，但不保证采纳或实现。
-- **¥200/月 · 置顶赞助**包含 ¥80 档权益，赞助期间在名单中置顶并添加 👑 标识。经沟通确认内容合规后，可以在 README 顶部展示 Logo 或横幅。
-- 选择**一次性赞助**且单次实付达到 ¥30 后，可以联系作者申请公开鸣谢。经本人确认后，爱发电昵称会列入历史赞助区域。
-
-## 展示与排序规则
-
-- 当前有效的 ¥200/月赞助进入置顶区域，按实际月赞助金额从高到低排序，同金额按开始赞助时间排序。
-- 当前有效的 ¥30/月和 ¥80/月赞助进入当前赞助区域，按开始赞助时间排序。
-- ¥10/月爱心赞助名单收录当前与历史爱心档赞助者，按首次赞助时间排序。每个账号只列一次，转为 ¥10/月后仍保留已有的更高档鸣谢。
-- 已停止的 ¥30/月及以上档位和符合条件的一次性赞助进入历史赞助区域，按首次赞助时间排序。
-- ¥80 档在当前和历史区域中保留加粗样式，¥200 档在历史区域中保留 👑 标识；停止 ¥200 档赞助后会撤下 README 宣传内容。
-- “永久保留”表示停止赞助后不会自动移除；赞助者仍可随时申请修改昵称或取消公开展示。
-- 公开鸣谢使用爱发电账号昵称。昵称需符合社区规范，作者保留调整权。
-
-## 宣传与维护边界
-
-- README 宣传位仅面向当前有效的 ¥200/月赞助，并会明确标注为置顶赞助，不代表项目官方合作或背书。
-- Logo、横幅和链接均需人工审核，不接受漫画源、内容分发、侵权内容、博彩、成人内容或其他与项目维护边界冲突的推广。
-- Issue 优先关注权益不适用于漫画源、源站内容及其他超出本仓库维护范围的问题。
-"""
-
-
 def _featured_html(sponsor: Sponsor) -> str:
     name = html.escape(sponsor.name)
     url = html.escape(sponsor.url, quote=True) if sponsor.url else None
@@ -390,6 +316,34 @@ def _featured_html(sponsor: Sponsor) -> str:
     if url:
         return f'<a href="{url}">{content}</a>'
     return content
+
+
+def _html_section(sponsors: tuple[Sponsor, ...]) -> str:
+    if not sponsors:
+        return "<p>暂无</p>"
+    entries = []
+    for sponsor in sponsors:
+        name = html.escape(sponsor.name)
+        if sponsor.tier >= 80:
+            name = f"<strong>{name}</strong>"
+        if sponsor.url:
+            name = f'<a href="{html.escape(sponsor.url, quote=True)}">{name}</a>'
+        if sponsor.tier == 200:
+            name = f"👑 {name}"
+        label = "一次性赞助" if sponsor.kind == "oneTime" else f"¥{sponsor.tier} 档"
+        entries.append(f"<li>{name} <small>{label}</small></li>")
+    return "<ul>\n" + "\n".join(entries) + "\n</ul>"
+
+
+def render_sponsors_html(sections: SponsorSections) -> str:
+    template = Template(_read_text(SITE_SOURCE / "sponsors.template.html"))
+    return template.substitute(
+        featured=_html_section(sections.featured),
+        current=_html_section(sections.current),
+        love_count=len(sections.love),
+        love=_html_section(sections.love),
+        historical=_html_section(sections.historical),
+    )
 
 
 def render_readme_featured(
@@ -422,54 +376,117 @@ def replace_marked_block(content: str, replacement: str) -> str:
     return content[:start] + block + content[end:]
 
 
-def generated_outputs() -> dict[Path, str]:
-    sections = build_sections(load_source())
-    return {
-        JSON_OUTPUT_PATH: render_public_json(sections),
-        MARKDOWN_OUTPUT_PATH: render_sponsors_markdown(sections),
-        **{
-            path: replace_marked_block(
-                _read_text(path), render_readme_featured(sections, label)
-            )
-            for path, label in README_LABELS.items()
-        },
-    }
+def readme_updates(sections: SponsorSections) -> dict[str, str]:
+    updates = {}
+    for path, label in README_LABELS.items():
+        current = _read_text(path)
+        updated = replace_marked_block(current, render_readme_featured(sections, label))
+        if updated != current:
+            updates[path.name] = updated
+    return updates
 
 
-def _check_outputs(outputs: dict[Path, str]) -> bool:
-    changed = [path for path, content in outputs.items() if _read_text(path) != content]
-    if not changed:
-        print("Sponsor outputs are up to date.")
-        return True
-    for path in changed:
-        print(f"Outdated generated sponsor file: {path.relative_to(ROOT)}", file=sys.stderr)
-    return False
+def public_names(payload: object) -> Counter[str]:
+    if not isinstance(payload, dict) or payload.get("schemaVersion") != 2:
+        raise ValueError("Expected a version 2 public sponsor catalog")
+    sections = payload.get("sections")
+    if not isinstance(sections, dict) or sections.keys() != SECTION_TIERS.keys():
+        raise ValueError("Public sponsor catalog must contain all four sections")
+    names: Counter[str] = Counter()
+    for section, tiers in SECTION_TIERS.items():
+        records = sections[section]
+        if not isinstance(records, list):
+            raise ValueError(f"Public sponsor section {section} must be a list")
+        for record in records:
+            if not isinstance(record, dict) or set(record) != {"name", "tier", "kind"}:
+                raise ValueError(f"Invalid sponsor record in {section}")
+            name = record["name"]
+            if (
+                not isinstance(name, str) or not name.strip()
+                or type(record["tier"]) is not int or record["tier"] not in tiers
+                or record["kind"] not in ("monthly", "oneTime")
+            ):
+                raise ValueError(f"Invalid sponsor fields in {section}")
+            names[name] += 1
+    return names
 
 
-def _write_outputs(outputs: dict[Path, str]) -> None:
-    changed = 0
-    for path, content in outputs.items():
-        if _read_text(path) == content:
-            continue
-        path.write_text(content, encoding="utf-8")
-        changed += 1
-        print(f"Generated {path.relative_to(ROOT)}")
-    if changed == 0:
-        print("Sponsor outputs are already up to date.")
-
-
-def main() -> None:
-    parser = argparse.ArgumentParser()
-    parser.add_argument(
-        "--check",
-        action="store_true",
-        help="fail when generated sponsor files are out of date",
+def _read_published_file(filename: str, *, allow_missing: bool = False) -> bytes | None:
+    request = Request(
+        f"{SITE_URL}{filename}?v={time.time_ns()}",
+        headers={"Cache-Control": "no-cache"},
     )
-    args = parser.parse_args()
-    outputs = generated_outputs()
-    if args.check:
-        raise SystemExit(0 if _check_outputs(outputs) else 1)
-    _write_outputs(outputs)
+    try:
+        with urlopen(request, timeout=20) as response:
+            return response.read()
+    except HTTPError as error:
+        error.close()
+        if allow_missing and error.code == 404:
+            return None
+        raise
+
+
+def main(argv: list[str] | None = None) -> None:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--source", type=Path, required=True)
+    parser.add_argument("--site-dir", type=Path, required=True)
+    parser.add_argument("--repo-updates-dir", type=Path, required=True)
+    parser.add_argument("--github-output", type=Path)
+    parser.add_argument("--preview-baseline", type=Path)
+    parser.add_argument("--bootstrap-pages", action="store_true")
+    parser.add_argument("--allow-removal", action="store_true")
+    parser.add_argument("--refresh-compatibility", action="store_true")
+    args = parser.parse_args(argv)
+
+    sections = build_sections(parse_source(json.loads(_read_text(args.source))))
+    catalog_json = render_public_json(sections)
+    catalog = json.loads(catalog_json)
+    legacy_json = _read_text(LEGACY_PATH)
+    published_json = _read_published_file("sponsors.json", allow_missing=args.bootstrap_pages)
+    baseline_json = legacy_json if published_json is None else published_json.decode("utf-8")
+    baseline = json.loads(baseline_json)
+    current_names = public_names(catalog)
+    removed = public_names(baseline) - current_names
+
+    refresh_legacy = args.refresh_compatibility or args.allow_removal
+    if refresh_legacy:
+        removed |= public_names(json.loads(legacy_json)) - current_names
+    if removed and not (args.preview_baseline or args.allow_removal):
+        raise ValueError(
+            f"Sync would remove or replace {removed.total()} existing public "
+            "entries. Review a preview before enabling allow_removal."
+        )
+
+    repo_updates = readme_updates(sections)
+    if refresh_legacy and legacy_json != catalog_json:
+        repo_updates[LEGACY_PATH.name] = catalog_json
+
+    site_files = {name: path.read_bytes() for name, path in STATIC_SITE_FILES.items()}
+    site_files["sponsors/index.html"] = render_sponsors_html(sections).encode("utf-8")
+    changed = published_json is None or baseline != catalog or any(
+        _read_published_file(name, allow_missing=True) != content
+        for name, content in site_files.items()
+    )
+    site_files["sponsors.json"] = catalog_json.encode("utf-8")
+    for name, content in site_files.items():
+        path = args.site_dir / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(content)
+    if args.preview_baseline:
+        args.preview_baseline.write_text(baseline_json, encoding="utf-8")
+    if repo_updates:
+        args.repo_updates_dir.mkdir(parents=True, exist_ok=True)
+        for name, content in repo_updates.items():
+            (args.repo_updates_dir / name).write_text(content, encoding="utf-8")
+
+    print(f"Baseline: {'legacy GitHub snapshot' if published_json is None else 'GitHub Pages'}")
+    print(f"Public entries removed or replaced: {removed.total()}")
+    print(f"Pages deployment needed: {changed}")
+    print(f"Compatibility files changed: {', '.join(repo_updates) or 'none'}")
+    if args.github_output:
+        with args.github_output.open("a", encoding="utf-8") as output:
+            output.write(f"site_changed={str(changed).lower()}\n")
+            output.write(f"repo_changed={str(bool(repo_updates)).lower()}\n")
 
 
 if __name__ == "__main__":

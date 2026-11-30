@@ -104,7 +104,7 @@ void main() {
     );
 
     const plansUrl = 'https://ifdian.net/a/cyril/plan';
-    final action = find.text('Afdian · ¥30/month recommended');
+    final action = find.text('Sponsor on Afdian');
     expect(find.byType(CircularProgressIndicator), findsOneWidget);
     expect(action.hitTestable(), findsOneWidget);
     expect(

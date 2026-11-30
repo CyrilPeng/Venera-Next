@@ -55,13 +55,18 @@
 
 [VeneraNext](https://github.com/CyrilPeng/venera-next) 是基于 [Venera](https://github.com/venera-app/venera) 持续开发的 Flutter 漫画阅读器，支持 **Android、Android TV、Windows、Linux、iOS、macOS 和 HarmonyOS**。
 
+> [!WARNING]
+> **`veneranext.click` 与 VeneraNext 项目无关。请勿从该网站或其他来源不明的渠道下载安装包。**
+>
+> 本项目目前唯一的官方网站是 [cyrilpeng.github.io/Venera-Next/](https://cyrilpeng.github.io/Venera-Next/)，由 GitHub Pages 托管。请从 [GitHub Releases](https://github.com/CyrilPeng/Venera-Next/releases/latest) 下载正式安装包。
+
 本分支围绕“少一点打断，多一点阅读”打磨日常体验：瀑布流跨章连读不用退出，长按收藏省去选择收藏夹的步骤，夜间和墨水屏设备各有阅读设置。本地导入、离线下载、阅读统计与多设备同步，让找书、看漫画和追连载更方便。
 
 应用支持 JavaScript 漫画源扩展、本地阅读、搜索与分类、收藏和下载。登录、评论和评分取决于具体漫画源。
 
 界面支持简体中文、繁体中文、英文、德语和日语，可在 **设置 → 应用 → 语言** 中切换。
 
-**快速入口：** [下载安装](#下载安装) · [使用说明](#使用说明) · [编写漫画源](doc/api/comic_source.zh.md) · [JavaScript API](doc/api/js.zh.md) · [更新日志](CHANGELOG.md)
+**快速入口：** [项目主页](https://cyrilpeng.github.io/Venera-Next/) · [下载安装](#下载安装) · [使用说明](#使用说明) · [编写漫画源](doc/api/comic_source.zh.md) · [JavaScript API](doc/api/js.zh.md) · [更新日志](CHANGELOG.md)
 
 > [!IMPORTANT]
 > 本仓库只维护阅读器本体和扩展运行环境，不提供、内置、托管或推荐漫画源。网络漫画源需由用户自行合法配置，具体内容及源站可用性由相应扩展和服务决定。
@@ -394,11 +399,11 @@ Linux 安装包基于 Ubuntu 22.04 构建，要求 glibc 2.35 或更新版本。
 <a id="赞助"></a>
 ## 11. 赞助
 
-VeneraNext 免费开源，靠自愿赞助维持更新。欢迎在爱发电选择[推荐的 ¥30/月「加入鸣谢」档](https://ifdian.net/a/cyril/plan)。
+[![爱发电赞助项目](https://img.shields.io/badge/爱发电-赞助项目-ff69b4?style=for-the-badge&logo=data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCIgZmlsbD0id2hpdGUiPjxwYXRoIGQ9Ik0xMiAyMS4zNWwtMS40NS0xLjMyQzUuNCAxNS4zNiAyIDEyLjI4IDIgOC41IDIgNS40MiA0LjQyIDMgNy41IDNjMS43NCAwIDMuNDEuODEgNC41IDIuMDlDMTMuMDkgMy44MSAxNC43NiAzIDE2LjUgMyAxOS41OCAzIDIyIDUuNDIgMjIgOC41YzAgMy43OC0zLjQgNi44Ni04LjU1IDExLjU0TDEyIDIxLjM1eiIvPjwvc3ZnPg==)](https://ifdian.net/a/cyril)
 
-「加入鸣谢」档的爱发电昵称会在赞助有效期间列入应用和 GitHub 的「当前赞助者」。¥10/月爱心档也有留名权益，昵称可在独立的爱心赞助名单中查看。如需撤下昵称，可联系维护者。
+VeneraNext 免费开源，靠自愿赞助维持更新。
 
-赞助者名单见 [SPONSORS.md](SPONSORS.md)。
+[在线赞助者名单](https://cyrilpeng.github.io/Venera-Next/sponsors/) · [赞助档位与展示规则](SPONSORS.md)
 
 ---
 

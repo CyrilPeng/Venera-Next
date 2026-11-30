@@ -55,13 +55,18 @@
 
 [VeneraNext](https://github.com/CyrilPeng/venera-next) は、Flutter 製漫画リーダー [Venera](https://github.com/venera-app/venera) の開発を引き継ぐプロジェクトです。**Android、Android TV、Windows、Linux、iOS、macOS、HarmonyOS** に対応しています。
 
+> [!WARNING]
+> **`veneranext.click` は VeneraNext プロジェクトとは無関係です。このサイトや配布元を確認できない場所からアプリをダウンロードしないでください。**
+>
+> プロジェクトの公式サイトは、GitHub Pages で公開している [cyrilpeng.github.io/Venera-Next/](https://cyrilpeng.github.io/Venera-Next/) のみです。正式版のインストールファイルは [GitHub Releases](https://github.com/CyrilPeng/Venera-Next/releases/latest) から入手してください。
+
 このフォークでは、読書を中断する操作を減らしています。ウォーターフォールモードなら読書画面を離れずに章をまたいで読み進められ、お気に入りボタンの長押しでフォルダー選択を省略できます。夜間や電子ペーパー端末向けの調整も用意しました。ローカルのインポート、オフラインダウンロード、読書統計、端末間の同期により、漫画を探す・読む・更新を追う操作を使いやすくしています。
 
 Venera 互換の JavaScript 拡張、ローカル読書、検索、カテゴリー、お気に入り、ダウンロードに対応します。ログイン、コメント、評価の可否は漫画ソースによって異なります。
 
 アプリの画面は簡体字中国語、繁体字中国語、英語、ドイツ語、日本語に対応します。**「設定 → アプリ → 言語」**で選択できます。
 
-**クイックリンク：** [インストール](#download-and-installation) · [使い方](#usage-guide) · [ソースの作成](doc/api/comic_source.en.md) · [JavaScript API](doc/api/js.en.md) · [変更履歴](CHANGELOG.md)
+**クイックリンク：** [プロジェクトサイト](https://cyrilpeng.github.io/Venera-Next/) · [インストール](#download-and-installation) · [使い方](#usage-guide) · [ソースの作成](doc/api/comic_source.en.md) · [JavaScript API](doc/api/js.en.md) · [変更履歴](CHANGELOG.md)
 
 > [!IMPORTANT]
 > このリポジトリはリーダー本体と拡張の実行環境をメンテナンスします。漫画ソースの提供、同梱、ホスティング、推奨は行いません。利用者自身が適法な拡張を設定する必要があります。内容と利用可否は各拡張とサービスに依存します。
@@ -395,11 +400,11 @@ CBZ のエクスポート、スキャンによるダウンロードの復元、�
 <a id="sponsors"></a>
 ## 11. スポンサー
 
-VeneraNext は無料のオープンソースプロジェクトで、皆さまからの任意の寄付が継続的なメンテナンスの支えになります。[愛発電では月額30元のプラン](https://ifdian.net/a/cyril/plan)をおすすめします。
+[![愛発電で VeneraNext を支援](https://img.shields.io/badge/Afdian-Sponsor-ff69b4?style=for-the-badge)](https://ifdian.net/a/cyril)
 
-月額30元のプランで支援している間、愛発電のニックネームがアプリと GitHub の「現在のスポンサー」に掲載されます。月額10元のプランには専用の一覧があります。掲載の取り下げを希望する場合は、メンテナーにご連絡ください。
+VeneraNext は無料のオープンソースプロジェクトで、皆さまからの任意の寄付が継続的なメンテナンスの支えになります。
 
-スポンサー一覧と表示方針は [SPONSORS.md](SPONSORS.md)（中国語）を参照してください。
+[スポンサー一覧](https://cyrilpeng.github.io/Venera-Next/sponsors/) · [支援プランと表示方針](SPONSORS.md)（中国語）
 
 ---
 

@@ -6,6 +6,7 @@ import 'package:venera_next/network/app_dio.dart';
 import 'sponsor_catalog.dart';
 
 const _sources = [
+  "https://cyrilpeng.github.io/Venera-Next/sponsors.json",
   "https://cdn.jsdelivr.net/gh/CyrilPeng/venera-next@main/sponsors.json",
   "https://raw.githubusercontent.com/CyrilPeng/venera-next/main/sponsors.json",
 ];

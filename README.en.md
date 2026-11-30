@@ -55,13 +55,18 @@
 
 [VeneraNext](https://github.com/CyrilPeng/venera-next) continues development of [Venera](https://github.com/venera-app/venera), a Flutter comic reader for **Android, Android TV, Windows, Linux, iOS, macOS, and HarmonyOS**.
 
+> [!WARNING]
+> **`veneranext.click` has no affiliation with VeneraNext. Do not download the app from that site or any other unverified source.**
+>
+> The project's only official website is [cyrilpeng.github.io/Venera-Next/](https://cyrilpeng.github.io/Venera-Next/), hosted on GitHub Pages. Download official builds from [GitHub Releases](https://github.com/CyrilPeng/Venera-Next/releases/latest).
+
 This fork focuses on fewer interruptions and more reading: Waterfall mode scrolls across chapters without leaving the reader, long-pressing Favorite skips the folder picker, and nighttime and E-Ink devices get their own reading adjustments. Local import, offline downloads, reading statistics, and multi-device sync make finding comics, reading them, and following ongoing series easier.
 
 The app supports Venera-compatible JavaScript extensions, local reading, search, categories, favorites, and downloads. Login, comments, and ratings depend on the comic source.
 
 The interface supports Simplified Chinese, Traditional Chinese, English, German and Japanese. Choose a language in **Settings → App → Language**.
 
-**Quick links:** [Install](#download-and-installation) · [Usage](#usage-guide) · [Write a source](doc/api/comic_source.en.md) · [JavaScript API](doc/api/js.en.md) · [Changelog](CHANGELOG.md)
+**Quick links:** [Project homepage](https://cyrilpeng.github.io/Venera-Next/) · [Install](#download-and-installation) · [Usage](#usage-guide) · [Write a source](doc/api/comic_source.en.md) · [JavaScript API](doc/api/js.en.md) · [Changelog](CHANGELOG.md)
 
 > [!IMPORTANT]
 > This repository maintains the reader and extension runtime. It does not provide, bundle, host, or recommend comic sources. Users must configure legal extensions themselves; content and availability depend on the corresponding extension and service.
@@ -395,11 +400,11 @@ Network reading uses extensions compatible with the JavaScript API. Users are re
 <a id="sponsors"></a>
 ## 11. Sponsors
 
-VeneraNext is free and open source, and voluntary donations support ongoing maintenance. We recommend the [¥30/month tier on Afdian](https://ifdian.net/a/cyril/plan).
+[![Sponsor VeneraNext on Afdian](https://img.shields.io/badge/Afdian-Sponsor-ff69b4?style=for-the-badge)](https://ifdian.net/a/cyril)
 
-Your Afdian nickname appears under Current Sponsors in the app and on GitHub while your ¥30/month sponsorship is active. The ¥10/month tier has its own list. You can contact the maintainer to have your name removed.
+VeneraNext is free and open source, and voluntary donations support ongoing maintenance.
 
-See [SPONSORS.md](SPONSORS.md) for the sponsor list and display policy.
+[Sponsor list](https://cyrilpeng.github.io/Venera-Next/sponsors/) · [Sponsorship tiers and display policy](SPONSORS.md) (in Chinese)
 
 ---
 

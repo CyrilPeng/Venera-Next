@@ -1,19 +1,37 @@
 name: 同步赞助者名单
 
 on:
+  push:
+    branches: [main]
+    paths:
+      - "site/**"
+      - "assets/Venera-Next.svg"
+      - ".github/scripts/generate_sponsors.py"
   schedule:
     # 北京时间每天 00:15，同步延迟不会影响应用核心功能。
     - cron: "15 16 * * *"
   workflow_dispatch:
     inputs:
       dry_run:
-        description: "仅生成并检查结果，不提交到 main"
+        description: "仅生成预览，不部署或更新仓库"
         required: true
         type: boolean
         default: true
       allow_removal:
-        description: "发布时允许替换或移除已有公开昵称，核对预览后启用"
+        description: "允许替换或移除已有昵称，同时刷新旧版名单。核对预览后启用"
         required: true
+        type: boolean
+        default: false
+      diagnose_love:
+        description: "仅核对爱心档的订单与赞助记录，日志只输出数量"
+        type: boolean
+        default: false
+      bootstrap_pages:
+        description: "首次部署 Pages 时，允许用仓库中的旧版名单核对变更"
+        type: boolean
+        default: false
+      refresh_compatibility:
+        description: "同时更新旧版 App 读取的 main/sponsors.json"
         type: boolean
         default: false
 
@@ -22,81 +40,137 @@ concurrency:
   cancel-in-progress: false
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   sync:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
-    env:
-      AFDIAN_USER_ID: ${{ secrets.AFDIAN_USER_ID }}
-      AFDIAN_API_TOKEN: ${{ secrets.AFDIAN_API_TOKEN }}
-      AFDIAN_ONE_TIME_PUBLIC_USER_IDS: ${{ secrets.AFDIAN_ONE_TIME_PUBLIC_USER_IDS }}
+    outputs:
+      site_changed: ${{ steps.prepare.outputs.site_changed }}
+      repo_changed: ${{ steps.prepare.outputs.repo_changed }}
     steps:
       - name: 检出仓库
         uses: actions/checkout@v7
+        with:
+          persist-credentials: false
 
       - name: 设置 Python
         uses: actions/setup-python@v7
         with:
           python-version: "3.x"
 
-      - name: 检查仓库机密
-        run: |
-          if [ -z "$AFDIAN_USER_ID" ] || [ -z "$AFDIAN_API_TOKEN" ]; then
-            echo "缺少 AFDIAN_USER_ID 或 AFDIAN_API_TOKEN。" >&2
-            exit 1
-          fi
-
       - name: 测试赞助同步与生成脚本
         run: python3 -m unittest discover -s .github/scripts/tests -p "test_*.py"
 
       - name: 从爱发电同步赞助数据
+        env:
+          AFDIAN_USER_ID: ${{ secrets.AFDIAN_USER_ID }}
+          AFDIAN_API_TOKEN: ${{ secrets.AFDIAN_API_TOKEN }}
+          AFDIAN_ONE_TIME_PUBLIC_USER_IDS: ${{ secrets.AFDIAN_ONE_TIME_PUBLIC_USER_IDS }}
+          AFDIAN_HIDDEN_USER_IDS: ${{ secrets.AFDIAN_HIDDEN_USER_IDS }}
+        run: |
+          if [ "${{ inputs.diagnose_love }}" = "true" ]; then
+            python3 .github/scripts/sync_afdian_sponsors.py --diagnose-love
+          else
+            python3 .github/scripts/sync_afdian_sponsors.py --output "$RUNNER_TEMP/sponsor-source.json"
+          fi
+
+      - name: 生成项目主页与赞助名单并核对线上版本
+        id: prepare
+        if: inputs.diagnose_love != true
         run: |
           args=()
-          if [ "${{ inputs.dry_run }}" = "true" ] || [ "${{ inputs.allow_removal }}" = "true" ]; then
-            args+=(--allow-removal)
-          fi
-          python3 .github/scripts/sync_afdian_sponsors.py "${args[@]}"
-
-      - name: 生成赞助者公开文件
-        run: python3 .github/scripts/generate_sponsors.py
-
-      - name: 检查生成结果
-        run: python3 .github/scripts/generate_sponsors.py --check
-
-      - name: 生成任务摘要
-        run: |
-          echo "## 爱发电赞助同步" >> "$GITHUB_STEP_SUMMARY"
-          echo "" >> "$GITHUB_STEP_SUMMARY"
-          echo '```text' >> "$GITHUB_STEP_SUMMARY"
-          git diff --stat >> "$GITHUB_STEP_SUMMARY"
-          echo '```' >> "$GITHUB_STEP_SUMMARY"
+          if [ "${{ inputs.bootstrap_pages }}" = "true" ]; then args+=(--bootstrap-pages); fi
+          if [ "${{ inputs.allow_removal }}" = "true" ]; then args+=(--allow-removal); fi
+          if [ "${{ inputs.refresh_compatibility }}" = "true" ]; then args+=(--refresh-compatibility); fi
+          if [ "${{ inputs.dry_run }}" = "true" ]; then args+=(--preview-baseline "$RUNNER_TEMP/previous.json"); fi
+          python3 .github/scripts/generate_sponsors.py \
+            --source "$RUNNER_TEMP/sponsor-source.json" \
+            --site-dir "$RUNNER_TEMP/sponsor-site" \
+            --repo-updates-dir "$RUNNER_TEMP/sponsor-repo-updates" \
+            --github-output "$GITHUB_OUTPUT" "${args[@]}" | tee -a "$GITHUB_STEP_SUMMARY"
+        shell: bash
 
       - name: 上传同步预览
+        if: inputs.dry_run == true && inputs.diagnose_love != true
         uses: actions/upload-artifact@v7
         with:
           name: sponsor-sync-preview
           path: |
-            .github/data/sponsors.json
-            sponsors.json
-            SPONSORS.md
-            README.md
-            README.en.md
-            README.de.md
-            README.ja.md
+            ${{ runner.temp }}/previous.json
+            ${{ runner.temp }}/sponsor-site/
           if-no-files-found: error
           retention-days: 7
 
-      - name: 提交赞助者公开文件
-        if: github.event_name != 'workflow_dispatch' || inputs.dry_run == false
+      - name: 上传 Pages 产物
+        if: github.ref == 'refs/heads/main' && inputs.dry_run != true && steps.prepare.outputs.site_changed == 'true'
+        uses: actions/upload-pages-artifact@v5
+        with:
+          path: ${{ runner.temp }}/sponsor-site
+
+      - name: 暂存实际变化的仓库文件
+        if: github.ref == 'refs/heads/main' && inputs.dry_run != true && steps.prepare.outputs.repo_changed == 'true'
+        uses: actions/upload-artifact@v7
+        with:
+          name: sponsor-repo-updates
+          path: ${{ runner.temp }}/sponsor-repo-updates/
+          if-no-files-found: error
+          retention-days: 1
+
+  deploy:
+    needs: sync
+    if: github.ref == 'refs/heads/main' && inputs.dry_run != true && needs.sync.outputs.site_changed == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.pages.outputs.page_url }}
+    steps:
+      - name: 发布项目主页与赞助名单到 Pages
+        id: pages
+        uses: actions/deploy-pages@v5
+
+  compatibility:
+    needs: [sync, deploy]
+    if: >-
+      !cancelled() && github.ref == 'refs/heads/main' && inputs.dry_run != true &&
+      needs.sync.result == 'success' && inputs.diagnose_love != true &&
+      (needs.sync.outputs.repo_changed == 'true' || inputs.allow_removal || inputs.refresh_compatibility) &&
+      (needs.deploy.result == 'success' || needs.deploy.result == 'skipped')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+        if: needs.sync.outputs.repo_changed == 'true'
+      - uses: actions/download-artifact@v8
+        if: needs.sync.outputs.repo_changed == 'true'
+        with:
+          name: sponsor-repo-updates
+          path: ${{ runner.temp }}/sponsor-repo-updates
+      - name: 更新旧版快照或 README 置顶赞助
+        if: needs.sync.outputs.repo_changed == 'true'
         run: |
-          git config --global user.name 'GitHub Action'
-          git config --global user.email 'action@github.com'
-          git add .github/data/sponsors.json sponsors.json SPONSORS.md README.md README.en.md README.de.md README.ja.md
-          if git diff --staged --quiet; then
-            echo "赞助者公开文件无变化，跳过提交。"
-          else
-            git commit -m "chore(sponsors): 同步爱发电赞助者名单"
-            git push
+          updates="$RUNNER_TEMP/sponsor-repo-updates"
+          for file in sponsors.json README.md README.en.md README.de.md README.ja.md; do
+            if [ -f "$updates/$file" ]; then
+              cp "$updates/$file" "$file"
+              git add -- "$file"
+            fi
+          done
+          if ! git diff --staged --quiet; then
+            git -c user.name='GitHub Action' -c user.email='action@github.com' \
+              commit -m "chore(sponsors): 更新赞助兼容快照或置顶鸣谢"
+            git push origin HEAD:refs/heads/main
           fi
+      - name: 刷新旧版名单 CDN 缓存
+        if: inputs.allow_removal || inputs.refresh_compatibility
+        run: |
+          curl --fail --silent --show-error --retry 2 --max-time 30 \
+            'https://purge.jsdelivr.net/gh/CyrilPeng/venera-next@main/sponsors.json' | jq -e '.status == "finished"'
+        shell: bash
