@@ -261,7 +261,9 @@ void main() {
       expect(
         steps(android).any(
           (step) =>
-              step['with']?['name'] == r'android-${{ matrix.flavor }}-manifest',
+              step['with']?['name'] ==
+              r"${{ inputs.subtitle_commit && 'subtitle-test-' || '' }}"
+                  r'android-${{ matrix.flavor }}-manifest',
         ),
         isTrue,
       );
@@ -271,7 +273,8 @@ void main() {
         contains('inputs.build_android && !inputs.quality_checked'),
       );
       expect(quality['uses'], './.github/workflows/analyze.yml');
-      expect(needs(android), {'Manual_Quality'});
+      expect(needs(quality), {'Subtitle_Profile'});
+      expect(needs(android), {'Subtitle_Profile', 'Manual_Quality'});
       expect(
         android['if'],
         contains("needs.Manual_Quality.result == 'success'"),
@@ -300,6 +303,38 @@ void main() {
         File('pubspec.yaml').readAsStringSync(),
         isNot(contains('default-flavor:')),
       );
+    },
+  );
+
+  test(
+    'manual subtitle packages are pinned to the checked branch and commit',
+    () {
+      final build = workflow('build');
+      expect(
+        build['on']['workflow_dispatch']['inputs']['subtitle_commit']['type'],
+        'string',
+      );
+      final jobs = build['jobs'] as YamlMap;
+      final guard = jobs['Subtitle_Profile'] as YamlMap;
+      expect(runs(guard).single, contains('refs/heads/test/comic-subtitles'));
+      expect(
+        runs(guard).single,
+        contains(r'"$SUBTITLE_COMMIT" != "$GITHUB_SHA"'),
+      );
+      for (final jobName in ['Build_Android', 'Build_Windows']) {
+        final job = jobs[jobName] as YamlMap;
+        expect(needs(job), contains('Subtitle_Profile'));
+        expect(
+          job['if'],
+          contains("needs.Subtitle_Profile.result != 'failure'"),
+        );
+        final checkout = steps(job).firstWhere(
+          (step) =>
+              (step['uses'] as String?)?.startsWith('actions/checkout@') ??
+              false,
+        );
+        expect(checkout['with']['ref'], r'${{ github.sha }}');
+      }
     },
   );
 
