@@ -3,15 +3,26 @@ import sys
 import tempfile
 import unittest
 from contextlib import redirect_stdout
+from html.parser import HTMLParser
 from io import BytesIO, StringIO
 from pathlib import Path
 from urllib.error import HTTPError
+from urllib.parse import urljoin, urlsplit
 from unittest.mock import patch
 
 SCRIPT_DIR = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(SCRIPT_DIR))
 
 import generate_sponsors as sponsors  # noqa: E402
+
+
+class PageReferences(HTMLParser):
+    def __init__(self):
+        super().__init__()
+        self.urls = []
+
+    def handle_starttag(self, tag, attrs):
+        self.urls.extend(value for name, value in attrs if name in {"href", "src", "data-src"} and value)
 
 
 def _monthly(
@@ -276,10 +287,11 @@ class PrepareSponsorPagesTest(unittest.TestCase):
 
         files = {path.relative_to(self.site).as_posix() for path in self.site.rglob("*") if path.is_file()}
         self.assertEqual(files, {
-            "index.html", "sponsors/index.html", "sponsors.json", "site.css",
-            "assets/icon.svg", "assets/reader-home.jpg", "assets/reader-tablet.webp",
+            "index.html", "sponsors/index.html", "sponsors.json", "site.css", "home.js",
+            "assets/icon.svg", "assets/nemo-page.webp", "assets/reader-home.jpg", "assets/reader-tablet.webp",
             "assets/library-phone.webp", "assets/manga-spread.webp", "assets/spread-whole.webp",
-            "assets/spread-split.webp", "assets/red-fuji.webp", "downloads/hokusai-sample.cbz",
+            "assets/spread-split.webp", "assets/red-fuji.webp", "assets/great-wave.webp",
+            "downloads/hokusai-sample.cbz",
         })
         home = (self.site / "index.html").read_text(encoding="utf-8")
         self.assertIn('href="sponsors/"', home)
@@ -315,6 +327,24 @@ class PrepareSponsorPagesTest(unittest.TestCase):
                 self.prepare()
                 self.assertIn(expected, self.github_output.read_text(encoding="utf-8"))
                 self.assertFalse(self.updates.exists())
+
+    def test_pages_ship_local_assets_and_links_under_the_project_url(self):
+        with self.mock_published(self.published_files(self.record)):
+            self.prepare()
+        site_url = urlsplit(sponsors.SITE_URL)
+        for page in ("index.html", "sponsors/index.html"):
+            references = PageReferences()
+            references.feed((self.site / page).read_text(encoding="utf-8"))
+            for link in references.urls:
+                target = urlsplit(urljoin(sponsors.SITE_URL + page, link))
+                if target.netloc != site_url.netloc:
+                    continue
+                with self.subTest(page=page, link=link):
+                    self.assertTrue(target.path.startswith(site_url.path))
+                    name = target.path.removeprefix(site_url.path)
+                    if target.path.endswith("/"):
+                        name += "index.html"
+                    self.assertTrue((self.site / name).is_file())
 
     def test_pages_publish_html_and_asset_changes_without_a_catalog_change(self):
         for name in (*sponsors.STATIC_SITE_FILES, "sponsors/index.html"):

@@ -40,6 +40,8 @@ STATIC_SITE_FILES = {
     for name in (
         "index.html",
         "site.css",
+        "home.js",
+        "assets/nemo-page.webp",
         "assets/reader-home.jpg",
         "assets/reader-tablet.webp",
         "assets/library-phone.webp",
@@ -47,6 +49,7 @@ STATIC_SITE_FILES = {
         "assets/spread-whole.webp",
         "assets/spread-split.webp",
         "assets/red-fuji.webp",
+        "assets/great-wave.webp",
         "downloads/hokusai-sample.cbz",
     )
 } | {"assets/icon.svg": ROOT / "assets" / "Venera-Next.svg"}
