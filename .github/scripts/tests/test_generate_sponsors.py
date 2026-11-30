@@ -277,7 +277,9 @@ class PrepareSponsorPagesTest(unittest.TestCase):
         files = {path.relative_to(self.site).as_posix() for path in self.site.rglob("*") if path.is_file()}
         self.assertEqual(files, {
             "index.html", "sponsors/index.html", "sponsors.json", "site.css",
-            "assets/icon.svg", "assets/reader-home.jpg",
+            "assets/icon.svg", "assets/reader-home.jpg", "assets/reader-tablet.webp",
+            "assets/library-phone.webp", "assets/manga-spread.webp", "assets/spread-whole.webp",
+            "assets/spread-split.webp", "assets/red-fuji.webp", "downloads/hokusai-sample.cbz",
         })
         home = (self.site / "index.html").read_text(encoding="utf-8")
         self.assertIn('href="sponsors/"', home)

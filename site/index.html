@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="VeneraNext 是一款免费开源的跨平台漫画阅读器。查看阅读功能、下载最新正式版，或找到适用于你设备的安装指南。">
+  <meta name="description" content="VeneraNext 是一款开源、免费、无广告的跨平台漫画阅读器。体验跨页拆分，下载示例画册，或用本地文件、漫画源扩展和 NAS 开始阅读。">
   <title>VeneraNext · 开源漫画阅读器</title>
   <link rel="icon" href="assets/icon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="site.css">
@@ -12,58 +12,241 @@
   <a class="skip" href="#main">跳到正文</a>
   <header class="masthead">
     <div class="wrap bar">
-      <a class="brand" href="./" aria-current="page"><img src="assets/icon.svg" alt="" width="34" height="34">VeneraNext</a>
+      <a class="brand" href="./" aria-current="page"><img src="assets/icon.svg" alt="" width="30" height="30">VeneraNext</a>
       <nav aria-label="主导航">
-        <a href="https://github.com/CyrilPeng/Venera-Next/blob/main/README.md#使用说明">使用指南</a>
+        <a class="wide-nav" href="#reading">阅读体验</a>
+        <a href="#start">快速上手</a>
         <a href="sponsors/">赞助项目</a>
-        <a href="https://github.com/CyrilPeng/Venera-Next" lang="en">GitHub <span aria-hidden="true">↗</span></a>
+        <a class="nav-download" href="#install">下载</a>
       </nav>
     </div>
   </header>
-  <main id="main" class="wrap">
+  <main id="main">
     <section class="hero" aria-labelledby="title">
-      <div>
-        <p class="kicker">开源漫画阅读器</p>
-        <h1 id="title" lang="en">Venera<span>Next</span></h1>
-        <p class="intro">在手机、电脑和电视上读漫画。导入自己的藏书，追上连载的下一章，也可以通过 WebDAV 在另一台设备上接着读。</p>
+      <div class="wrap hero-copy">
+        <p class="product-name">VeneraNext 漫画阅读器</p>
+        <h1 id="title">翻到下一页。</h1>
+        <p class="hero-intro">读自己的藏书，也追喜欢的连载。<br>开源、免费、无广告。</p>
         <div class="actions">
-          <a class="button primary" href="https://github.com/CyrilPeng/Venera-Next/releases/latest">下载最新正式版 <span aria-hidden="true">↓</span></a>
-          <a class="button secondary" href="#install">安装指南</a>
+          <a class="button primary" href="#install">下载阅读器</a>
+          <a class="more" href="#start">打开第一本漫画</a>
         </div>
       </div>
-      <figure class="preview">
-        <a href="assets/reader-home.jpg" aria-label="放大查看 VeneraNext 桌面版首页截图">
-          <img src="assets/reader-home.jpg" width="1753" height="1247" alt="桌面版首页按行展示阅读历史、稍后阅读和追更的漫画封面。">
-        </a>
-        <figcaption>桌面版首页 <a href="assets/reader-home.jpg">查看原图 <span aria-hidden="true">↗</span></a></figcaption>
+      <figure class="hero-product">
+        <div class="devices">
+          <div class="tablet-frame">
+            <img src="assets/reader-tablet.webp" width="1440" height="1008" fetchpriority="high" alt="VeneraNext 平板阅读器打开《神奈川冲浪里》，底部是页码和阅读工具。">
+          </div>
+          <div class="phone-frame library-phone">
+            <img src="assets/library-phone.webp" width="780" height="1500" alt="手机的本地书库，用双列封面展示导入的四本示例画册。">
+          </div>
+        </div>
+        <figcaption>平板阅读视图与手机书库 · 葛饰北斋《神奈川冲浪里》</figcaption>
       </figure>
     </section>
 
-    <section class="features" aria-label="主要阅读功能">
-      <div><h2>跨章连读</h2><p>在瀑布流里滑到章末，下一章会自动接上。也可以逐页翻看，或在夜间调暗画面。</p></div>
-      <div><h2>本地书库</h2><p>从图片文件夹、CBZ、PDF 或图片型 EPUB 导入漫画。网络漫画源扩展可自行配置。</p></div>
-      <div><h2>多设备同步</h2><p>连接自己的 WebDAV 服务，同步收藏与阅读进度，也能直接阅读 NAS 上的图片目录。</p></div>
+    <section id="reading" class="reading" aria-labelledby="reading-title">
+      <div class="wrap">
+        <div class="reading-heading">
+          <h2 id="reading-title"><span>跨页，</span><span>也能竖着读。</span></h2>
+          <p>横着排的两页，到了手机上容易看不清。在纵向连续或瀑布流模式打开「拆分双页」，每半页都能铺满屏宽。左右哪页先读，由你决定。</p>
+        </div>
+        <div class="spread-stage">
+          <figure class="paper-figure">
+            <img src="assets/manga-spread.webp" width="1040" height="781" loading="lazy" decoding="async" alt="《北斋漫画》的一张跨页，蟾蜍在左页，树下提桶的人在右页。">
+            <figcaption>《北斋漫画》第十二编，1834 年<br><a href="assets/manga-spread.webp">放大原跨页</a></figcaption>
+          </figure>
+          <fieldset class="spread-viewer">
+            <legend class="sr-only">手机阅读效果</legend>
+            <input class="sr-only mode-control" type="radio" name="spread-mode" id="mode-whole">
+            <input class="sr-only mode-control" type="radio" name="spread-mode" id="mode-split" checked>
+            <div class="spread-phone phone-frame">
+              <img class="whole-shot" src="assets/spread-whole.webp" width="768" height="1680" loading="lazy" decoding="async" alt="整张显示时，左右两页并排缩进手机宽度。">
+              <img class="split-shot" src="assets/spread-split.webp" width="768" height="1680" loading="lazy" decoding="async" alt="拆分后，右页的提桶人放大到整屏宽，下面接着显示左页的蟾蜍。">
+            </div>
+            <div class="segmented">
+              <label for="mode-whole">整张跨页</label>
+              <label for="mode-split">拆分双页</label>
+            </div>
+          </fieldset>
+        </div>
+        <div class="reading-notes">
+          <section><h3>滑到章末，接着读</h3><p>瀑布流会在章末接上下一章，往上滑也能回到刚读过的地方。喜欢逐页翻读，可切换到画廊模式。</p></section>
+          <section><h3>夜里读，单独调暗</h3><p>从阅读器底部面板调低画面亮度。离开阅读器，手机仍然使用原来的系统亮度。</p></section>
+          <section><h3>在墨水屏和电视上读</h3><p>墨水屏可在画廊模式下按翻页间隔刷新。Android TV 默认用低内存单页模式，拿起遥控器就能翻页。</p></section>
+        </div>
+      </div>
     </section>
 
-    <section class="install" id="install" aria-labelledby="install-title">
-      <div>
-        <h2 id="install-title">选择你的设备</h2>
-        <p>各平台安装包都在同一个正式版发布页。选择设备，查看对应的文件与安装步骤。</p>
+    <section class="wrap bookshelf" aria-labelledby="shelf-title">
+      <h2 id="shelf-title"><span>回到书架，</span><span>接着上次读。</span></h2>
+      <div class="shelf-layout">
+        <figure class="desktop-shot">
+          <a href="assets/reader-home.jpg" aria-label="放大查看桌面版首页"><img src="assets/reader-home.jpg" width="1753" height="1247" loading="lazy" decoding="async" alt="桌面版首页分行展示阅读历史、稍后阅读、本地书库和追更。"></a>
+          <figcaption>桌面版首页 <a href="assets/reader-home.jpg">查看原图</a></figcaption>
+        </figure>
+        <div class="shelf-copy">
+          <dl class="feature-list">
+            <dt>想追的连载，长按收藏</dt>
+            <dd>在详情页长按「收藏」，默认加入追更收藏夹。有更新时，首页会列出对应的作品。想留到周末读的书，可以先放进「稍后阅读」。</dd>
+            <dt>上次的页码，在历史里</dt>
+            <dd>从首页的阅读历史打开作品，接着上次读到的位置。历史页还可以查看读过多少本、花了多长时间。</dd>
+            <dt>收藏常搜的作者和标签</dt>
+            <dd>把常用的搜索词存成快捷方式，下次点一下就能再搜。遇到想避开的题材，也可以按标题或标签设置关键词屏蔽。</dd>
+            <dt>没有网络，也能翻书</dt>
+            <dd>本地导入的画册和已下载的章节都能离线读。首页的「首页布局」可以调整模块顺序，把最常用的一行放在最前面。</dd>
+          </dl>
+        </div>
       </div>
-      <ul class="platforms">
-        <li><a href="https://github.com/CyrilPeng/Venera-Next/blob/main/README.md#android-手机与平板"><strong>Android</strong><small>手机与平板 · APK</small></a></li>
-        <li><a href="https://github.com/CyrilPeng/Venera-Next/blob/main/README.md#android-tv"><strong>Android TV</strong><small>电视与盒子 · TV APK</small></a></li>
-        <li><a href="https://github.com/CyrilPeng/Venera-Next/blob/main/doc/distribution/harmonyos-reader.zh.md"><strong>HarmonyOS</strong><small>未签名 HAP · 自行签名侧载</small></a></li>
-        <li><a href="https://github.com/CyrilPeng/Venera-Next/blob/main/README.md#ios"><strong>iOS</strong><small>IPA · AltStore 侧载</small></a></li>
-        <li><a href="https://github.com/CyrilPeng/Venera-Next/blob/main/README.md#windows"><strong>Windows</strong><small>winget、安装器或便携版</small></a></li>
-        <li><a href="https://github.com/CyrilPeng/Venera-Next/blob/main/README.md#macos"><strong>macOS</strong><small>DMG 安装包</small></a></li>
-        <li><a href="https://github.com/CyrilPeng/Venera-Next/blob/main/README.md#linux"><strong>Linux</strong><small>DEB、RPM、Arch 或 AppImage</small></a></li>
-      </ul>
+    </section>
+
+    <section class="sync" aria-labelledby="sync-title">
+      <div class="wrap sync-layout">
+        <div>
+          <p class="context-label">WebDAV</p>
+          <h2 id="sync-title">换一台设备，<br>回到那一页。</h2>
+          <p class="section-intro">用自己的 WebDAV 服务，在几台设备间带走收藏和阅读进度。漫画原图可以放在 NAS，也可以单独归档。</p>
+          <a class="more" href="https://github.com/CyrilPeng/Venera-Next/blob/main/doc/user/data_sync.zh.md">查看同步指南</a>
+        </div>
+        <dl class="sync-list">
+          <dt>同步收藏与进度</dt>
+          <dd>在「设置 → 应用 → 数据同步」连接 WebDAV。初次配置时，先从有记录的设备上传，再用新设备下载同一份数据。</dd>
+          <dt>从 NAS 按需读图</dt>
+          <dd>在「WebDAV 漫画库」连接远端图片目录。打开哪本、读到哪页，就按需加载对应图片。</dd>
+          <dt>备份本地漫画</dt>
+          <dd>要保存漫画图片，在「漫画归档备份」把本地书导出为 CBZ 并上传，之后可以下载恢复。</dd>
+        </dl>
+      </div>
+    </section>
+
+    <section id="start" class="wrap start" aria-labelledby="start-title">
+      <h2 id="start-title">打开第一本漫画。</h2>
+      <p class="section-intro">先<a href="#install">安装阅读器</a>，再选一种方式添加内容。手边没有漫画文件？可以用这本两页的小画册试读。</p>
+      <div class="start-layout">
+        <figure class="sample">
+          <img src="assets/red-fuji.webp" width="1040" height="712" loading="lazy" decoding="async" alt="示例画册第二页《凯风快晴》，白云映着朱红色的富士山。">
+          <figcaption>
+            <div><strong>富岳三十六景</strong><span>葛饰北斋 · 两页选本 · CBZ · 771 KB</span></div>
+            <a class="sample-link" href="downloads/hokusai-sample.cbz" download="富岳三十六景（选页）.cbz">下载示例画册 <span aria-hidden="true">↓</span></a>
+          </figcaption>
+        </figure>
+        <div class="guide-list">
+          <details name="content-source" open>
+            <summary>我有本地文件</summary>
+            <ol>
+              <li>在首页的「本地」一栏点「导入」。</li>
+              <li>导入示例 CBZ 时，选「一个归档文件」，点「选择」，打开刚下载的文件。</li>
+              <li>回到「本地」，点画册封面即可开读。从《神奈川冲浪里》翻一页，就能看到《凯风快晴》。</li>
+            </ol>
+            <a class="more" href="https://github.com/CyrilPeng/Venera-Next/blob/main/doc/user/import_comic.zh.md">图片目录、PDF 和 EPUB 导入说明</a>
+          </details>
+          <details name="content-source">
+            <summary>我有漫画源扩展</summary>
+            <ol>
+              <li>打开「漫画源 → 添加来源」，粘贴自己有权使用的脚本链接，或选择本机 JS 文件。项目不内置漫画源。</li>
+              <li>粘贴后点「识别并预览」，核对名称，再点「安装漫画源」。选择文件时会自动进入预览。</li>
+              <li>安装完成后，从搜索或发现页打开该源提供的作品，选择章节开始读。可用功能由扩展决定。</li>
+            </ol>
+            <a class="more" href="https://github.com/CyrilPeng/Venera-Next/blob/main/doc/user/source_repositories.zh.md">添加扩展和来源仓库</a>
+          </details>
+          <details name="content-source">
+            <summary>我的书在 NAS 上</summary>
+            <ol>
+              <li>在 WebDAV 目录下每本书建一个文件夹，放入图片。多章节可再分子目录，CBZ 或 ZIP 请先在服务器上解压。</li>
+              <li>打开「设置 → 应用 → WebDAV 漫画库」，填写服务器地址、登录信息和漫画目录，点「保存并同步」。</li>
+              <li>同步完成后，从「发现」进入 WebDAV 书库，选择作品和章节。翻到哪一页，阅读器就加载哪一页附近的图片。</li>
+            </ol>
+            <a class="more" href="https://github.com/CyrilPeng/Venera-Next/blob/main/doc/user/import_comic.zh.md#webdav-在线漫画库">配置在线漫画库</a>
+          </details>
+        </div>
+      </div>
+    </section>
+
+    <section id="install" class="install" aria-labelledby="install-title">
+      <div class="wrap install-layout">
+        <div>
+          <h2 id="install-title">装到你的设备上。</h2>
+          <p class="section-intro">各平台的正式安装包统一发布在 GitHub Releases。展开你的设备，看看该选哪个文件。</p>
+          <a class="button primary" href="https://github.com/CyrilPeng/Venera-Next/releases/latest">获取最新正式版 <span aria-hidden="true">↗</span></a>
+        </div>
+        <div class="platforms">
+          <details name="platform">
+            <summary>Android <small>手机与平板</small></summary>
+            <p>在发布页的 Assets 里，选以 <code>-android.apk</code> 结尾的通用包。知道设备架构的话，也可以选对应的 ARM64、ARM32 或 x86_64 APK。</p>
+            <div class="platform-links">
+              <a class="more" href="https://github.com/CyrilPeng/Venera-Next/releases/latest">前往正式版下载</a>
+              <a href="https://github.com/CyrilPeng/Venera-Next/blob/main/README.md#android-手机与平板">APK 选择说明</a>
+            </div>
+          </details>
+          <details name="platform">
+            <summary>HarmonyOS <small>鸿蒙手机与平板</small></summary>
+            <p>满足 API 26 要求的 ARM64 设备请选择 <code>-harmonyos-arm64-unsigned.hap</code>。核对同一发布页的 SHA-256 摘要，自行签名后侧载。覆盖升级时沿用原签名。</p>
+            <div class="platform-links">
+              <a class="more" href="https://github.com/CyrilPeng/Venera-Next/releases/latest">前往正式版下载</a>
+              <a href="https://github.com/CyrilPeng/Venera-Next/blob/main/doc/distribution/harmonyos-reader.zh.md">鸿蒙签名与安装步骤</a>
+            </div>
+          </details>
+          <details name="platform">
+            <summary>iOS <small>iPhone 与 iPad</small></summary>
+            <p>从发布页下载 IPA 文件，使用 AltStore 侧载到设备。</p>
+            <div class="platform-links">
+              <a class="more" href="https://github.com/CyrilPeng/Venera-Next/releases/latest">前往正式版下载</a>
+              <a href="https://github.com/CyrilPeng/Venera-Next/blob/main/README.md#ios">iOS 安装说明</a>
+            </div>
+          </details>
+          <details name="platform">
+            <summary>macOS <small>Mac</small></summary>
+            <p>下载 DMG，打开磁盘映像，将 VeneraNext 拖入「应用程序」。</p>
+            <div class="platform-links">
+              <a class="more" href="https://github.com/CyrilPeng/Venera-Next/releases/latest">前往正式版下载</a>
+              <a href="https://github.com/CyrilPeng/Venera-Next/blob/main/README.md#macos">macOS 安装说明</a>
+            </div>
+          </details>
+          <details name="platform">
+            <summary>Windows <small>安装器或便携版</small></summary>
+            <p>下载以 <code>-windows-installer.exe</code> 结尾的安装器，或解压便携版 ZIP。也可以在终端运行以下命令安装。</p>
+            <pre><code>winget install --id CyrilPeng.VeneraNext --exact</code></pre>
+            <div class="platform-links">
+              <a class="more" href="https://github.com/CyrilPeng/Venera-Next/releases/latest">前往正式版下载</a>
+              <a href="https://github.com/CyrilPeng/Venera-Next/blob/main/README.md#windows">Windows 安装与升级</a>
+            </div>
+          </details>
+          <details name="platform">
+            <summary>Linux <small>桌面发行版</small></summary>
+            <p>按发行版与系统架构选择 DEB、RPM、Arch 包或 AppImage。安装包要求 glibc 2.35 或更新版本。使用 AppImage 时先赋予执行权限。</p>
+            <div class="platform-links">
+              <a class="more" href="https://github.com/CyrilPeng/Venera-Next/releases/latest">前往正式版下载</a>
+              <a href="https://github.com/CyrilPeng/Venera-Next/blob/main/doc/distribution/linux.zh.md">发行版与依赖说明</a>
+            </div>
+          </details>
+          <details name="platform">
+            <summary>Android TV <small>电视与盒子</small></summary>
+            <p>选择以 <code>-android-tv.apk</code> 结尾的 TV 通用包，传到电视后侧载。从启动器打开 VeneraNext TV，即可用遥控器方向键移动焦点和翻页。</p>
+            <div class="platform-links">
+              <a class="more" href="https://github.com/CyrilPeng/Venera-Next/releases/latest">前往正式版下载</a>
+              <a href="https://github.com/CyrilPeng/Venera-Next/blob/main/doc/distribution/android_tv.zh.md">电视安装与遥控器操作</a>
+            </div>
+          </details>
+        </div>
+      </div>
     </section>
   </main>
-  <footer class="wrap footer">
-    <p>VeneraNext 免费开源，靠自愿赞助维持更新。</p>
-    <a href="sponsors/">查看赞助者名单 <span aria-hidden="true">→</span></a>
+
+  <footer class="wrap site-footer">
+    <div class="footer-line">
+      <div><a class="brand" href="./"><img src="assets/icon.svg" alt="" width="26" height="26">VeneraNext</a><p>开源、免费、无广告，自愿赞助。</p></div>
+      <nav aria-label="项目资源">
+        <a href="https://github.com/CyrilPeng/Venera-Next">GitHub</a>
+        <a href="https://github.com/CyrilPeng/Venera-Next/blob/main/README.md#使用说明">使用手册</a>
+        <a href="https://github.com/CyrilPeng/Venera-Next/blob/main/doc/api/comic_source.zh.md">开发漫画源</a>
+        <a href="sponsors/">赞助项目</a>
+      </nav>
+    </div>
+    <details class="credits">
+      <summary>示例画作与图片来源</summary>
+      <p>平板阅读器和手机书库由 VeneraNext 实际界面渲染，画册为本地导入的示例。葛饰北斋的<a href="https://www.metmuseum.org/art/collection/search/45434">《神奈川冲浪里》</a>与<a href="https://www.metmuseum.org/art/collection/search/55736">《凯风快晴》</a>收录于示例 CBZ。拆页演示选自<a href="https://www.metmuseum.org/art/collection/search/57805">《北斋漫画》第十二编</a>。</p>
+      <p>书库封面另含歌川广重的<a href="https://www.metmuseum.org/art/collection/search/53681">《蒲田梅园》</a>、<a href="https://www.metmuseum.org/art/collection/search/36932">《箱根·湖水图》</a>与葛饰北斋的<a href="https://www.metmuseum.org/art/collection/search/56143">《木曾路深处的阿弥陀瀑布》</a>。以上公版画作的数字图像由大都会艺术博物馆依 <a href="https://www.metmuseum.org/about-the-met/policies-and-documents/open-access">Open Access（CC0）</a> 提供。</p>
+    </details>
   </footer>
 </body>
 </html>

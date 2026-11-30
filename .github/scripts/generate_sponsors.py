@@ -36,11 +36,20 @@ SITE_URL = "https://cyrilpeng.github.io/Venera-Next/"
 LEGACY_PATH = ROOT / "sponsors.json"
 SITE_SOURCE = ROOT / "site"
 STATIC_SITE_FILES = {
-    "index.html": SITE_SOURCE / "index.html",
-    "site.css": SITE_SOURCE / "site.css",
-    "assets/icon.svg": ROOT / "assets" / "Venera-Next.svg",
-    "assets/reader-home.jpg": SITE_SOURCE / "assets" / "reader-home.jpg",
-}
+    name: SITE_SOURCE / name
+    for name in (
+        "index.html",
+        "site.css",
+        "assets/reader-home.jpg",
+        "assets/reader-tablet.webp",
+        "assets/library-phone.webp",
+        "assets/manga-spread.webp",
+        "assets/spread-whole.webp",
+        "assets/spread-split.webp",
+        "assets/red-fuji.webp",
+        "downloads/hokusai-sample.cbz",
+    )
+} | {"assets/icon.svg": ROOT / "assets" / "Venera-Next.svg"}
 README_LABELS = {
     ROOT / "README.md": "置顶赞助",
     ROOT / "README.en.md": "Featured sponsors",
