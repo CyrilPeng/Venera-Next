@@ -39,6 +39,74 @@ ChapterSubtitleIndex _index() => ChapterSubtitleIndex('one', [
 ]);
 
 void main() {
+  testWidgets(
+    'a narrow marker opens the entire selected translation in reading order',
+    (tester) async {
+      const sample = SubtitlePage(
+        'split',
+        'dawn.png',
+        null,
+        'ja',
+        [
+          SubtitleArea('foot', 'ja', '山の下', (
+            left: 10,
+            top: 10,
+            right: 30,
+            bottom: 34,
+          )),
+          SubtitleArea('foot', 'en', 'Mountain ', (
+            left: 10,
+            top: 10,
+            right: 30,
+            bottom: 22,
+          )),
+          SubtitleArea('foot', 'en', 'foot', (
+            left: 10,
+            top: 22,
+            right: 30,
+            bottom: 34,
+          )),
+          SubtitleArea('foot', 'en-x-poetic', 'Beneath', (
+            left: 10,
+            top: 10,
+            right: 30,
+            bottom: 34,
+          )),
+        ],
+        192,
+        768,
+      );
+      final index = ChapterSubtitleIndex('one', [
+        const SubtitleBinding(sample, [_file], _file),
+      ]);
+      final display = SubtitleDisplay((_) async => index)
+        ..configure(true, 'en');
+      await display.ensure('one');
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: Center(
+              child: SizedBox(
+                width: 192,
+                height: 384,
+                child: SubtitleScope(notifier: display, child: _layer),
+              ),
+            ),
+          ),
+        ),
+      );
+      final markers = find.byIcon(Icons.chat_bubble_outline);
+      expect(markers, findsNWidgets(2));
+      await tester.tap(markers.last);
+      await tester.pumpAndSettle();
+      expect(
+        tester.widget<SelectableText>(find.byType(SelectableText)).data,
+        'Mountain foot',
+      );
+      await tester.pumpWidget(const SizedBox());
+      display.dispose();
+    },
+  );
   test(
     'canonically equivalent Japanese and Latin queries share lookup text',
     () {

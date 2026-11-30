@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:isolate';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart' show mapEquals;
 import 'package:venera_next/features/local_comics/local.dart';
 import 'package:venera_next/foundation/app.dart';
 import 'package:venera_next/foundation/comic_type.dart';
@@ -18,17 +19,27 @@ Future<ChapterSubtitleIndex> loadReadingSubtitles(
   SubtitleStore store,
   String book,
   String chapter,
+  String owner,
 ) async {
-  final revision = await Isolate.run(() => store.read(book, chapter));
+  final revision = await Isolate.run(() => store.read(owner, chapter));
   if (revision == null) return ChapterSubtitleIndex(chapter, []);
   final files = await LocalManager().getImages(book, ComicType.local, chapter);
-  final indexed = await scanSubtitleChapter(files);
-  return Isolate.run(
-    () => ChapterSubtitleIndex(
-      chapter,
-      bindSubtitlePages(revision.parse(), indexed, revision.choices),
-    ),
+  final scan = await scanSubtitleChapter(
+    files,
+    previous: revision.fingerprints,
   );
+  if (LocalManager().subtitleOwner(book)?.key != owner) {
+    return ChapterSubtitleIndex(chapter, []);
+  }
+  return Isolate.run(() {
+    if (!mapEquals(revision.fingerprints, scan.fingerprints)) {
+      store.cacheScan(owner, chapter, revision.token!, scan.fingerprints);
+    }
+    return ChapterSubtitleIndex(
+      chapter,
+      bindSubtitlePages(revision.parse(), scan.files, revision.choices),
+    );
+  });
 }
 
 class ReaderSubtitleControls extends StatelessWidget {
@@ -37,10 +48,12 @@ class ReaderSubtitleControls extends StatelessWidget {
     required this.reader,
     required this.display,
     required this.store,
+    required this.owner,
   });
   final ReaderState reader;
   final SubtitleDisplay display;
   final SubtitleStore store;
+  final ({String key, bool legacy}) owner;
 
   @override
   Widget build(BuildContext context) => IconButton(
@@ -57,6 +70,7 @@ class ReaderSubtitleControls extends StatelessWidget {
         reader.mounted &&
         reader.type == ComicType.local &&
         reader.cid == book &&
+        LocalManager().subtitleOwner(book)?.key == owner.key &&
         App.dataPath == path;
     display.startNavigation();
     final release = reader.acquireAutomaticReadingPause();
@@ -65,21 +79,27 @@ class ReaderSubtitleControls extends StatelessWidget {
         context: context,
         builder: (_) => _SubtitlePanel(
           display: display,
-          chapters: store.chapters(book),
+          currentChapter: chapter,
+          chapters: store.chapters(owner.key),
           title: (id) => reader.widget.chapters?[id] ?? reader.widget.name,
           mount: (panelContext) async {
             final saved = await showDialog<bool>(
               context: panelContext,
               builder: (_) => SubtitleMountDialog(
                 store: store,
-                book: book,
+                book: owner.key,
+                legacyBook: owner.legacy ? book : null,
+                libraryCoverPath: LocalManager()
+                    .find(book, ComicType.local)
+                    ?.coverFile
+                    .path,
                 chapter: chapter,
                 images: images,
                 isCurrent: () => current() && reader.eid == chapter,
               ),
             );
             if (saved == true && current()) display.refresh();
-            return store.chapters(book);
+            return store.chapters(owner.key);
           },
         ),
       );
@@ -130,11 +150,13 @@ class _SubtitlePanel extends StatefulWidget {
   const _SubtitlePanel({
     required this.display,
     required this.chapters,
+    required this.currentChapter,
     required this.mount,
     required this.title,
   });
   final SubtitleDisplay display;
   final List<String> chapters;
+  final String currentChapter;
   final String Function(String) title;
   final Future<List<String>> Function(BuildContext) mount;
   @override
@@ -145,6 +167,7 @@ class _SubtitlePanelState extends State<_SubtitlePanel> {
   String _query = '';
   late List<String> _chapters = widget.chapters;
   bool _loading = true;
+  int _request = 0;
   @override
   void initState() {
     super.initState();
@@ -152,11 +175,24 @@ class _SubtitlePanelState extends State<_SubtitlePanel> {
   }
 
   Future<void> _load() async {
-    for (final chapter in _chapters) {
-      if (!mounted) return;
+    final request = ++_request;
+    final chapters = _query.trim().isEmpty
+        ? [widget.currentChapter]
+        : _chapters;
+    for (final chapter in chapters) {
+      if (!mounted || request != _request) return;
       await widget.display.ensure(chapter);
     }
-    if (mounted) setState(() => _loading = false);
+    if (mounted && request == _request) setState(() => _loading = false);
+  }
+
+  void _search(String text) {
+    final changedScope = text.trim().isEmpty != _query.trim().isEmpty;
+    setState(() {
+      _query = text;
+      if (changedScope) _loading = true;
+    });
+    if (changedScope) unawaited(_load());
   }
 
   @override
@@ -203,7 +239,7 @@ class _SubtitlePanelState extends State<_SubtitlePanel> {
                   labelText: 'Search'.tl,
                   prefixIcon: const Icon(Icons.search),
                 ),
-                onChanged: (text) => setState(() => _query = text),
+                onChanged: _search,
               ),
               if (_loading) const LinearProgressIndicator(),
               if (display.loadError != null) Text(display.loadError!),

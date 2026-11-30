@@ -3,5 +3,13 @@
   {"path":["acbfSha256"],"value":"wrong-revision","error":"ACBF revision differs"},
   {"path":["pages",0,"layers","en"],"value":["foot"],"error":"region count differs"},
   {"path":["pages",0,"editorial","dialogues",0,"observations"],"value":["unknown"],"error":"invalid editorial dialogue"},
-  {"path":["pages",0,"editorial","lineage",0,"new"],"value":["absent"],"error":"lineage references missing dialogue"}
+  {"path":["pages",0,"editorial","lineage",0,"new"],"value":["absent"],"error":"lineage references missing dialogue"},
+  {"path":["pages",0,"editorial","observations",0,"confidence"],"value":2,"error":"invalid observation"},
+  {"path":["pages",0,"editorial","observations",0,"quad",0],"value":[193,40],"error":"invalid observation"},
+  {"path":["pages",0,"editorial","dialogues",0,"direction"],"value":"diagonal","error":"invalid editorial dialogue"},
+  {"path":["pages",0,"editorial","dialogues",0,"translations","en",0,"sourceRevision"],"value":3,"error":"invalid confirmed revision"},
+  {"path":["pages",0,"editorial","lineage",0,"operation"],"value":"split","error":"invalid lineage"},
+  {"path":["pages",0,"editorial","lineage",0,"old",0,"direction"],"value":"diagonal","error":"invalid editorial dialogue"},
+  {"path":["pages",0,"editorial","dialogues",0,"sourceHistory",0,"revision"],"value":2,"error":"invalid source history"},
+  {"path":["requires"],"value":["editorial-1","editorial-1"],"error":"unknown required capability"}
 ]

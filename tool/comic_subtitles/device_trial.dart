@@ -249,8 +249,8 @@ Future<void> runTrial(String seed, String revision) async {
       throw StateError('Page binding differs');
     }
     SubtitleStore(
-      '${App.dataPath}/comic-subtitles.db',
-    ).replace(comic.id, '0', null, subtitle);
+      '${App.dataPath}/local.db',
+    ).replace(LocalManager().subtitleOwner(comic.id)!.key, '0', null, subtitle);
     appdata.settings['readerMode'] = 'continuousTopToBottom';
     appdata.settings['pagedReaderMode'] = 'continuousTopToBottom';
     appdata.settings['longStripReaderMode'] = 'continuousTopToBottom';

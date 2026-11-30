@@ -98,7 +98,12 @@ jobs:
       - run: python3 .github/scripts/release_version.py --check
       - run: python3 .github/scripts/check_structure_imports.py
       - run: python3 .github/scripts/check_architecture_dependencies.py
-      - run: python3 spec/comic-subtitles/check_examples.py
+      - name: 验证独立字幕规范和样例
+        shell: bash
+        run: |
+          spec_dir="$(mktemp -d)"
+          git -c core.autocrlf=true archive HEAD:spec/comic-subtitles | tar -x -C "$spec_dir"
+          python3 "$spec_dir/check_examples.py"
       - name: 核对测试文件与执行清单
         run: python3 .github/scripts/test_suites.py --strict-imports --output build/test-audit/inventory.json
       - name: 准备实际归档格式的脚本回归工具

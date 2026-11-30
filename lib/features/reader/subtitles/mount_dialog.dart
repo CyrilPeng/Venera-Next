@@ -11,8 +11,12 @@ import 'archive.dart';
 import 'document.dart';
 import 'store.dart';
 
-Future<List<SubtitleFile>> scanSubtitleChapter(List<String> images) =>
-    Isolate.run(() => overrideIO(() => fingerprintSubtitleImages(images)));
+Future<SubtitleScan> scanSubtitleChapter(
+  List<String> images, {
+  Map<String, SubtitleFingerprint> previous = const {},
+}) => Isolate.run(
+  () => overrideIO(() => scanSubtitleImages(images, previous: previous)),
+);
 
 Future<Uint8List?> _pickBytes(String extension) async {
   final selection = await selectFile(ext: [extension]);
@@ -47,12 +51,16 @@ class SubtitleMountDialog extends StatefulWidget {
     super.key,
     required this.store,
     required this.book,
+    this.legacyBook,
+    this.libraryCoverPath,
     required this.chapter,
     required this.images,
     required this.isCurrent,
   });
   final SubtitleStore store;
   final String book, chapter;
+  final String? legacyBook;
+  final String? libraryCoverPath;
   final List<String> images;
   final bool Function() isCurrent;
   @override
@@ -61,6 +69,7 @@ class SubtitleMountDialog extends StatefulWidget {
 
 class _SubtitleMountDialogState extends State<SubtitleMountDialog> {
   late final Future<List<SubtitleFile>> _files;
+  Map<String, SubtitleFingerprint> _fingerprints = {};
   SubtitleRevision? _revision;
   String? _originalToken;
   SubtitleDocument? _document;
@@ -68,24 +77,33 @@ class _SubtitleMountDialogState extends State<SubtitleMountDialog> {
   bool _busy = true;
   String? _error;
   Directory? _archiveDirectory;
+  SubtitleRevision? _legacy;
 
   @override
   void initState() {
     super.initState();
-    _files = scanSubtitleChapter(widget.images);
+    _files = scanSubtitleChapter(widget.images).then((scan) {
+      _fingerprints = scan.fingerprints;
+      return scan.files;
+    });
     _run(() async {
       final files = await _files;
       if (!mounted) return;
       if (files.isNotEmpty) {
         final directory = File(files.first.path).parent;
-        if (File('${directory.path}/book.pages.json').existsSync() &&
-            File('${directory.path}/book.acbf').existsSync()) {
+        if (File('${directory.path}/book.acbf').existsSync()) {
           _archiveDirectory = directory;
         }
       }
       final current = widget.store.read(widget.book, widget.chapter);
       _originalToken = current?.token;
-      if (current != null) await _prepare(current);
+      if (current != null) {
+        await _prepare(current);
+      } else if (widget.legacyBook case final book?) {
+        _legacy = SubtitleStore(
+          '${App.dataPath}/comic-subtitles.db',
+        ).read(book, widget.chapter);
+      }
     });
   }
 
@@ -129,6 +147,7 @@ class _SubtitleMountDialogState extends State<SubtitleMountDialog> {
   Future<void> _export() => _run(() async {
     final revision = _revision!;
     final bindings = _bindings;
+    final libraryCoverPath = widget.libraryCoverPath;
     final chapter = await _files;
     if (chapter.length != widget.images.length) {
       throw const FormatException('An original chapter image is missing');
@@ -139,8 +158,13 @@ class _SubtitleMountDialogState extends State<SubtitleMountDialog> {
         consume: (workspace) async {
           final file = await Isolate.run(
             () => overrideIO(
-              () =>
-                  writeSubtitleArchive(workspace, revision, bindings, chapter),
+              () => writeSubtitleArchive(
+                workspace,
+                revision,
+                bindings,
+                chapter,
+                libraryCoverPath: libraryCoverPath,
+              ),
             ),
           );
           if (mounted && widget.isCurrent()) {
@@ -226,7 +250,13 @@ class _SubtitleMountDialogState extends State<SubtitleMountDialog> {
         _originalToken,
         detach
             ? null
-            : SubtitleRevision(draft!.acbf, draft.manifest, choices, null),
+            : SubtitleRevision(
+                draft!.acbf,
+                draft.manifest,
+                choices,
+                null,
+                _fingerprints,
+              ),
       );
       Navigator.pop(context, true);
     } catch (error) {
@@ -249,6 +279,11 @@ class _SubtitleMountDialogState extends State<SubtitleMountDialog> {
                 onPressed: _busy ? null : () => _pick(false),
                 child: Text('Select ACBF'.tl),
               ),
+              if (_legacy case final legacy?)
+                TextButton(
+                  onPressed: _busy ? null : () => _run(() => _prepare(legacy)),
+                  child: Text('Review previous subtitles'.tl),
+                ),
               if (_revision != null)
                 TextButton(
                   onPressed: _busy ? null : () => _pick(true),

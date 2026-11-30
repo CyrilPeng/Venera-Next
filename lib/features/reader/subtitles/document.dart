@@ -51,8 +51,9 @@ class SubtitlePage {
 typedef _ImageIdentity = ({String digest, int width, int height});
 
 class SubtitleDocument {
-  const SubtitleDocument(this.pages);
+  const SubtitleDocument(this.pages, [this.covers = const []]);
   final List<SubtitlePage> pages;
+  final List<String> covers;
 
   static SubtitleDocument parse(
     Uint8List bytes, {
@@ -259,7 +260,25 @@ class SubtitleDocument {
         ),
       );
     }
-    return SubtitleDocument(List.unmodifiable(pages));
+    final covers = <String>[];
+    for (final cover in root.findAllElements(
+      'coverpage',
+      namespace: subtitleNamespace,
+    )) {
+      for (final image in _children(cover, 'image')) {
+        final href = _identifier(image.getAttribute('href'));
+        _require(
+          _relative(href) ||
+              (href.startsWith('#') && embedded.containsKey(href.substring(1))),
+          'Invalid cover image reference',
+        );
+        covers.add(href);
+      }
+    }
+    return SubtitleDocument(
+      List.unmodifiable(pages),
+      List.unmodifiable(covers),
+    );
   }
 }
 
@@ -304,10 +323,7 @@ Map<String, dynamic> _manifest(Uint8List manifest, Uint8List bytes, int count) {
   );
   if (value['profile'] == subtitleProfile) {
     _identifier(value['workId']);
-    _require(
-      capabilities.contains('editorial-1'),
-      'Missing editorial capability',
-    );
+    _require(capabilities.length == 1, 'Expected one editorial capability');
   }
   final pages = value['pages'];
   _require(
@@ -345,64 +361,158 @@ void _validateEditorial(
     );
   }
   final raw = <String>{};
+  final size = binding['size'] as List;
   for (final observation in editor['observations']) {
     _require(
-      observation is Map && raw.add(_identifier(observation['id'])),
-      'Invalid observation ID',
+      observation is Map &&
+          raw.add(_identifier(observation['id'])) &&
+          observation['text'] is String &&
+          _directions.contains(observation['direction']) &&
+          observation['confidence'] is num &&
+          observation['confidence'] >= 0 &&
+          observation['confidence'] <= 1 &&
+          observation['quad'] is List &&
+          observation['quad'].length == 4 &&
+          (observation['quad'] as List).every(
+            (point) =>
+                point is List &&
+                point.length == 2 &&
+                _coordinate(point[0], size[0]) &&
+                _coordinate(point[1], size[1]),
+          ),
+      'Invalid observation',
     );
   }
   final identities = <String>{};
   for (final (index, area) in source.indexed) {
     final item = dialogues[index];
     final box = area.bounds;
+    final translations = _editorialRecord(item, raw, size);
     _require(
-      item is Map &&
-          item['id'] == area.dialogue &&
+      item['id'] == area.dialogue &&
           identities.add(area.dialogue) &&
           item['text'] == area.text &&
-          item['revision'] is int &&
-          item['revision'] > 0 &&
-          item['reviewed'] is bool &&
-          item['observations'] is List &&
-          (item['observations'] as List).every(raw.contains) &&
-          item['area'] is List &&
-          (item['area'] as List).join(',') ==
-              '${box.left},${box.top},${box.right},${box.bottom}',
+          item['area'][0] == box.left &&
+          item['area'][1] == box.top &&
+          item['area'][2] == box.right &&
+          item['area'][3] == box.bottom,
       'Editorial source differs from ACBF',
     );
-    final translations = item['translations'] ?? {};
-    _require(translations is Map, 'Invalid translations');
-    for (final entry in (translations as Map).entries) {
-      _require(entry.value is List, 'Invalid translation history');
-      String? approved;
-      for (final record in entry.value) {
-        _require(
-          record is Map &&
-              record['approved'] == true &&
-              record['text'] is String,
-          'Invalid translation revision',
-        );
-        if (record['sourceRevision'] == item['revision']) {
-          approved = record['text'];
-        }
-      }
-      if (approved != null) {
-        _require(
-          fragments.remove((area.dialogue, entry.key as String))?.toString() ==
-              approved,
-          'Editorial translation differs from ACBF',
-        );
-      }
+    for (final entry in translations.entries) {
+      _require(
+        fragments.remove((area.dialogue, entry.key))?.toString() == entry.value,
+        'Editorial translation differs from ACBF',
+      );
     }
   }
   _require(fragments.isEmpty, 'Unconfirmed translation layer');
+  for (final event in (editor['lineage'] as List).reversed) {
+    _require(
+      event is Map && event['old'] is List && event['new'] is List,
+      'Invalid lineage',
+    );
+    final old = <String>{};
+    for (final item in event['old']) {
+      _editorialRecord(item, raw, size);
+      _require(old.add(item['id']), 'Duplicate lineage ID');
+    }
+    final targets = (event['new'] as List).map(_identifier).toSet();
+    _require(
+      targets.length == event['new'].length &&
+          ((event['operation'] == 'split' &&
+                  old.length == 1 &&
+                  targets.length >= 2) ||
+              (event['operation'] == 'merge' &&
+                  old.length >= 2 &&
+                  targets.length == 1)) &&
+          old.intersection(identities).isEmpty &&
+          identities.containsAll(targets),
+      'Invalid lineage references',
+    );
+    identities
+      ..removeAll(targets)
+      ..addAll(old);
+  }
+}
+
+const _directions = {'horizontal-tb', 'vertical-rl', 'vertical-lr'};
+bool _coordinate(Object? value, int maximum) =>
+    value is int && value >= 0 && value <= maximum;
+
+Map<String, String> _editorialRecord(
+  dynamic item,
+  Set<String> observations,
+  List size,
+) {
+  _require(
+    item is Map &&
+        item['text'] is String &&
+        item['revision'] is int &&
+        item['revision'] > 0 &&
+        item['reviewed'] is bool &&
+        _directions.contains(item['direction']) &&
+        item['observations'] is List &&
+        (item['observations'] as List).every(observations.contains),
+    'Invalid editorial dialogue',
+  );
+  _identifier(item['id']);
+  final bounds = item['area'];
+  _require(
+    bounds is List &&
+        bounds.length == 4 &&
+        _coordinate(bounds[0], size[0]) &&
+        _coordinate(bounds[1], size[1]) &&
+        _coordinate(bounds[2], size[0]) &&
+        _coordinate(bounds[3], size[1]) &&
+        bounds[0] < bounds[2] &&
+        bounds[1] < bounds[3],
+    'Invalid editorial bounds',
+  );
+  final history = item['sourceHistory'] ?? [];
+  _require(
+    history is List &&
+        history.every(
+          (record) =>
+              record is Map &&
+              record['revision'] is int &&
+              record['revision'] > 0 &&
+              record['revision'] < item['revision'] &&
+              record['text'] is String &&
+              record['reviewed'] is bool,
+        ),
+    'Invalid source history',
+  );
+  final translations = item['translations'] ?? {};
+  _require(translations is Map, 'Invalid translations');
+  final active = <String, String>{};
+  for (final entry in (translations as Map).entries) {
+    final language = _identifier(entry.key);
+    _require(entry.value is List, 'Invalid translation history');
+    for (final record in entry.value) {
+      _require(
+        record is Map &&
+            record['approved'] == true &&
+            record['text'] is String &&
+            record['sourceRevision'] is int &&
+            record['sourceRevision'] > 0 &&
+            record['sourceRevision'] <= item['revision'],
+        'Invalid translation revision',
+      );
+      _identifier(record['batch']);
+      if (record['sourceRevision'] == item['revision']) {
+        active[language] = record['text'];
+      }
+    }
+  }
+  return active;
 }
 
 ({Uint8List acbf, Uint8List manifest}) rewriteSubtitleReferences(
   Uint8List acbf,
   Uint8List manifest,
-  List<String> images,
-) {
+  List<String> images, {
+  Map<String, String> resources = const {},
+}) {
   final book = SubtitleDocument.parse(acbf, manifest: manifest);
   _require(
     images.length == book.pages.length &&
@@ -410,25 +520,7 @@ void _validateEditorial(
         images.toSet().length == images.length,
     'Invalid replacement image names',
   );
-  final root = XmlDocument.parse(utf8.decode(acbf));
-  final body = _children(root.rootElement, 'body').single;
-  final nodes = _children(body, 'page').toList();
-  for (final (index, node) in nodes.indexed) {
-    _children(node, 'image').single.setAttribute('href', images[index]);
-  }
-  final names = {
-    for (final (index, page) in book.pages.indexed) page.image: images[index],
-  };
-  for (final cover in root.findAllElements(
-    'coverpage',
-    namespace: subtitleNamespace,
-  )) {
-    for (final image in _children(cover, 'image')) {
-      final replacement = names[image.getAttribute('href')];
-      if (replacement != null) image.setAttribute('href', replacement);
-    }
-  }
-  final result = utf8.encode(root.toXmlString());
+  final result = _rewriteImages(acbf, book, images, resources);
   final meta = jsonDecode(utf8.decode(manifest)) as Map;
   meta['acbfSha256'] = sha256.convert(result).toString();
   for (final (index, page) in book.pages.indexed) {
@@ -445,6 +537,63 @@ void _validateEditorial(
   final resultManifest = utf8.encode(jsonEncode(meta));
   SubtitleDocument.parse(result, manifest: resultManifest);
   return (acbf: result, manifest: resultManifest);
+}
+
+Uint8List _rewriteImages(
+  Uint8List acbf,
+  SubtitleDocument book,
+  List<String> images,
+  Map<String, String> resources,
+) {
+  final root = XmlDocument.parse(utf8.decode(acbf));
+  final body = _children(root.rootElement, 'body').single;
+  final nodes = _children(body, 'page').toList();
+  final names = {...resources};
+  for (final (index, node) in nodes.indexed) {
+    _children(node, 'image').single.setAttribute('href', images[index]);
+    names[book.pages[index].image] = images[index];
+  }
+  for (final cover in root.findAllElements(
+    'coverpage',
+    namespace: subtitleNamespace,
+  )) {
+    for (final image in _children(cover, 'image')) {
+      final href = image.getAttribute('href')!;
+      final replacement = names[href];
+      if (replacement == null && href.startsWith('#')) continue;
+      _require(
+        replacement != null && _relative(replacement),
+        'Missing cover image: $href',
+      );
+      image.setAttribute('href', replacement!);
+    }
+  }
+  return utf8.encode(root.toXmlString());
+}
+
+({Uint8List acbf, Uint8List? manifest})? rebaseArchivedCover(
+  SubtitleDocument book,
+  Uint8List acbf,
+  Uint8List? manifest,
+  Map<String, String> names,
+) {
+  final pageNames = {for (final page in book.pages) page.image};
+  if (!book.covers.any(
+    (href) =>
+        !href.startsWith('#') &&
+        !pageNames.contains(href) &&
+        names.containsKey(href),
+  )) {
+    return null;
+  }
+  final images = [
+    for (final page in book.pages) names[page.image] ?? page.image,
+  ];
+  final rewritten = _rewriteImages(acbf, book, images, names);
+  if (manifest == null) return (acbf: rewritten, manifest: null);
+  final meta = jsonDecode(utf8.decode(manifest)) as Map;
+  meta['acbfSha256'] = sha256.convert(rewritten).toString();
+  return (acbf: rewritten, manifest: utf8.encode(jsonEncode(meta)));
 }
 
 SubtitleBounds _bounds(String? points, int? width, int? height) {

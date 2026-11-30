@@ -4,7 +4,7 @@
 
 第一个可交给读者的版本，要能在断网的 Android 手机上给本地漫画挂载字幕，按原文或译文找到一句话，并把对应气泡滚入视口。先用已经校对的《山路》验证这一段体验。接入真实 OCR 后，再用同一套阅读验收判断问题出在识字、翻译、页面绑定还是绘制。[设计草案](comic_subtitles.zh.md) · [三页样例及预期结果](../../spec/comic-subtitles/README.md)
 
-在仓库根目录运行 `python spec/comic-subtitles/check_examples.py` 可复现十项离线检查，涵盖 ACBF 往返、两版清单、OCR 校对版整章、拆页几何及五个反例。设备试用与人工试读采用同一份[《山路》0.1 校对版 CBZ](../../spec/comic-subtitles/fixtures/mountain-path-0.1.cbz)。[阶段 1 挂载回归](../../test/features/reader/subtitle_mount_test.dart)
+在仓库根目录运行 `python spec/comic-subtitles/check_examples.py` 可复现十项离线检查，涵盖 ACBF 往返、两版清单、OCR 校对版整章、拆页几何及 13 个反例。设备试用与人工试读采用同一份[《山路》0.1 校对版 CBZ](../../spec/comic-subtitles/fixtures/mountain-path-0.1.cbz)。[阶段 1 挂载回归](../../test/features/reader/subtitle_mount_test.dart)
 
 | 阶段 | 从哪里开始 | 交付物与通过条件 |
 | --- | --- | --- |
@@ -23,11 +23,15 @@
 2. **绑原图。** 在读者选定的本地漫画和章节内，后台计算页面**原始文件字节**的 SHA-256。唯一匹配写入本机绑定，同摘要的两页保留两个候选供预览。嵌图 ACBF 可从内嵌字节取得摘要。只有相对图名且缺少可信摘要时，请读者核对页面。文件名和章内原图序号用于找候选，重开书复用已核验的绑定，替换原图触发复核。[本地章节加载](../../lib/features/reader/chapter_loader.dart) · [归档页面规则](../../lib/features/comic_storage/comic_file_rules.dart)
 3. **接挂载入口。** 在默认关闭的实验开关后，为已导入的本地目录漫画和 CBZ 漫画提供选择字幕、查看匹配结果、替换和撤下操作。只读选定范围的本地资源，关闭 XML 的 DTD、外部实体和远程引用。对资源总量、页数、区域数和解码像素设限，并为上限及超限各留用例。先校验新修订和绑定，再一次切换生效版本。撤下只清理本机绑定及其派生索引，保留用户的字幕文件。
 
+挂载存入 `local.db`，按每次书库注册生成的身份记录。删书事务同时清理该身份的挂载。升级后，旧版试用者可从「本章字幕」→「管理本章字幕」选择「核对旧版挂载的字幕」，在当前章节核对页面后保存。没有清单的 ACBF 可按已确认的摘要找回改名页面，同图多页需要人工复核。重开时复用路径、大小和文件时间戳一致的原图指纹，Android SAF 路径重新计算摘要。
+
 **验收**　用同一章依次测试改名重排、插入重复页、替换成同尺寸异图和中断字幕更新。记录每页为已匹配、待选择或缺失。重复或失配页仍可看原图，损坏清单或中断后重开仍可用上一版。把独立样例检查接入 PR 作业，分别为解析结果、候选页和替换失败写回归。
 
 ## 2 · 在离线手机上读到并找到一句话
 
 阶段 2 的候选版本提供字幕开关、语言选择与本书搜索。组件回归在 200 像素高的视口验证长条页底部气泡进入视口。两档内存的 Android 模拟器已用飞行模式复核搜句、定位和原图摘要，实体手机待试读。[阅读回归](../../test/features/reader/subtitle_reading_test.dart) · [设备数据](comic_subtitles_trial.zh.md)
+
+本书搜索在输入查询后按需加载其他挂载章节。点开分布在多个区域的译文时，弹窗按该对白显示所选译本全文。
 
 阅读层按“章＋原图页”取对白。坐标统一到应用 EXIF 方向后的完整原图，复用实际绘制的裁边、拆片、缩放和平移变换。先绘制原图，再更新可见字幕。读者可切换原图与译文，复杂背景或窄切片上可点标记查看完整文字。保存、复制原图继续使用阅读器的原图导出入口。[原图身份与切片](../../lib/features/reader/image_position.dart) · [绘制](../../lib/features/reader/comic_image.dart) · [原图导出](../../lib/features/reader/image_export.dart)
 
@@ -42,7 +46,7 @@
 
 ## 3 · 桌面识字与人工校对
 
-Windows 实测使用 Python 3.11.18、RapidOCR 1.4.4、ONNX Runtime 1.32.0、包内 ch_PP-OCRv4 det/rec 权重和两条 CPU 推理线程。三页原创《山路》从 CBZ 直接识别，用时分别为 776、684、1295 ms（每页含读取与解码，模型初始化另计）。识别的五个区域依次为「山／下」「入口」「山口／日出」。对照四句校对稿，漏识一个「の」，两个竖列需要合并，额外错并和倒序各零处。已经在本机工程修正「山の下」，对「入口」做一次拆分再合并，导出含四句原文的双文件修订。人工操作耗时与 Android 真机检索待试用者记录。[作者工具及命令](../../tool/comic_subtitles/README.md)
+Windows 实测使用 Python 3.11.18、RapidOCR 1.4.4、ONNX Runtime 1.32.0、包内 ch_PP-OCRv4 det/rec 权重和两条 CPU 推理线程。三页原创《山路》从 CBZ 直接识别，用时分别为 776、684、1295 ms（每页含读取与解码，模型初始化另计）。识别的五个区域依次为「山／下」「入口」「山口／日出」。对照四句校对稿，漏识一个「の」，两个竖列需要合并，额外错并和倒序各零处。已经在本机工程修正「山の下」，对「入口」做一次拆分再合并，导出含四句原文的双文件修订。在 `738754c7` 上重新导入校对版，为第一页生成 OCR 候选后再打包，核对了全部四句校对记录、十个语言区域和三张原图的 SHA-256。人工操作耗时与 Android 真机检索待试用者记录。[作者工具及命令](../../tool/comic_subtitles/README.md)
 
 先在 Windows 作者工具中接一个本地 PP-OCR 适配器，按图片目录或 CBZ 中的章节建任务。每页保存原图尺寸、处理图到原图的变换、识别小框、方向、置信度与原始文字。作者能预览叠框、合并竖列、拆开相邻气泡、调整读序并修改校对文本。“屏译”的相册分段保存了整段与小框，其页面记录也保留两套尺寸，可据此设计适配输入。[屏译分段](https://github.com/ciddwd/overlay-translator/blob/64a7aa2c9605c88dd35bdeea42ab5c0f1c18ce5e/app/src/main/java/com/gameocr/app/gallery/GalleryTranslationModels.kt#L48) · [页面尺寸](https://github.com/ciddwd/overlay-translator/blob/64a7aa2c9605c88dd35bdeea42ab5c0f1c18ce5e/app/src/main/java/com/gameocr/app/gallery/GalleryTranslationDatabase.kt#L66)
 
@@ -60,6 +64,8 @@ Windows 实测使用 Python 3.11.18、RapidOCR 1.4.4、ONNX Runtime 1.32.0、包
 
 0.1 候选采用 ACBF 加清单。Python 发布、Dart 改写相对引用并导出、Python 回读的结果保留了原始四边形、校对状态、拆并关系和多语历史。另一组向量让一个原文区域对应两个英文区域，另附同语的第二个译本。普通 CBZ 与带字幕 CBZ 均逐页核对了三张原创图片的字节摘要。单章归档可在阅读器中载入内附字幕并整章导出。协议、版本记录、向量与独立检查器已集中到 [spec/comic-subtitles](../../spec/comic-subtitles/README.md)。规范、程序及样图的迁仓许可待权利人确认。
 
+Dart 导出、Python 回读再打包、Dart 重新载入的用例覆盖一张无字幕页、一张有字幕页和独立封面。检查正文顺序、逐图摘要、对白页码和封面引用。阅读器还验证带旧式编号独立封面的单章归档。[双向互通脚本](../../tool/comic_subtitles/interop.py) · [CBZ 导入回归](../../test/features/local_comics/import_export/cbz_import_lifecycle_test.dart)
+
 把候选约定、正反样例、预期结果、校验命令和版本变更记录集中在 `spec/comic-subtitles/`。给独立工具作者该目录的副本，按其中的文字和样例实现。为 Dart 端补齐候选字幕导出，为桌面端补齐回读，实际走一遍双向交换。Flutter 界面、本地书库绑定、索引和 OCR 服务配置留在各自实现中。规范改动与应用适配按独立提交评审。[标准孵化目录](../../spec/comic-subtitles/README.md)
 
 | 互通实验 | 评审证据 |
@@ -70,9 +76,11 @@ Windows 实测使用 Python 3.11.18、RapidOCR 1.4.4、ONNX Runtime 1.32.0、包
 
 **拆仓条件**　两个独立实现完成上述往返，权利人确认规范、校验工具及样图的授权后，即可在 1.0 前迁出。迁移时带上目录历史、署名、历版向量与变更记录，旧目录保留到标准仓的入口。独立仓发布带版本的规范与离线测试包，应用固定到验证过的版本。互通失败的字段保留反例，在孵化目录修正后复测。
 
+规范目录已单独导出并从仓外跑完十项离线检查。目录自身保留 ACBF 和 CBZ 样例的原始字节，质量工作流用启用自动换行转换的 Git 配置复测独立归档。[独立复制与归档](../../spec/comic-subtitles/README.md)
+
 ## 6 · 真机试用、回退与合入
 
-Android 14 的 1536 MiB 和 3072 MiB 两档模拟器已在飞行模式完成试用。三种语言搜句、长条下方定位、三页原图摘要及 12 轮应用 HTTP 计数均有记录。Windows、Android 手机及 TV 候选包均通过构建和产物核验。当前没有可用 Android 实体手机，触控、持续阅读与 TV 实体遥控器体验待补。[候选包、设备数据与试读步骤](comic_subtitles_trial.zh.md)
+`738754c7` 的 Windows 发布模式试用通过六轮，Android 14 的 1536 MiB 和 3072 MiB 两档模拟器在飞行模式共通过十二轮。三语搜句、长条下方定位和三页原图摘要均通过，Android 的应用 HTTP 请求计数为零。同提交的 Windows、Android 手机及 TV 候选包均通过构建和产物核验。实体手机的触控与持续阅读、TV 实体遥控器试读待补。[候选包、逐轮数据与试读步骤](comic_subtitles_trial.zh.md)
 
 在 Windows 11、Ryzen 5 6600H、Dart 3.11.4 上用 100 页、每页 100 句双语对白实测。一次预热后重建三次，耗时 91.3、82.4、79.9 ms。30 次查询的 P95 为 2.84 ms（「山」，一万条）、2.87 ms（「脚下」，一万条）、1.17 ms（指定一条）及 1.31 ms（无命中）。同机逐区域选择语言的基线分别为 23.32、23.04、21.47、21.65 ms。本轮保留内存子串检索，按页选择语言。[复现工具](../../tool/comic_subtitles/search_benchmark.dart)
 

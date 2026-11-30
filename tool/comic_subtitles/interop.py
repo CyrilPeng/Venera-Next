@@ -1,4 +1,4 @@
-"""Publish with Python, rewrite with the Dart reader, reopen and verify with Python."""
+"""Verify subtitle revisions and chapter archives in both directions."""
 
 import base64
 import json
@@ -13,6 +13,40 @@ from exchange import TAG, decode, encode, import_revision, pack, publish
 from project import ChapterSource, digest, require
 
 
+def inspect_dart(dart, repo, *arguments):
+    output = subprocess.check_output([dart, str(repo / 'tool/comic_subtitles/inspect.dart'), *map(str, arguments)], cwd=repo)
+    return json.loads(output)
+
+
+def check_separate_cover(dart, repo, root, original, manifest, images):
+    chapter = root / 'chapter-with-cover'
+    chapter.mkdir()
+    subtitle_page, uncaptioned_page, cover = images
+    (chapter / '10.png').write_bytes(subtitle_page)
+    (chapter / '2.png').write_bytes(uncaptioned_page)
+    (chapter / 'cover.png').write_bytes(cover)
+    document = xml.fromstring(original)
+    document.find(f'{TAG}body/{TAG}page/{TAG}image').set('href', '10.png')
+    document.find(f'{TAG}meta-data/{TAG}book-info/{TAG}coverpage/{TAG}image').set('href', 'cover.png')
+    revised = xml.tostring(document, encoding='utf-8')
+    manifest = {**json.loads(manifest), 'acbfSha256': digest(revised)}
+    (chapter / 'book.acbf').write_bytes(revised)
+    (chapter / 'book.pages.json').write_text(json.dumps(manifest), encoding='utf-8')
+    expected = dict(pages=[digest(uncaptioned_page), digest(subtitle_page)], cover='cover.png', coverSha256=digest(cover),
+                    bindings=[dict(page=manifest['pages'][0]['id'], number=2, sha256=digest(subtitle_page))])
+    dart_archive = root / 'dart-archive'
+    require(inspect_dart(dart, repo, '--chapter', chapter, dart_archive) == expected, 'Initial Dart chapter differs')
+    with ChapterSource(dart_archive / 'chapter.cbz') as source:
+        project = import_revision(source)
+    target = root / 'python-chapter.cbz'
+    pack(project, target)
+    extracted = root / 'reopened-chapter'
+    with zipfile.ZipFile(target) as archive:
+        archive.extractall(extracted)
+    require(inspect_dart(dart, repo, '--chapter', extracted) == expected,
+            'Dart chapter lost page order, original bytes, subtitle binding or separate cover after Python export')
+
+
 def main():
     repo = Path(__file__).resolve().parents[2]
     fixtures = repo / 'spec/comic-subtitles/fixtures'
@@ -24,15 +58,13 @@ def main():
         root = Path(temp)
         images = root / 'images'
         images.mkdir()
-        data = base64.b64decode(xml.parse(fixtures / 'three-pages.acbf').find(f'.//{TAG}binary').text)
+        fixture_images = [base64.b64decode(node.text) for node in xml.parse(fixtures / 'three-pages.acbf').iter(TAG + 'binary')]
+        data = fixture_images[0]
         (images / 'ridge.png').write_bytes(data)
         with ChapterSource(images) as source:
             project = decode(original, manifest, source)
         publish(project, root / 'python')
-        report = subprocess.run([dart, str(repo / 'tool/comic_subtitles/inspect.dart'),
-                                 str(root / 'python/book.acbf'), str(root / 'python/book.pages.json'),
-                                 str(root / 'dart'), '0001.png'], cwd=repo, check=True, capture_output=True)
-        read, = json.loads(report.stdout)
+        read, = inspect_dart(dart, repo, root / 'python/book.acbf', root / 'python/book.pages.json', root / 'dart', '0001.png')
         require([area['text'] for area in read['dialogues']] == ['山の下', 'Mountain ', 'foot', 'Beneath the peak'],
                 'Dart text differs')
         with ChapterSource(images) as source:
@@ -53,7 +85,9 @@ def main():
         for name in ('annotated.cbz', 'plain.cbz'):
             with zipfile.ZipFile(root / name) as archive:
                 require(archive.read('0001.png') == data, 'Original image bytes differ')
+        check_separate_cover(dart, repo, root, original, manifest, fixture_images)
     print('Python → Dart → Python: editorial fields, four regions, three editions and both CBZ forms passed.')
+    print('Dart → Python → Dart: page order, per-image hashes, subtitle binding and separate cover passed.')
 
 
 if __name__ == '__main__':

@@ -60,8 +60,10 @@ def encode(project):
     if project.get('bookMetadata'):
         metadata = xml.fromstring(project['bookMetadata'])
         root.append(metadata)
-        cover_page = next(page for page in project['pages'] if page['id'] == project['coverPageId'])
-        metadata.find(f'{TAG}book-info/{TAG}coverpage/{TAG}image').set('href', cover_page['image'])
+        cover_name = project.get('coverImage')
+        if cover_name is None:
+            cover_name = next(page['image'] for page in project['pages'] if page['id'] == project['coverPageId'])
+        metadata.find(f'{TAG}book-info/{TAG}coverpage/{TAG}image').set('href', cover_name)
     else:
         info = child(child(root, 'meta-data'), 'book-info')
         child(child(info, 'author'), 'nickname', 'Comic subtitle editor')
@@ -154,33 +156,56 @@ def known_fields(value, names):
     require(isinstance(value, dict) and not value.keys() - set(names.split()), 'An extension requires a preserving editor')
 
 
+def identity(value):
+    require(isinstance(value, str) and value.strip() and len(value) <= 512, 'Invalid identifier')
+    return value
+
+
 def check_editorial(editorial, size):
     known_fields(editorial, 'dialogues observations lineage')
+    require(all(isinstance(editorial[name], list) for name in ('dialogues', 'observations', 'lineage')), 'Invalid editorial data')
     observations = set()
     directions = {'horizontal-tb', 'vertical-rl', 'vertical-lr'}
     for raw in editorial['observations']:
         known_fields(raw, 'id text quad confidence direction')
         text(raw['text'])
-        require(isinstance(raw['id'], str) and raw['id'] not in observations and raw['direction'] in directions and
+        require(identity(raw['id']) not in observations and raw['direction'] in directions and
                 type(raw['confidence']) in (int, float) and 0 <= raw['confidence'] <= 1 and len(raw['quad']) == 4 and
                 all(len(point) == 2 and all(type(value) is int and 0 <= value <= maximum
                                            for value, maximum in zip(point, size)) for point in raw['quad']), 'Invalid observation')
         observations.add(raw['id'])
     records = list(editorial['dialogues'])
-    for event in editorial['lineage']:
+    available = {identity(item['id']) for item in records}
+    for event in reversed(editorial['lineage']):
         known_fields(event, 'operation old new')
-        require(event['operation'] in ('split', 'merge') and event['new'] and event['old'], 'Invalid lineage')
+        require(isinstance(event['old'], list) and isinstance(event['new'], list), 'Invalid lineage')
+        old = {identity(item['id']) for item in event['old']}
+        targets = {identity(target) for target in event['new']}
+        require(len(old) == len(event['old']) and len(targets) == len(event['new']) and
+                ((event['operation'] == 'split' and len(old) == 1 and len(targets) >= 2) or
+                 (event['operation'] == 'merge' and len(old) >= 2 and len(targets) == 1)) and
+                old.isdisjoint(available) and targets <= available, 'Invalid lineage references')
+        available.difference_update(targets)
+        available.update(old)
         records.extend(event['old'])
     for item in records:
         known_fields(item, 'id area text revision reviewed direction observations sourceHistory translations')
         text(item['text'])
         region(item['area'], size)
         require(type(item['revision']) is int and item['revision'] >= 1 and type(item['reviewed']) is bool and
-                item['direction'] in directions and set(item['observations']) <= observations, 'Invalid editorial dialogue')
+                item['direction'] in directions and isinstance(item['observations'], list) and
+                set(item['observations']) <= observations, 'Invalid editorial dialogue')
+        require(isinstance(item.get('sourceHistory', []), list), 'Invalid source history')
+        for record in item.get('sourceHistory', []):
+            known_fields(record, 'revision text reviewed')
+            require(type(record['revision']) is int and 0 < record['revision'] < item['revision'] and
+                    type(record['reviewed']) is bool, 'Invalid source history')
+            text(record['text'])
         for lang, history in item.get('translations', {}).items():
             language(lang)
             for record in history:
                 known_fields(record, 'batch text approved sourceRevision')
+                identity(record['batch'])
                 require(record['approved'] is True and type(record['sourceRevision']) is int and
                         1 <= record['sourceRevision'] <= item['revision'], 'Invalid approved translation')
                 text(record['text'])
@@ -194,6 +219,7 @@ def decode(acbf, manifest, source):
     root = xml.fromstring(content)
     meta = json.loads(manifest.decode('utf-8'))
     known_fields(meta, 'profile workId requires pages acbfSha256')
+    identity(meta['workId'])
     require(root.tag == TAG + 'ACBF' and meta['acbfSha256'] == digest(acbf), 'Subtitle revision mismatch')
     require(meta.get('profile') == PROFILE and meta.get('requires') == ['editorial-1'], 'Unsupported editing profile or capability')
     metadata = root.find(TAG + 'meta-data')
@@ -205,9 +231,10 @@ def decode(acbf, manifest, source):
     cover_id = None
     pages = list(body)
     require(0 < len(pages) == len(meta['pages']) <= 2048, 'Invalid page count')
+    image_digests = {name: digest(source.read(name)) for name in source.names}
     by_digest = {}
-    for name in source.names:
-        by_digest.setdefault(digest(source.read(name)), []).append(name)
+    for name, checksum in image_digests.items():
+        by_digest.setdefault(checksum, []).append(name)
     result = []
     ids, page_ids, used = set(), set(), set()
     area_count = 0
@@ -223,7 +250,7 @@ def decode(acbf, manifest, source):
         if name not in candidates:
             require(len(candidates) == 1, 'Original image missing or ambiguous')
             name = candidates[0]
-        require(binding['id'] not in page_ids and name not in used, 'Duplicate page binding')
+        require(identity(binding['id']) not in page_ids and name not in used, 'Duplicate page binding')
         used.add(name)
         page_ids.add(binding['id'])
         original = language(binding['sourceLanguage'])
@@ -266,9 +293,11 @@ def decode(acbf, manifest, source):
                        'layoutOrder': {lang: keys for lang, keys in binding['layers'].items() if lang != original},
                        'image': name, 'status': 'edited' if dialogues else 'empty'})
     title = root.findtext(f'{TAG}meta-data/{TAG}book-info/{TAG}book-title') or 'Comic'
-    require(cover_id is not None, 'A separate cover requires a preserving editor')
+    cover_name = cover.get('href', '')
+    require(cover_id is not None or cover_name in image_digests, 'Missing original cover image')
     return dict(version=1, id=meta['workId'], title=title, source=str(source.path), pages=result,
-                bookMetadata=xml.tostring(metadata, encoding='unicode'), coverPageId=cover_id)
+                originals=image_digests, bookMetadata=xml.tostring(metadata, encoding='unicode'),
+                coverPageId=cover_id, coverImage=cover_name if cover_id is None else None)
 
 
 def import_revision(source, directory=None):
@@ -286,18 +315,32 @@ def import_revision(source, directory=None):
 
 def pack(project, destination, plain=False):
     require(not destination.exists(), 'Choose a new CBZ filename')
-    renamed = []
+    pages = {page['image']: page for page in project['pages']}
+    expected = {**project.get('originals', {}), **{name: page['sha256'] for name, page in pages.items()}}
     with tempfile.TemporaryDirectory(dir=destination.parent) as tmp:
         output = Path(tmp) / 'book.cbz'
         with zipfile.ZipFile(output, 'w') as archive, ChapterSource(project['source']) as source:
-            for number, page in enumerate(project['pages'], 1):
-                data = source.read(page['image'])
-                require(digest(data) == page['sha256'], 'Original page bytes changed')
-                name = f'{number:04}{Path(page["image"]).suffix.lower()}'
+            require(expected.keys() <= set(source.names), 'Original chapter image is missing')
+            cover = project.get('coverImage')
+            require(cover is None or cover in source.names, 'Original cover image is missing')
+            names = {}
+            number = 0
+            for original in source.names:
+                data = source.read(original)
+                if original in expected:
+                    require(digest(data) == expected[original], 'Original page bytes changed')
+                suffix = Path(original).suffix.lower()
+                if original == cover:
+                    name = f'cover{suffix}'
+                else:
+                    number += 1
+                    name = f'{number:04}{suffix}'
                 archive.writestr(name, data)
-                renamed.append({**page, 'image': name})
+                names[original] = name
             if not plain:
-                for name, data in encode({**project, 'pages': renamed}).items():
+                renamed = [{**pages[original], 'image': name} for original, name in names.items() if original in pages]
+                publication = {**project, 'pages': renamed, 'coverImage': names[cover] if cover else None}
+                for name, data in encode(publication).items():
                     archive.writestr(name, data, compress_type=zipfile.ZIP_DEFLATED)
         if os.name == 'nt':
             os.rename(output, destination)

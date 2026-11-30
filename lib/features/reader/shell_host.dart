@@ -4,6 +4,7 @@ import 'package:venera_next/foundation/app_profile.dart';
 import 'package:venera_next/foundation/appdata.dart';
 import 'package:venera_next/foundation/reader_preferences.dart';
 import 'package:venera_next/foundation/comic_type.dart';
+import 'package:venera_next/features/local_comics/local.dart';
 import 'subtitles/controls.dart';
 import 'subtitles/overlay.dart';
 import 'subtitles/store.dart';
@@ -26,6 +27,7 @@ class _ReaderShellHostState extends State<ReaderShellHost> {
   ReaderState get reader => widget.reader;
   SubtitleDisplay? _subtitles;
   (String, String)? _subtitleBook;
+  ({String key, bool legacy})? _owner;
   @override
   void dispose() {
     _subtitles?.dispose();
@@ -44,13 +46,17 @@ class _ReaderShellHostState extends State<ReaderShellHost> {
       if (book != _subtitleBook) {
         _subtitles?.dispose();
         _subtitleBook = book;
-        _subtitles = book == null
+        final owner = _owner = book == null
+            ? null
+            : LocalManager().subtitleOwner(book.$2);
+        _subtitles = book == null || owner == null
             ? null
             : SubtitleDisplay(
                 (chapter) => loadReadingSubtitles(
-                  SubtitleStore('${book.$1}/comic-subtitles.db'),
+                  SubtitleStore('${book.$1}/local.db'),
                   book.$2,
                   chapter,
+                  owner.key,
                 ),
               );
       }
@@ -91,7 +97,8 @@ class _ReaderShellHostState extends State<ReaderShellHost> {
                   key: ObjectKey(_subtitles),
                   reader: reader,
                   display: _subtitles!,
-                  store: SubtitleStore('${App.dataPath}/comic-subtitles.db'),
+                  store: SubtitleStore('${App.dataPath}/local.db'),
+                  owner: _owner!,
                 )
               : null,
           onFullscreen: App.isDesktop ? reader.fullscreen : null,

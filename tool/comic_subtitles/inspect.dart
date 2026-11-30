@@ -1,9 +1,21 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:crypto/crypto.dart';
+import 'package:venera_next/features/comic_storage/file_system_layout.dart';
+import 'package:venera_next/features/reader/subtitles/archive.dart';
+import 'package:venera_next/features/reader/subtitles/binding.dart';
 import 'package:venera_next/features/reader/subtitles/document.dart';
 
-void main(List<String> arguments) {
+Future<void> main(List<String> arguments) async {
+  if (arguments.firstOrNull == '--chapter' &&
+      (arguments.length == 2 || arguments.length == 3)) {
+    await _inspectChapter(
+      Directory(arguments[1]),
+      arguments.length == 3 ? Directory(arguments[2]) : null,
+    );
+    return;
+  }
   if (arguments.length < 2) {
     stderr.writeln(
       'Usage: inspect.dart book.acbf book.pages.json [new-directory image-name ...]',
@@ -41,5 +53,40 @@ void main(List<String> arguments) {
           ],
         },
     ]),
+  );
+}
+
+Future<void> _inspectChapter(Directory directory, Directory? output) async {
+  final layout = ComicFileSystemLayout.inspect(directory);
+  final cover = layout.cover!;
+  final revision = (await readArchivedSubtitles(directory))!;
+  final document = revision.parse();
+  final chapter = await fingerprintSubtitleImages([
+    for (final file in layout.rootPages) 'file://${file.path}',
+  ]);
+  final bindings = bindSubtitlePages(document, chapter, {});
+  if (output != null) {
+    await writeSubtitleArchive(
+      await output.create(),
+      revision,
+      bindings,
+      chapter,
+      libraryCoverPath: cover.path,
+    );
+  }
+  stdout.writeln(
+    jsonEncode({
+      'pages': [for (final page in chapter) page.digest],
+      'cover': document.covers.single,
+      'coverSha256': (await sha256.bind(cover.openRead()).first).toString(),
+      'bindings': [
+        for (final binding in bindings)
+          {
+            'page': binding.page.id,
+            'number': binding.selected?.number,
+            'sha256': binding.selected?.digest,
+          },
+      ],
+    }),
   );
 }

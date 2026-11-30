@@ -233,8 +233,18 @@ class PageSubtitleLayer extends StatelessWidget {
                       child: InkWell(
                         onTap: () => showDialog<void>(
                           context: context,
-                          builder: (_) =>
-                              AlertDialog(content: SelectableText(area.text)),
+                          builder: (_) => AlertDialog(
+                            content: SelectableText(
+                              page.areas
+                                  .where(
+                                    (part) =>
+                                        part.dialogue == area.dialogue &&
+                                        part.language == area.language,
+                                  )
+                                  .map((part) => part.text)
+                                  .join(),
+                            ),
+                          ),
                         ),
                         child: Container(
                           decoration: matching

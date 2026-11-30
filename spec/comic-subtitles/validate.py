@@ -30,8 +30,31 @@ def bounds(area, size):
     return list(area)
 
 
+def editorial_record(item, size, observations):
+    key(item['id'])
+    bounds(item['area'], size)
+    check(isinstance(item['text'], str) and type(item['revision']) is int and item['revision'] > 0 and
+          type(item['reviewed']) is bool and item['direction'] in DIRECTIONS and
+          isinstance(item['observations'], list) and set(item['observations']) <= observations, 'invalid editorial dialogue')
+    history = item.get('sourceHistory', [])
+    check(isinstance(history, list) and all(type(record['revision']) is int and 0 < record['revision'] < item['revision'] and
+          isinstance(record['text'], str) and type(record['reviewed']) is bool for record in history), 'invalid source history')
+    active = {}
+    for lang, records in item.get('translations', {}).items():
+        key(lang)
+        check(isinstance(records, list), 'invalid confirmed revision')
+        for record in records:
+            key(record['batch'])
+            check(record['approved'] is True and type(record['sourceRevision']) is int and
+                  1 <= record['sourceRevision'] <= item['revision'] and isinstance(record['text'], str), 'invalid confirmed revision')
+            if record['sourceRevision'] == item['revision']:
+                active[lang] = record['text']
+    return active
+
+
 def dialogues(page, source):
     editorial = page['editorial']
+    check(all(isinstance(editorial[name], list) for name in ('dialogues', 'lineage', 'observations')), 'invalid editorial data')
     original = page['sourceLanguage']
     items = editorial['dialogues']
     check([item['id'] for item in items] == page['layers'].get(original, []), 'source order differs')
@@ -49,32 +72,26 @@ def dialogues(page, source):
         identity = key(item['id'])
         check(identity not in identities, 'duplicate dialogue')
         identities.add(identity)
-        check(type(item['revision']) is int and item['revision'] > 0 and type(item['reviewed']) is bool and
-              item['direction'] in DIRECTIONS and set(item['observations']) <= observations, 'invalid editorial dialogue')
+        active = editorial_record(item, page['size'], observations)
         check(source.pop((identity, original), []) == [(item['text'], bounds(item['area'], page['size']))],
               'source text or geometry differs')
-        for lang, records in item.get('translations', {}).items():
-            active = None
-            for record in records:
-                key(record['batch'])
-                check(record['approved'] is True and type(record['sourceRevision']) is int and
-                      1 <= record['sourceRevision'] <= item['revision'] and isinstance(record['text'], str),
-                      'invalid confirmed revision')
-                if record['sourceRevision'] == item['revision']:
-                    active = record['text']
-            if active is not None:
-                parts = source.pop((identity, lang), [])
-                check(parts and ''.join(content for content, box in parts) == active, 'translation differs')
+        for lang, content in active.items():
+            parts = source.pop((identity, lang), [])
+            check(parts and ''.join(part for part, box in parts) == content, 'translation differs')
     check(not source, 'layer references missing dialogue or edition')
-    historic = set()
-    for event in editorial['lineage']:
+    available = set(identities)
+    for event in reversed(editorial['lineage']):
+        check(isinstance(event['old'], list) and isinstance(event['new'], list), 'invalid lineage')
+        for item in event['old']:
+            editorial_record(item, page['size'], observations)
         old = [key(item['id']) for item in event['old']]
         new = [key(identity) for identity in event['new']]
         check(len(old) == len(set(old)) and len(new) == len(set(new)) and not set(old).intersection(new) and
               ((event['operation'] == 'split' and len(old) == 1 and len(new) >= 2) or
                (event['operation'] == 'merge' and len(old) >= 2 and len(new) == 1)), 'invalid lineage')
-        historic.update(old)
-    check(all(set(event['new']) <= historic | identities for event in editorial['lineage']), 'lineage references missing dialogue')
+        check(set(new) <= available and available.isdisjoint(old), 'lineage references missing dialogue')
+        available.difference_update(new)
+        available.update(old)
     return identities
 
 
@@ -82,7 +99,7 @@ def validate(acbf, manifest, images=None):
     check(len(acbf) + len(manifest) <= LIMIT, 'subtitle exceeds byte limit')
     metadata = json.loads(manifest.decode('utf-8'))
     check(metadata['profile'] == 'comic-subtitles/0.1', 'unknown profile')
-    check(isinstance(metadata['requires'], list) and set(metadata['requires']) == {'editorial-1'}, 'unknown required capability')
+    check(metadata['requires'] == ['editorial-1'], 'unknown required capability')
     key(metadata['workId'])
     check(metadata['acbfSha256'] == hashlib.sha256(acbf).hexdigest(), 'ACBF revision differs')
     content = acbf.decode('utf-8')

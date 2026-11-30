@@ -18,7 +18,7 @@ from PIL import Image, ImageOps
 MAX_BYTES = 64 << 20
 MAX_PIXELS = 64_000_000
 MAX_PAGES = 2048
-IMAGE_SUFFIXES = {'.png', '.jpg', '.jpeg', '.webp', '.bmp', '.gif'}
+IMAGE_SUFFIXES = {'.png', '.jpg', '.jpeg', '.jpe', '.webp', '.bmp', '.gif', '.avif'}
 
 
 def require(condition, message):

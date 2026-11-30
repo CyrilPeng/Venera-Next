@@ -53,7 +53,35 @@ class LocalRepository {
         PRIMARY KEY (id, comic_type)
       );
     ''');
+    if (db
+        .select(
+          "SELECT 1 FROM sqlite_master WHERE type='table' AND name='subtitle_owners'",
+        )
+        .isEmpty) {
+      db.execute(
+        'CREATE TABLE subtitle_owners (book TEXT PRIMARY KEY, owner TEXT NOT NULL UNIQUE DEFAULT (lower(hex(randomblob(16)))), legacy INTEGER NOT NULL DEFAULT 0)',
+      );
+      db.execute(
+        'INSERT INTO subtitle_owners (book,legacy) SELECT id,1 FROM comics WHERE comic_type=?',
+        [ComicType.local.value],
+      );
+    }
+    db.execute(
+      'CREATE TABLE IF NOT EXISTS subtitle_chapters ('
+      'book TEXT NOT NULL, chapter TEXT NOT NULL, token TEXT NOT NULL, '
+      'acbf BLOB NOT NULL, manifest BLOB, choices TEXT NOT NULL, fingerprints TEXT, PRIMARY KEY(book,chapter))',
+    );
   });
+
+  ({String key, bool legacy})? subtitleOwner(String book) {
+    final row = db.select(
+      'SELECT owner,legacy FROM subtitle_owners WHERE book=?',
+      [book],
+    ).firstOrNull;
+    return row == null
+        ? null
+        : (key: row['owner'] as String, legacy: row['legacy'] == 1);
+  }
 
   LocalPageMigration? findPageMigration(String id, ComicType type) {
     final rows = db.select(
@@ -108,6 +136,11 @@ class LocalRepository {
   void add(LocalComic comic, [String? id]) => runSqliteTransaction(db, () {
     final targetId = id ?? comic.id;
     final old = find(targetId, comic.comicType);
+    if (comic.comicType == ComicType.local) {
+      db.execute('INSERT OR IGNORE INTO subtitle_owners (book) VALUES (?)', [
+        targetId,
+      ]);
+    }
     if (old == null) {
       db.execute(
         'INSERT OR REPLACE INTO natural_sort_migration (id, comic_type) VALUES (?, ?)',
@@ -168,6 +201,14 @@ class LocalRepository {
       if (remaining.isEmpty) {
         _remove(id, type);
       } else {
+        if (type == ComicType.local) {
+          for (final chapter in selected) {
+            db.execute(
+              'DELETE FROM subtitle_chapters WHERE book=(SELECT owner FROM subtitle_owners WHERE book=?) AND chapter=?',
+              [id, chapter],
+            );
+          }
+        }
         db.execute(
           'UPDATE comics SET downloadedChapters = ?, incomplete_pages = ? WHERE id = ? AND comic_type = ?',
           [
@@ -186,6 +227,13 @@ class LocalRepository {
   }
 
   void _remove(String id, ComicType type) {
+    if (type == ComicType.local) {
+      db.execute(
+        'DELETE FROM subtitle_chapters WHERE book=(SELECT owner FROM subtitle_owners WHERE book=?)',
+        [id],
+      );
+      db.execute('DELETE FROM subtitle_owners WHERE book=?', [id]);
+    }
     db.execute(
       'DELETE FROM natural_sort_migration WHERE id = ? AND comic_type = ?',
       [id, type.value],

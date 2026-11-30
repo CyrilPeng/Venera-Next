@@ -2,6 +2,7 @@ import 'package:venera_next/foundation/persistence_failure.dart';
 import 'dart:convert';
 import 'dart:async';
 import 'package:archive/archive_io.dart' as archive;
+import 'package:crypto/crypto.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:venera_next/features/local_comics/import_export/cbz.dart';
 import 'package:venera_next/features/local_comics/import_export/comic_import_service.dart';
@@ -126,6 +127,133 @@ void main() {
     return File('${root.path}/$name.cbz')
       ..writeAsBytesSync(archive.ZipEncoder().encodeBytes(contents));
   }
+
+  for (final cover in ['front.png', 'cover.png', '003.png']) {
+    test(
+      'an independent $cover survives CBZ import, chapter flattening and export',
+      () async {
+        final fixtures = Directory('spec/comic-subtitles/fixtures');
+        final embedded = XmlDocument.parse(
+          File('${fixtures.path}/three-pages.acbf').readAsStringSync(),
+        );
+        final pictures = embedded
+            .findAllElements('binary', namespace: subtitleNamespace)
+            .map((node) => base64Decode(node.innerText))
+            .toList();
+        final xml = XmlDocument.parse(
+          File('${fixtures.path}/editorial.acbf').readAsStringSync(),
+        );
+        xml
+            .findAllElements('coverpage', namespace: subtitleNamespace)
+            .single
+            .findElements('image', namespace: subtitleNamespace)
+            .single
+            .setAttribute('href', cover);
+        final acbf = utf8.encode(xml.toXmlString());
+        final manifest =
+            jsonDecode(
+                  File(
+                    '${fixtures.path}/editorial.pages.json',
+                  ).readAsStringSync(),
+                )
+                as Map;
+        manifest['acbfSha256'] = sha256.convert(acbf).toString();
+        final bundle = archive.Archive()
+          ..addFile(archive.ArchiveFile.bytes('002.png', pictures[1]))
+          ..addFile(archive.ArchiveFile.bytes('001.png', pictures.first))
+          ..addFile(archive.ArchiveFile.bytes(cover, pictures.last))
+          ..addFile(archive.ArchiveFile.bytes('book.acbf', acbf))
+          ..addFile(
+            archive.ArchiveFile.bytes(
+              'book.pages.json',
+              utf8.encode(jsonEncode(manifest)),
+            ),
+          );
+        final input = File('${root.path}/cover-chapter.cbz')
+          ..writeAsBytesSync(archive.ZipEncoder().encodeBytes(bundle));
+        final comic = await CBZ.import(
+          input,
+          registerComic: (comic) => manager.add(comic, comic.id),
+        );
+        final chapter = await fingerprintSubtitleImages(
+          await manager.getImages(comic.id, ComicType.local, 1),
+        );
+        expect(chapter.map((page) => page.digest), [
+          for (final picture in pictures.take(2))
+            sha256.convert(picture).toString(),
+        ]);
+        expect(await comic.coverFile.readAsBytes(), pictures.last);
+        final revision = (await readArchivedSubtitles(
+          File(chapter.first.path).parent,
+        ))!;
+        expect(revision.parse().covers, ['cover.png']);
+        final output = await writeSubtitleArchive(
+          Directory('${root.path}/export')..createSync(),
+          revision,
+          bindSubtitlePages(revision.parse(), chapter, {}),
+          chapter,
+          libraryCoverPath: comic.coverFile.path,
+        );
+        final exported = archive.ZipDecoder().decodeBytes(
+          output.readAsBytesSync(),
+        );
+        final published = SubtitleDocument.parse(
+          exported.findFile('book.acbf')!.content,
+          manifest: exported.findFile('book.pages.json')!.content,
+        );
+        expect(published.covers, ['cover.png']);
+        expect(
+          exported.findFile(published.covers.single)!.content,
+          pictures.last,
+        );
+        expect(
+          exported.findFile(published.pages.single.image)!.content,
+          pictures.first,
+        );
+        expect(exported.findFile('0002.png')!.content, pictures[1]);
+      },
+    );
+  }
+
+  test(
+    'a chapter with only ACBF retains its basic text for offline mounting',
+    () async {
+      final acbf = File(
+        'spec/comic-subtitles/fixtures/three-pages.acbf',
+      ).readAsBytesSync();
+      final bundle = archive.Archive()
+        ..addFile(archive.ArchiveFile.bytes('book.acbf', acbf));
+      final images = XmlDocument.parse(
+        utf8.decode(acbf),
+      ).findAllElements('binary', namespace: subtitleNamespace);
+      for (final (index, image) in images.indexed) {
+        bundle.addFile(
+          archive.ArchiveFile.bytes(
+            '${index + 1}.png',
+            base64Decode(image.innerText),
+          ),
+        );
+      }
+      final input = File('${root.path}/basic.cbz')
+        ..writeAsBytesSync(archive.ZipEncoder().encodeBytes(bundle));
+      final comic = await CBZ.import(
+        input,
+        registerComic: (comic) => manager.add(comic, comic.id),
+      );
+      final chapter = await fingerprintSubtitleImages(
+        await manager.getImages(comic.id, ComicType.local, 1),
+      );
+      final revision = (await readArchivedSubtitles(
+        File(chapter.first.path).parent,
+      ))!;
+      expect(revision.manifest, isNull);
+      final index = ChapterSubtitleIndex(
+        '0',
+        bindSubtitlePages(revision.parse(), chapter, {}),
+      );
+      expect(index.search('脚下', 'zh').single.file.number, 1);
+    },
+  );
 
   for (final name in [
     '[Sample Artist \u2013 V.24 black and white part01 (53p).zip].zip',

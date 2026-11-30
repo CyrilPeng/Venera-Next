@@ -4,6 +4,8 @@
 
 本目录可单独复制给字幕工具或阅读器作者，所有路径均相对于本目录。`fixtures/dialogues.json` 是手工校对的参考输入与预期结果，`fixtures/three-pages.acbf` 是可独立打开的 ACBF 1.1 对照文件。0.1 候选采用 ACBF 和配套清单。PNG、笔画、对白和标注均为本实验原创，现阶段沿用宿主仓库的 GPL-3.0 许可。
 
+迁移目录时一并携带 `.gitattributes`，使 Git 保留 ACBF 和 CBZ 样例的原始字节。从宿主仓库生成独立验证包可运行 `git archive --format=zip -o comic-subtitles-spec.zip HEAD:spec/comic-subtitles`，解压后用下列命令验证。
+
 ## 离线复现
 
 要在阅读器试读，直接导入[《山路》0.1 校对版 CBZ](fixtures/mountain-path-0.1.cbz)，在阅读设置打开「外挂漫画字幕（实验）」，再在「本章字幕」选择归档内的字幕并保存。三页均来自下列原创样例。此版本由 PP-OCRv4 识别、人工改字并拆并对白，含日／中原文与中／英译文。可在第一页分别搜「山の下」「脚下」和英文译本的「Mountain foot」，在第三页搜「日出」检查长条下方定位。
@@ -34,7 +36,7 @@ python validate.py fixtures/editorial.acbf fixtures/editorial.pages.json --image
 | 正文图像 | 独立示例通过 `#id` 引用内嵌 PNG，导出包改用相对文件名 `001.png` 至 `003.png`。 | 对照稿中的 SHA-256 能定位改名原图。重复内容得多个候选，同名同尺寸替换得零个候选，需提示复核。 |
 | 对白身份与校对记录 | 对白 ID、识别小框、人工校对状态和原文书写方向在此基础映射中都会丢失。 | 分别评估兼容约定、外置清单或独立表示。每一种候选均需提供相同的往返结果和损失清单。 |
 
-第三条命令会报告 1 页、1 个对白、4 个语言区域。检查自己的修订时，将两个字幕路径和原图目录替换成实际文件。`--images` 可省略。失败时检查器会输出原因，并以非零状态退出。五个反例在 [invalid-cases.json](fixtures/invalid-cases.json) 中列出对正例的修改及预期错误，覆盖未知能力、错误修订、译框数量、原始识别框引用和拆并关系。
+第三条命令会报告 1 页、1 个对白、4 个语言区域。检查自己的修订时，将两个字幕路径和原图目录替换成实际文件。`--images` 可省略。失败时检查器会输出原因，并以非零状态退出。独立校验器、桌面作者工具和阅读器共用 13 个反例，覆盖未知或重复的能力、修订摘要、译框数量、OCR 四边形与置信度、识别框引用、翻译与原文修订及拆并历史。[反例与预期错误](fixtures/invalid-cases.json)
 
 **校验来源**　自制 ACBF 使用上游提交 `e033e004e2897fe20ad09cbd649a8ba1d6b38d09` 的 `acbf-1.1.xsd` 核验，XSD 的 SHA-256 为 `154e997a600143adf205bfcad427ef6e6fa4a6fcfce10cece4d58a0b64c2ac32`。需要复核结构的维护者可用本地 XML Schema 校验器加载此固定版本。常规样例检查可完全离线运行。[上游 XSD](https://github.com/ACBF-Advanced-Comic-Book-Format/ACBF/blob/e033e004e2897fe20ad09cbd649a8ba1d6b38d09/XML%20Schema/acbf-1.1.xsd)
 
