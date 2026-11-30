@@ -4,6 +4,7 @@ import 'dart:io';
 import 'dart:ui' show Rect;
 
 import 'package:flutter/material.dart' show Colors, Size;
+import 'package:venera_next/foundation/app_profile.dart';
 import 'package:venera_next/foundation/log.dart';
 import 'package:venera_next/foundation/window_placement.dart';
 import 'package:venera_next/foundation/window_placement_tracker.dart';
@@ -15,10 +16,10 @@ Future<void> showStartupFailureWindow() async {
   await windowManager.ensureInitialized();
   await windowManager.setPreventClose(false);
   await windowManager.waitUntilReadyToShow(
-    const WindowOptions(
-      title: 'VeneraNext',
+    WindowOptions(
+      title: AppProfile.current.applicationTitle,
       titleBarStyle: TitleBarStyle.normal,
-      minimumSize: Size(500, 600),
+      minimumSize: const Size(500, 600),
     ),
   );
   await windowManager.setBounds(WindowPlacement.defaultPlacement.rect);

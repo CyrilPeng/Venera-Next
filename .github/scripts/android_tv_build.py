@@ -14,6 +14,7 @@ import zipfile
 
 
 PACKAGE = "com.github.cyrilpeng.veneranext"
+SUBTITLE_TEST_PREFIX = "VeneraNext-SubtitleTest"
 ANDROID = "{http://schemas.android.com/apk/res/android}"
 ABI_CODES = {"armeabi-v7a": 1, "arm64-v8a": 2, "x86_64": 3, "universal": 0}
 # Also enforced in Gradle so local builds use the same upgrade-safe sequence.
@@ -21,7 +22,7 @@ TV_BUILD_OFFSET = 200000
 SIGNER_SHA256 = "3d990535d15d2ecb8f65f599db7725e1d83e10a5e801ddcdae262cc78983dc10"
 
 
-def build_metadata(flavor, pubspec, environ):
+def build_metadata(flavor, pubspec, environ, *, subtitle_test=False):
     if flavor not in ("mobile", "tv"):
         raise ValueError("Android flavor must be mobile or tv")
     match = re.search(r"^version:\s*(\d+\.\d+\.\d+(?:-rc\.\d+)?)\+(\d+)\s*$", pubspec, re.MULTILINE)
@@ -39,19 +40,22 @@ def build_metadata(flavor, pubspec, environ):
         number += TV_BUILD_OFFSET
     if number * 10 + 4 > 2100000000:
         raise ValueError("Android version code is out of range")
-    return {
+    metadata = {
         "schema_version": 2,
         "flavor": flavor,
         "base_version": version,
         "base_build_number": int(base_build),
         "build_number": number,
         "build_label": label,
-        "package": PACKAGE + (".tv" if flavor == "tv" else ""),
+        "package": PACKAGE + (".subtitles" if subtitle_test else "") + (".tv" if flavor == "tv" else ""),
         "revision": revision,
         "short_revision": revision[:12],
         "ref": environ.get("GITHUB_REF"),
         "event": environ.get("GITHUB_EVENT_NAME"),
     }
+    if subtitle_test:
+        metadata["subtitle_test"] = True
+    return metadata
 
 
 def validate_manifest(xml, metadata, abi):
@@ -66,6 +70,13 @@ def validate_manifest(xml, metadata, abi):
     application = manifest.find("application")
     if application is None or application.get(ANDROID + "debuggable", "false") != "false":
         raise ValueError("Expected a non-debuggable release application")
+    if metadata.get("subtitle_test"):
+        label = "VeneraNext Subtitle Test" + (" TV" if metadata["flavor"] == "tv" else "")
+        if application.get(ANDROID + "label") != label:
+            raise ValueError("Unexpected subtitle test launcher label")
+        providers = {item.get(ANDROID + "authorities") for item in application.findall("provider")}
+        if metadata["package"] + ".flutter.share_provider" not in providers:
+            raise ValueError("Subtitle test APK must have an isolated sharing provider")
     activities = application.findall("activity")
     main = next(
         (item for item in activities if item.get(ANDROID + "name") == PACKAGE + ".MainActivity"),
@@ -98,7 +109,7 @@ def validate_manifest(xml, metadata, abi):
             raise ValueError("TV must also allow generic Android boxes")
         if not application.get(ANDROID + "banner"):
             raise ValueError("TV banner is missing")
-        if application.get(ANDROID + "label") != "VeneraNext TV":
+        if not metadata.get("subtitle_test") and application.get(ANDROID + "label") != "VeneraNext TV":
             raise ValueError("TV launcher identity is missing")
         # apkanalyzer decodes the compiled orientation enum as integer 0.
         if main.get(ANDROID + "screenOrientation") not in ("landscape", "0", "0x0"):
@@ -163,7 +174,8 @@ def write_outputs(path, values):
 def apk_filename(metadata, abi):
     platform = "android-tv" if metadata["flavor"] == "tv" else "android"
     suffix = "" if abi == "universal" else "-" + abi
-    return f"VeneraNext-{metadata['base_version']}-{platform}{suffix}.apk"
+    prefix = SUBTITLE_TEST_PREFIX if metadata.get("subtitle_test") else "VeneraNext"
+    return f"{prefix}-{metadata['base_version']}-{platform}{suffix}.apk"
 
 
 def apk_record(apk, metadata, abi, fingerprints):
@@ -266,7 +278,8 @@ def main():
     arguments = parser.parse_args()
     try:
         if arguments.command == "metadata":
-            metadata = build_metadata(arguments.flavor, arguments.pubspec.read_text(encoding="utf-8-sig"), os.environ)
+            metadata = build_metadata(arguments.flavor, arguments.pubspec.read_text(encoding="utf-8-sig"), os.environ,
+                                      subtitle_test=os.environ.get("VENERA_SUBTITLE_TEST") == "true")
             arguments.output.parent.mkdir(parents=True, exist_ok=True)
             arguments.output.write_text(json.dumps(metadata, indent=2) + "\n", encoding="utf-8")
             write_outputs(arguments.github_output, {

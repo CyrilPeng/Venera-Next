@@ -37,8 +37,10 @@ StartupUpdateCheck createStartupUpdateCheck({
   checkSources: () async {
     await sources.checkUpdates();
   },
-  applicationCheckEnabled: () => GlobalPreferenceStore(
-    appdata.settings,
-  ).read(AppPreferences.checkUpdateOnStart),
+  applicationCheckEnabled: () =>
+      !AppProfile.current.subtitleTest &&
+      GlobalPreferenceStore(
+        appdata.settings,
+      ).read(AppPreferences.checkUpdateOnStart),
   checkApplication: checkApplication,
 );

@@ -2,6 +2,7 @@
 #include <flutter/flutter_view_controller.h>
 #include <windows.h>
 
+#include "application_identity.h"
 #include "flutter_window.h"
 #include "startup_log.h"
 #include "utils.h"
@@ -37,7 +38,7 @@ int RunFlutterApplication() {
   {
     LogWindowsStartupStage("Constructing Flutter window");
     FlutterWindow window(project);
-    exit_code = RunWindowsApplication(window, L"VeneraNext");
+    exit_code = RunWindowsApplication(window, VENERA_WINDOW_TITLE);
   }
   LogWindowsStartupStage("Releasing COM");
   ::CoUninitialize();

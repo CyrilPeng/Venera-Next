@@ -29,7 +29,11 @@ ENV = {
 
 def manifest(metadata, abi="universal"):
     tv = metadata["flavor"] == "tv"
-    label = "VeneraNext TV" if tv else "VeneraNext"
+    label = "VeneraNext"
+    if metadata.get("subtitle_test"):
+        label += " Subtitle Test"
+    if tv:
+        label += " TV"
     features = (
         '<uses-feature android:name="android.hardware.touchscreen" android:required="false"/>'
         '<uses-feature android:name="android.software.leanback" android:required="false"/>'
@@ -48,6 +52,7 @@ def manifest(metadata, abi="universal"):
         f'package="{metadata["package"]}" android:versionName="{metadata["base_version"]}" '
         f'android:versionCode="{code}">{features}'
         f'<application android:label="{label}" {banner}>'
+        f'<provider android:authorities="{metadata["package"]}.flutter.share_provider"/>'
         f'<activity android:name="{MODULE.PACKAGE}.MainActivity" android:exported="true" {orientation}>'
         f'{intent}</activity></application></manifest>'
     )
@@ -62,8 +67,8 @@ def write_apk(path, abi="universal", pubspec=PUBSPEC):
 
 
 class AndroidTvBuildTest(unittest.TestCase):
-    def metadata(self, flavor="tv", env=None):
-        return MODULE.build_metadata(flavor, PUBSPEC, ENV if env is None else env)
+    def metadata(self, flavor="tv", env=None, *, subtitle_test=False):
+        return MODULE.build_metadata(flavor, PUBSPEC, ENV if env is None else env, subtitle_test=subtitle_test)
 
     def test_tv_identity_is_independent_but_keeps_source_base_version(self):
         metadata = self.metadata()
@@ -118,6 +123,26 @@ class AndroidTvBuildTest(unittest.TestCase):
             for abi in MODULE.ABI_CODES:
                 with self.subTest(flavor=flavor, abi=abi):
                     MODULE.validate_manifest(manifest(metadata, abi), metadata, abi)
+
+    def test_subtitle_packages_and_sharing_providers_are_separate_from_stable(self):
+        for flavor, suffix in (("mobile", ""), ("tv", ".tv")):
+            with self.subTest(flavor=flavor):
+                stable = self.metadata(flavor)
+                trial = self.metadata(flavor, subtitle_test=True)
+                self.assertEqual(trial["package"], MODULE.PACKAGE + ".subtitles" + suffix)
+                self.assertEqual(trial["build_number"], stable["build_number"])
+                for abi in MODULE.ABI_CODES:
+                    self.assertTrue(MODULE.apk_filename(trial, abi).startswith("VeneraNext-SubtitleTest-"))
+                    MODULE.validate_manifest(manifest(trial, abi), trial, abi)
+                with self.assertRaisesRegex(ValueError, "Unexpected APK package"):
+                    MODULE.validate_manifest(manifest(stable), trial, "universal")
+                xml = manifest(trial)
+                with self.assertRaisesRegex(ValueError, "launcher label"):
+                    MODULE.validate_manifest(xml.replace(" Subtitle Test", ""), trial, "universal")
+                with self.assertRaisesRegex(ValueError, "isolated sharing provider"):
+                    stable_provider = stable["package"] + ".flutter.share_provider"
+                    trial_provider = trial["package"] + ".flutter.share_provider"
+                    MODULE.validate_manifest(xml.replace(trial_provider, stable_provider), trial, "universal")
 
     def test_tv_manifest_rejects_isolation_and_launcher_regressions(self):
         metadata = self.metadata()

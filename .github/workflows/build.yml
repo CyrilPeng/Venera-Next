@@ -1,5 +1,5 @@
 name: 构建
-run-name: 构建 ${{ github.ref_name }}
+run-name: ${{ inputs.subtitle_commit && format('漫画字幕测试构建 {0}', inputs.subtitle_commit) || format('构建 {0}', github.ref_name) }}
 
 on:
   workflow_call:
@@ -40,6 +40,10 @@ on:
         required: false
   workflow_dispatch:
     inputs:
+      subtitle_commit:
+        description: '漫画字幕测试包的完整提交 SHA，留空时使用普通构建'
+        required: false
+        type: string
       build_android:
         description: '构建 Android 手机版和 TV 版'
         required: true
@@ -78,14 +82,32 @@ concurrency:
 permissions:
   contents: read
 
+env:
+  VENERA_SUBTITLE_TEST: ${{ inputs.subtitle_commit && 'true' || 'false' }}
+
 jobs:
+  Subtitle_Profile:
+    if: ${{ inputs.subtitle_commit || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/test/comic-subtitles') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: 核对字幕测试分支与提交
+        env:
+          SUBTITLE_COMMIT: ${{ inputs.subtitle_commit }}
+        run: |
+          if [[ "$GITHUB_REF" != 'refs/heads/test/comic-subtitles' || "$SUBTITLE_COMMIT" != "$GITHUB_SHA" ]]; then
+            echo '::error::请选择 test/comic-subtitles 并填写要构建的完整提交 SHA'
+            exit 1
+          fi
+
   Manual_Quality:
-    if: ${{ inputs.build_android && !inputs.quality_checked }}
+    needs: Subtitle_Profile
+    if: ${{ !cancelled() && needs.Subtitle_Profile.result != 'failure' && inputs.build_android && !inputs.quality_checked }}
     uses: ./.github/workflows/analyze.yml
 
   Build_Android:
-    needs: Manual_Quality
-    if: ${{ !cancelled() && inputs.build_android && (needs.Manual_Quality.result == 'success' || needs.Manual_Quality.result == 'skipped') }}
+    needs: [Subtitle_Profile, Manual_Quality]
+    if: ${{ !cancelled() && needs.Subtitle_Profile.result != 'failure' && inputs.build_android && (needs.Manual_Quality.result == 'success' || needs.Manual_Quality.result == 'skipped') }}
     strategy:
       fail-fast: false
       matrix:
@@ -94,6 +116,8 @@ jobs:
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.sha }}
       - name: 生成并复核 Android 构建身份
         id: profile
         env:
@@ -150,12 +174,16 @@ jobs:
           TV_BUILD_LABEL: ${{ steps.profile.outputs.build_label }}
           TV_REVISION: ${{ github.sha }}
         run: |
+          subtitle_args=()
+          if [[ "$VENERA_SUBTITLE_TEST" == "true" ]]; then
+            subtitle_args+=(--dart-define=VENERA_SUBTITLE_TEST=true --dart-define="TEST_REVISION=${GITHUB_SHA:0:12}")
+          fi
           if [[ "$ANDROID_FLAVOR" == "tv" ]]; then
             flutter build apk --release --flavor tv \
               --dart-define="TV_BUILD=$TV_BUILD_LABEL" \
-              --dart-define="TV_REVISION=$TV_REVISION"
+              --dart-define="TV_REVISION=$TV_REVISION" "${subtitle_args[@]}"
           else
-            flutter build apk --release --flavor mobile
+            flutter build apk --release --flavor mobile "${subtitle_args[@]}"
           fi
       - name: 验证 Android 分享文件与回调归属
         working-directory: android
@@ -166,62 +194,69 @@ jobs:
       - name: 核验 APK 内实际资源并生成来源回执
         env:
           ANDROID_FLAVOR: ${{ matrix.flavor }}
-        run: >-
-          python3 .github/scripts/release_assets.py platform --platform "android_$ANDROID_FLAVOR"
-          --directory "build/app/outputs/apk/$ANDROID_FLAVOR/release" --directory build
-          --receipt "build/release-receipts/android_$ANDROID_FLAVOR.json"
+        run: |
+          profile=()
+          if [[ "$VENERA_SUBTITLE_TEST" == "true" ]]; then profile+=(--subtitle-test); fi
+          python3 .github/scripts/release_assets.py platform --platform "android_$ANDROID_FLAVOR" \
+            --directory "build/app/outputs/apk/$ANDROID_FLAVOR/release" --directory build \
+            --receipt "build/release-receipts/android_$ANDROID_FLAVOR.json" "${profile[@]}"
       - uses: actions/upload-artifact@v7
         with:
-          name: release-receipt-android-${{ matrix.flavor }}
+          name: ${{ inputs.subtitle_commit && 'subtitle-test-receipt' || 'release-receipt' }}-android-${{ matrix.flavor }}
           path: build/release-receipts/
           if-no-files-found: error
           retention-days: 30
       - name: 上传 APK (armeabi-v7a)
         uses: actions/upload-artifact@v7
         with:
-          name: ${{ matrix.flavor == 'tv' && 'tv-apk-armeabi-v7a' || 'apk-armeabi-v7a' }}
+          name: ${{ inputs.subtitle_commit && 'subtitle-test-' || '' }}${{ matrix.flavor == 'tv' && 'tv-apk-armeabi-v7a' || 'apk-armeabi-v7a' }}
           path: ${{ steps.apks.outputs.apk_armeabi_v7a }}
           if-no-files-found: error
           retention-days: 30
       - name: 上传 APK (arm64-v8a)
         uses: actions/upload-artifact@v7
         with:
-          name: ${{ matrix.flavor == 'tv' && 'tv-apk-arm64-v8a' || 'apk-arm64-v8a' }}
+          name: ${{ inputs.subtitle_commit && 'subtitle-test-' || '' }}${{ matrix.flavor == 'tv' && 'tv-apk-arm64-v8a' || 'apk-arm64-v8a' }}
           path: ${{ steps.apks.outputs.apk_arm64_v8a }}
           if-no-files-found: error
           retention-days: 30
       - name: 上传 APK (x86_64)
         uses: actions/upload-artifact@v7
         with:
-          name: ${{ matrix.flavor == 'tv' && 'tv-apk-x86_64' || 'apk-x86_64' }}
+          name: ${{ inputs.subtitle_commit && 'subtitle-test-' || '' }}${{ matrix.flavor == 'tv' && 'tv-apk-x86_64' || 'apk-x86_64' }}
           path: ${{ steps.apks.outputs.apk_x86_64 }}
           if-no-files-found: error
           retention-days: 30
       - name: 上传 APK (universal)
         uses: actions/upload-artifact@v7
         with:
-          name: ${{ matrix.flavor == 'tv' && 'tv-apk-universal' || 'apk-universal' }}
+          name: ${{ inputs.subtitle_commit && 'subtitle-test-' || '' }}${{ matrix.flavor == 'tv' && 'tv-apk-universal' || 'apk-universal' }}
           path: ${{ steps.apks.outputs.apk_universal }}
           if-no-files-found: error
           retention-days: 30
       - name: 上传 Android 构建来源与校验清单
         uses: actions/upload-artifact@v7
         with:
-          name: android-${{ matrix.flavor }}-manifest
+          name: ${{ inputs.subtitle_commit && 'subtitle-test-' || '' }}android-${{ matrix.flavor }}-manifest
           path: ${{ steps.apks.outputs.manifest }}
           if-no-files-found: error
           retention-days: 30
 
   Build_Windows:
-    if: ${{ inputs.build_windows }}
+    needs: Subtitle_Profile
+    if: ${{ !cancelled() && needs.Subtitle_Profile.result != 'failure' && inputs.build_windows }}
     runs-on: windows-2025
     timeout-minutes: 45
     env:
       GIT_CONFIG_COUNT: '1'
       GIT_CONFIG_KEY_0: core.longpaths
       GIT_CONFIG_VALUE_0: 'true'
+      WINDOWS_PACKAGE_PREFIX: ${{ inputs.subtitle_commit && 'VeneraNext-SubtitleTest' || 'VeneraNext' }}
+      WINDOWS_EXECUTABLE: ${{ inputs.subtitle_commit && 'VeneraNextSubtitleTest.exe' || 'VeneraNext.exe' }}
     steps:
       - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.sha }}
       - name: 安装 Inno Setup
         run: choco install innosetup --version=6.7.1 --no-progress -y
       - uses: subosito/flutter-action@v2
@@ -263,8 +298,8 @@ jobs:
       - name: 校验 Windows 构建产物
         shell: pwsh
         run: |
-          $zip = @(Get-ChildItem -Path build/windows -File -Filter 'VeneraNext-*-windows.zip')
-          $installer = @(Get-ChildItem -Path build/windows -File -Filter 'VeneraNext-*-windows-installer.exe')
+          $zip = @(Get-ChildItem -Path build/windows -File -Filter "$env:WINDOWS_PACKAGE_PREFIX-*-windows.zip")
+          $installer = @(Get-ChildItem -Path build/windows -File -Filter "$env:WINDOWS_PACKAGE_PREFIX-*-windows-installer.exe")
           if ($zip.Count -ne 1) { throw "应当恰好生成一个 Windows zip，实际为 $($zip.Count)。" }
           if ($installer.Count -ne 1) { throw "应当恰好生成一个 Windows 安装包，实际为 $($installer.Count)。" }
           $artifacts = @($zip + $installer)
@@ -282,9 +317,9 @@ jobs:
             if ($badEntries.Count -gt 0) {
               throw "Windows zip 包含 $expectedRoot/ 之外的文件：$($badEntries.FullName -join ', ')"
             }
-            $exeEntry = @($archive.Entries | Where-Object { $_.FullName -eq "$expectedRoot/VeneraNext.exe" })
+            $exeEntry = @($archive.Entries | Where-Object { $_.FullName -eq "$expectedRoot/$env:WINDOWS_EXECUTABLE" })
             if ($exeEntry.Count -ne 1) {
-              throw "Windows zip 未包含 $expectedRoot/VeneraNext.exe"
+              throw "Windows zip 未包含 $expectedRoot/$env:WINDOWS_EXECUTABLE"
             }
           } finally {
             $archive.Dispose()
@@ -301,9 +336,9 @@ jobs:
         shell: pwsh
         timeout-minutes: 12
         run: |
-          $installers = @(Get-ChildItem -Path build/windows -File -Filter 'VeneraNext-*-windows-installer.exe')
+          $installers = @(Get-ChildItem -Path build/windows -File -Filter "$env:WINDOWS_PACKAGE_PREFIX-*-windows-installer.exe")
           if ($installers.Count -ne 1) { throw '静默安装测试需要恰好一个安装包。' }
-          ./.github/scripts/test_windows_startup.ps1 -Installer $installers[0].FullName
+          ./.github/scripts/test_windows_startup.ps1 -Installer $installers[0].FullName -SubtitleTest:($env:VENERA_SUBTITLE_TEST -eq 'true')
       - name: 上传 Windows 启动诊断
         if: ${{ always() }}
         uses: actions/upload-artifact@v7
@@ -313,26 +348,29 @@ jobs:
           if-no-files-found: ignore
           retention-days: 30
       - name: 核验 Windows 包内版本与资源并生成来源回执
-        run: >-
-          python .github/scripts/release_assets.py platform --platform windows
-          --directory build/windows --receipt build/release-receipts/windows.json
+        shell: pwsh
+        run: |
+          $profile = @()
+          if ($env:VENERA_SUBTITLE_TEST -eq 'true') { $profile += '--subtitle-test' }
+          python .github/scripts/release_assets.py platform --platform windows `
+            --directory build/windows --receipt build/release-receipts/windows.json @profile
       - uses: actions/upload-artifact@v7
         with:
-          name: release-receipt-windows
+          name: ${{ inputs.subtitle_commit && 'subtitle-test-receipt' || 'release-receipt' }}-windows
           path: build/release-receipts/
           if-no-files-found: error
           retention-days: 30
       - uses: actions/upload-artifact@v7
         with:
-          name: windows_build
+          name: ${{ inputs.subtitle_commit && 'subtitle-test-windows' || 'windows_build' }}
           path: |
-            build/windows/VeneraNext-*-windows.zip
-            build/windows/VeneraNext-*-windows-installer.exe
+            build/windows/${{ env.WINDOWS_PACKAGE_PREFIX }}-*-windows.zip
+            build/windows/${{ env.WINDOWS_PACKAGE_PREFIX }}-*-windows-installer.exe
           if-no-files-found: error
           retention-days: 30
 
   Build_MacOS:
-    if: ${{ inputs.build_macos }}
+    if: ${{ inputs.build_macos && !inputs.subtitle_commit && !(github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/test/comic-subtitles') }}
     runs-on: macos-15
     timeout-minutes: 45
     steps:
@@ -397,7 +435,7 @@ jobs:
           retention-days: 30
 
   Build_IOS:
-    if: ${{ inputs.build_ios }}
+    if: ${{ inputs.build_ios && !inputs.subtitle_commit && !(github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/test/comic-subtitles') }}
     runs-on: macos-15
     timeout-minutes: 45
     steps:
@@ -478,7 +516,7 @@ jobs:
           retention-days: 30
 
   Build_Linux_x64:
-    if: ${{ inputs.build_linux_x64 }}
+    if: ${{ inputs.build_linux_x64 && !inputs.subtitle_commit && !(github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/test/comic-subtitles') }}
     runs-on: ubuntu-22.04
     timeout-minutes: 45
     steps:
@@ -538,7 +576,7 @@ jobs:
           retention-days: 30
 
   Build_Linux_ARM64:
-    if: ${{ inputs.build_linux_arm64 }}
+    if: ${{ inputs.build_linux_arm64 && !inputs.subtitle_commit && !(github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/test/comic-subtitles') }}
     runs-on: ubuntu-22.04-arm
     timeout-minutes: 45
     steps:

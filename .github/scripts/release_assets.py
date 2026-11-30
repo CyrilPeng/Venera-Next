@@ -69,15 +69,18 @@ def source_context(root, environ):
             "run_id": str(environ.get("GITHUB_RUN_ID", "local"))}
 
 
-def expected_files(context):
+def expected_files(context, *, subtitle_test=False):
     version, build = context["version"], context["build"]
     deb_version, _ = versions(f"{version}+{build}")
     result = {}
     for flavor in ("mobile", "tv"):
         metadata = android.build_metadata(flavor, f"version: {version}+{build}\n",
-                                          {"GITHUB_SHA": context["source_commit"]})
+                                          {"GITHUB_SHA": context["source_commit"]}, subtitle_test=subtitle_test)
         result["android_" + flavor] = {android.apk_filename(metadata, abi) for abi in android.ABI_CODES}
         result["android_" + flavor].add(f"android-{flavor}-manifest.json")
+    if subtitle_test:
+        stem = f"{android.SUBTITLE_TEST_PREFIX}-{version}-windows"
+        return result | {"windows": {stem + ".zip", stem + "-installer.exe"}}
     result.update({
         "windows": {f"VeneraNext-{version}-windows.zip", f"VeneraNext-{version}-windows-installer.exe"},
         "macos": {f"VeneraNext-{version}+{build}.dmg"},
@@ -289,10 +292,11 @@ def detach_dmg(mount):
             time.sleep(delay)
 
 
-def check_platform(platform, paths, root, context, environ):
+def check_platform(platform, paths, root, context, environ, *, subtitle_test=False):
     if platform.startswith("android_"):
         flavor = platform.removeprefix("android_")
-        metadata = android.build_metadata(flavor, text(git_blob(root, context["source_commit"], "pubspec.yaml")), environ)
+        metadata = android.build_metadata(flavor, text(git_blob(root, context["source_commit"], "pubspec.yaml")), environ,
+                                          subtitle_test=subtitle_test)
         catalog = json.loads(paths[f"android-{flavor}-manifest.json"].read_text())
         android.verify_release_flavor(paths, catalog, metadata)
         for abi in android.ABI_CODES:
@@ -301,13 +305,18 @@ def check_platform(platform, paths, root, context, environ):
             with zip_reader(path) as (read, names):
                 check_payload(read, names, "assets/flutter_assets/", root, context)
     elif platform == "windows":
-        path = paths[f"VeneraNext-{context['version']}-windows.zip"]
+        product = "VeneraNextSubtitleTest" if subtitle_test else "VeneraNext"
+        prefix_name = android.SUBTITLE_TEST_PREFIX if subtitle_test else "VeneraNext"
+        stem = f"{prefix_name}-{context['version']}-windows"
+        path = paths[stem + ".zip"]
         with zip_reader(path) as (read, names):
             prefix = path.stem + "/"
             require(all(name.startswith(prefix) for name in names), "Incorrect portable ZIP root")
-            check_pe(read(prefix + "VeneraNext.exe"), {0x8664})
+            check_pe(read(prefix + product + ".exe"), {0x8664})
+            if subtitle_test:
+                require(prefix + "VeneraNext.exe" not in names, "Portable ZIP contains the stable application")
             check_payload(read, names, prefix + "data/flutter_assets/", root, context)
-        check_pe(paths[f"VeneraNext-{context['version']}-windows-installer.exe"].read_bytes(), {0x14c, 0x8664})
+        check_pe(paths[stem + "-installer.exe"].read_bytes(), {0x14c, 0x8664})
     elif platform == "ios":
         with zip_reader(next(iter(paths.values()))) as (read, names):
             apple_bundle(read, names, "Payload/Runner.app/", "Payload/Runner.app/Frameworks/App.framework/flutter_assets/",
@@ -386,14 +395,19 @@ def main():
     parser.add_argument("--receipts", type=Path)
     parser.add_argument("--security-report", type=Path)
     parser.add_argument("--receipt", type=Path, required=True)
+    parser.add_argument("--subtitle-test", action="store_true")
     args = parser.parse_args()
+    if args.subtitle_test and (args.action != "platform" or args.platform not in ("android_mobile", "android_tv", "windows")):
+        parser.error("Subtitle test receipts support only Android and Windows platform packages")
     context = source_context(args.root, os.environ)
     if args.action == "platform":
         if args.platform is None:
             parser.error("--platform is required")
-        paths = locate_files(args.directory, expected_files(context)[args.platform])
-        check_platform(args.platform, paths, args.root, context, os.environ)
+        paths = locate_files(args.directory, expected_files(context, subtitle_test=args.subtitle_test)[args.platform])
+        check_platform(args.platform, paths, args.root, context, os.environ, subtitle_test=args.subtitle_test)
         result = context | {"platform": args.platform, "contents_verified": True, "files": file_records(paths.values())}
+        if args.subtitle_test:
+            result["channel"] = "subtitle-test"
     else:
         if args.receipts is None or len(args.directory) != 1:
             parser.error("aggregate requires one --directory and --receipts")

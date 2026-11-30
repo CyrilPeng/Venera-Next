@@ -1,6 +1,7 @@
 import argparse
 from pathlib import Path
 import hashlib
+import os
 import re
 import shutil
 import subprocess
@@ -69,14 +70,15 @@ def clean_windows_runner_build(arch="x64"):
     remove_build_directory(runner)
 
 
-def create_portable_zip(version, arch="x64"):
+def create_portable_zip(version, arch="x64", *, subtitle_test=False):
     runner, suffix, _ = architecture_paths(arch)
     release_dir = runner / "Release"
     if not release_dir.is_dir():
         raise FileNotFoundError(release_dir)
 
-    zip_path = WINDOWS_BUILD_DIR / f"VeneraNext-{version}-{suffix}.zip"
-    package_dir = WINDOWS_BUILD_DIR / f"VeneraNext-{version}-{suffix}"
+    prefix = "VeneraNext-SubtitleTest" if subtitle_test else "VeneraNext"
+    package_dir = WINDOWS_BUILD_DIR / f"{prefix}-{version}-{suffix}"
+    zip_path = package_dir.with_name(package_dir.name + ".zip")
     if zip_path.exists():
         zip_path.unlink()
     if package_dir.exists():
@@ -125,12 +127,13 @@ def ensure_chinese_translation():
     temporary_path.replace(CHINESE_TRANSLATION_PATH)
 
 
-def build_installer(version, arch="x64"):
+def build_installer(version, arch="x64", *, subtitle_test=False):
     _, suffix, iss_path = architecture_paths(arch)
     iss_content = iss_path.read_bytes()
     rendered = iss_content.decode("utf-8").replace("{{version}}", version)
     rendered = rendered.replace("{{root_path}}", str(ROOT))
-    installer_path = WINDOWS_BUILD_DIR / f"VeneraNext-{version}-{suffix}-installer.exe"
+    prefix = "VeneraNext-SubtitleTest" if subtitle_test else "VeneraNext"
+    installer_path = WINDOWS_BUILD_DIR / f"{prefix}-{version}-{suffix}-installer.exe"
 
     if installer_path.exists():
         installer_path.unlink()
@@ -138,7 +141,8 @@ def build_installer(version, arch="x64"):
     try:
         iss_path.write_text(rendered, encoding="utf-8")
         ensure_chinese_translation()
-        run(["iscc", str(iss_path)])
+        profile = ["/DSubtitleTest"] if subtitle_test else []
+        run(["iscc", *profile, str(iss_path)])
     finally:
         iss_path.write_bytes(iss_content)
 
@@ -148,15 +152,21 @@ def build_installer(version, arch="x64"):
 
 def main(arch="x64"):
     architecture_paths(arch)
+    subtitle_test = os.environ.get("VENERA_SUBTITLE_TEST") == "true"
+    if subtitle_test and arch != "x64":
+        raise ValueError("The Windows subtitle test installer is available for x64")
     version = read_version()
     validate_icon_resources()
     clean_windows_runner_build(arch)
     command = ["flutter", "build", "windows"]
+    if subtitle_test:
+        revision = os.environ.get("GITHUB_SHA", "uncommitted")[:12]
+        command += ["--dart-define=VENERA_SUBTITLE_TEST=true", f"--dart-define=TEST_REVISION={revision}"]
     if arch == "arm64":
         command += ["--target-platform", "windows-arm64"]
     run(command)
-    create_portable_zip(version, arch)
-    build_installer(version, arch)
+    create_portable_zip(version, arch, subtitle_test=subtitle_test)
+    build_installer(version, arch, subtitle_test=subtitle_test)
 
 
 if __name__ == "__main__":

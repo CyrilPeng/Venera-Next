@@ -1,5 +1,19 @@
 # 外挂漫画字幕候选版试用记录
 
+## 1.18.6 基线的共存测试包
+
+在 GitHub Actions 的「构建」工作流选择 `test/comic-subtitles`，填入该分支要构建的完整 `subtitle_commit`，选择 Android 和 Windows。运行结果提供签名 APK、Windows 安装包和便携 ZIP，以及含提交与 SHA-256 的核验清单。「关于」显示 `Subtitle Test` 与对应提交的前 12 位。
+
+| 平台 | 安装标识 | Actions 下载件 |
+| --- | --- | --- |
+| Android 手机 | `com.github.cyrilpeng.veneranext.subtitles` | `subtitle-test-apk-arm64-v8a` 或 `subtitle-test-apk-universal` |
+| Android TV | `com.github.cyrilpeng.veneranext.subtitles.tv` | `subtitle-test-tv-apk-arm64-v8a` 或 `subtitle-test-tv-apk-universal` |
+| Windows x64 | `VeneraNext Subtitle Test`，程序为 `VeneraNextSubtitleTest.exe` | `subtitle-test-windows` |
+
+试用包会创建独立书库。保留已安装的正式版，打开试用包后重新导入《山路》进行试读。Windows 试用版的设置与漫画数据写入 `%APPDATA%\com.github.cyrilpeng\VeneraNextSubtitleTest`。两套应用可各自启动。带字幕 CBZ 可以作为可移植样本交给试用包。
+
+## 1.18.5 基线的试用结果
+
 2026-11-28 · `test/comic-subtitles` · 提交 `738754c7` · 《山路》0.1 校对版
 
 ## 可复查的测试包
