@@ -4,7 +4,7 @@ The normalized source is synchronized from Afdian OpenAPI into
 ``.github/data/sponsors.json``. Public sponsors use the following fields:
 
 - name: public display name
-- tier: earned display tier (30, 80, or 200)
+- tier: earned display tier (10, 30, 80, or 200)
 - status: active or historical
 - kind: monthly or oneTime
 - startedAt: first sponsorship date (YYYY-MM-DD)
@@ -12,9 +12,9 @@ The normalized source is synchronized from Afdian OpenAPI into
 - monthlyAmount: required for monthly sponsors; used to order featured sponsors
 - url/image/imageAlt: optional promotion for active tier-200 sponsors only
 
-The CNY 10 monthly tier is intentionally absent because it does not include
-public acknowledgement. One-time sponsors that should be acknowledged use the
-30 tier and are placed in the historical section.
+The CNY 10 monthly tier has a separate section for current and past sponsors.
+One-time sponsors that should be acknowledged use the 30 tier and are placed in
+the historical section.
 """
 
 from __future__ import annotations
@@ -42,7 +42,8 @@ README_LABELS = {
 README_START = "<!-- featured-sponsors:start -->"
 README_END = "<!-- featured-sponsors:end -->"
 
-VALID_TIERS = {30, 80, 200}
+LOVE_TIER = 10
+VALID_TIERS = {LOVE_TIER, 30, 80, 200}
 VALID_STATUSES = {"active", "historical"}
 VALID_KINDS = {"monthly", "oneTime"}
 ALLOWED_FIELDS = {
@@ -78,11 +79,8 @@ class Sponsor:
 class SponsorSections:
     featured: tuple[Sponsor, ...]
     current: tuple[Sponsor, ...]
+    love: tuple[Sponsor, ...]
     historical: tuple[Sponsor, ...]
-
-    @property
-    def all(self) -> tuple[Sponsor, ...]:
-        return self.featured + self.current + self.historical
 
 
 def _read_text(path: Path) -> str:
@@ -142,7 +140,6 @@ def parse_source(payload: object) -> list[Sponsor]:
         raise ValueError("sponsor source sponsors must be a list")
 
     sponsors: list[Sponsor] = []
-    seen_names: set[str] = set()
     for index, raw in enumerate(raw_sponsors):
         if not isinstance(raw, dict):
             raise ValueError(f"sponsors[{index}] must be an object")
@@ -154,14 +151,10 @@ def parse_source(payload: object) -> list[Sponsor]:
         name = _required_string(raw, "name", index)
         if "\n" in name or "\r" in name:
             raise ValueError(f"sponsors[{index}].name must be a single line")
-        normalized_name = name.casefold()
-        if normalized_name in seen_names:
-            raise ValueError(f"duplicate sponsor name: {name}")
-        seen_names.add(normalized_name)
 
         tier = raw.get("tier")
         if type(tier) is not int or tier not in VALID_TIERS:
-            raise ValueError(f"sponsors[{index}].tier must be one of 30, 80, or 200")
+            raise ValueError(f"sponsors[{index}].tier must be 10, 30, 80, or 200")
         status = _required_string(raw, "status", index)
         if status not in VALID_STATUSES:
             raise ValueError(f"sponsors[{index}].status must be active or historical")
@@ -245,8 +238,11 @@ def build_sections(sponsors: list[Sponsor]) -> SponsorSections:
         for sponsor in sponsors
         if sponsor.status == "active" and sponsor.tier in {30, 80}
     ]
+    love = [sponsor for sponsor in sponsors if sponsor.tier == LOVE_TIER]
     historical = [
-        sponsor for sponsor in sponsors if sponsor.status == "historical"
+        sponsor
+        for sponsor in sponsors
+        if sponsor.status == "historical" and sponsor.tier != LOVE_TIER
     ]
 
     featured.sort(
@@ -257,8 +253,14 @@ def build_sections(sponsors: list[Sponsor]) -> SponsorSections:
         )
     )
     current.sort(key=lambda sponsor: (sponsor.started_at, sponsor.source_index))
+    love.sort(key=lambda sponsor: (sponsor.started_at, sponsor.source_index))
     historical.sort(key=lambda sponsor: (sponsor.started_at, sponsor.source_index))
-    return SponsorSections(tuple(featured), tuple(current), tuple(historical))
+    return SponsorSections(
+        featured=tuple(featured),
+        current=tuple(current),
+        love=tuple(love),
+        historical=tuple(historical),
+    )
 
 
 def _public_sponsor(sponsor: Sponsor) -> dict[str, object]:
@@ -272,13 +274,17 @@ def _public_sponsor(sponsor: Sponsor) -> dict[str, object]:
 def render_public_json(sections: SponsorSections) -> str:
     payload = {
         "schemaVersion": 2,
-        # Keep the flat list for clients released before the sectioned schema.
-        "sponsors": [_public_sponsor(sponsor) for sponsor in sections.all],
+        # Older clients reject tier 10. Keep it out of all legacy lists.
+        "sponsors": [
+            _public_sponsor(sponsor)
+            for sponsor in sections.featured + sections.current + sections.historical
+        ],
         "sections": {
             "featured": [
                 _public_sponsor(sponsor) for sponsor in sections.featured
             ],
             "current": [_public_sponsor(sponsor) for sponsor in sections.current],
+            "love": [_public_sponsor(sponsor) for sponsor in sections.love],
             "historical": [
                 _public_sponsor(sponsor) for sponsor in sections.historical
             ],
@@ -317,9 +323,9 @@ def render_sponsors_markdown(sections: SponsorSections) -> str:
 
 感谢每一位支持 VeneraNext 持续维护的赞助者 ❤️
 
-名单分为置顶赞助、当前赞助者和历史赞助者。停止赞助不会导致昵称被自动移除，但赞助者可以随时申请修改昵称或取消展示。
+名单分为置顶赞助、当前赞助者、¥10/月爱心赞助和历史赞助者。停止赞助后仍会保留昵称，赞助者可以随时申请修改昵称或取消展示。
 
-如果本项目对你的日常阅读有帮助，欢迎通过[爱发电](https://ifdian.net/a/cyril)支持作者。
+VeneraNext 免费开源，靠自愿赞助维持更新。欢迎在爱发电选择[推荐的 ¥30/月档位](https://ifdian.net/a/cyril/plan)，支持项目维护。
 
 <!-- 此文件根据爱发电 API 同步结果自动生成，请勿直接编辑名单。 -->
 
@@ -333,6 +339,13 @@ def render_sponsors_markdown(sections: SponsorSections) -> str:
 
 {_markdown_section(sections.current)}
 
+<details>
+<summary>¥10/月爱心赞助</summary>
+
+{_markdown_section(sections.love)}
+
+</details>
+
 ## 历史赞助者
 
 {_markdown_section(sections.historical)}
@@ -341,20 +354,21 @@ def render_sponsors_markdown(sections: SponsorSections) -> str:
 
 ## 赞助档位
 
-- **¥10/月 · 纯爱心赞助**：用于单纯支持项目，不包含公开展示权益。
-- **¥30/月 · 加入鸣谢**：昵称将永久加入应用内“关于 -> 赞助者名单”页面和 GitHub 赞助者列表。
-- **¥80/月 · 殿堂发电**：包含上一档权益，昵称加粗展示；符合项目方向的 Bug 反馈或功能建议会优先查看和回复，但不保证采纳或实现。
-- **¥200/月 · 置顶赞助**：包含上一档权益，赞助期间在名单中置顶并添加 👑 标识；经沟通确认内容合规后，可以在 README 顶部展示 Logo 或横幅。
-- **一次性赞助**：单次赞助达到 ¥30 且赞助者同意展示时，进入历史赞助区域，不获得持续置顶或宣传权益。
+- **推荐 ¥30/月 · 加入鸣谢**会在应用和 GitHub 赞助名单的「当前赞助者」中展示爱发电昵称。
+- **¥10/月 · 爱心赞助**的爱发电昵称列在独立的「¥10/月爱心赞助」名单中，停止赞助后仍保留。
+- **¥80/月 · 殿堂发电**包含 ¥30 档的鸣谢权益，昵称加粗展示。符合项目方向的 Bug 反馈或功能建议会优先查看和回复，但不保证采纳或实现。
+- **¥200/月 · 置顶赞助**包含 ¥80 档权益，赞助期间在名单中置顶并添加 👑 标识。经沟通确认内容合规后，可以在 README 顶部展示 Logo 或横幅。
+- 选择**一次性赞助**且单次实付达到 ¥30 后，可以联系作者申请公开鸣谢。经本人确认后，爱发电昵称会列入历史赞助区域。
 
 ## 展示与排序规则
 
 - 当前有效的 ¥200/月赞助进入置顶区域，按实际月赞助金额从高到低排序，同金额按开始赞助时间排序。
 - 当前有效的 ¥30/月和 ¥80/月赞助进入当前赞助区域，按开始赞助时间排序。
-- 已停止的公开赞助和符合条件的一次性赞助进入历史赞助区域，按首次赞助时间排序。
+- ¥10/月爱心赞助名单收录当前与历史爱心档赞助者，按首次赞助时间排序。每个账号只列一次，转为 ¥10/月后仍保留已有的更高档鸣谢。
+- 已停止的 ¥30/月及以上档位和符合条件的一次性赞助进入历史赞助区域，按首次赞助时间排序。
 - ¥80 档在当前和历史区域中保留加粗样式，¥200 档在历史区域中保留 👑 标识；停止 ¥200 档赞助后会撤下 README 宣传内容。
 - “永久保留”表示停止赞助后不会自动移除；赞助者仍可随时申请修改昵称或取消公开展示。
-- 赞助后请在订单备注中填写“公开昵称：你的昵称”；直接填写纯昵称也会兼容识别。昵称需符合社区规范，作者保留调整权。
+- 公开鸣谢使用爱发电账号昵称。昵称需符合社区规范，作者保留调整权。
 
 ## 宣传与维护边界
 

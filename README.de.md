@@ -11,7 +11,7 @@
   ![License](https://img.shields.io/badge/License-GPL--3.0-10B981?style=flat-square)
   <br>
   [![Downloads](https://img.shields.io/github/downloads/CyrilPeng/venera-next/total?style=flat-square&color=2ea44f&logo=github)](https://tooomm.github.io/github-release-stats/?user=CyrilPeng&repo=venera-next)
-  [![Afdian](https://img.shields.io/badge/Afdian-Sponsor-ff69b4?style=flat-square)](https://ifdian.net/a/cyril)
+  [![Afdian](https://img.shields.io/badge/Afdian-Sponsor-ff69b4?style=flat-square)](https://ifdian.net/a/cyril/plan)
 
   <a href="https://trendshift.io/repositories/140830?utm_source=repository-badge&amp;utm_medium=badge&amp;utm_campaign=badge-repository-140830" target="_blank" rel="noopener noreferrer"><img src="https://trendshift.io/api/badge/repositories/140830" alt="VeneraNext-Repository-Badge auf Trendshift" width="250" height="55" /></a>
   <a href="https://trendshift.io/repositories/140830?utm_source=trendshift-badge&amp;utm_medium=badge&amp;utm_campaign=badge-trendshift-140830" target="_blank" rel="noopener noreferrer"><img src="https://trendshift.io/api/badge/trendshift/repositories/140830/daily?language=Dart" alt="VeneraNext in der täglichen Dart-Rangliste auf Trendshift" width="250" height="55" /></a>
@@ -57,9 +57,9 @@
 
 Dieser Fork macht das Lesen flüssiger: Im Wasserfallmodus geht es ohne Verlassen des Lesefensters über Kapitelgrenzen hinweg weiter. Langes Drücken auf Favorisieren überspringt die Ordnerauswahl; für nächtliches Lesen und E-Ink-Geräte gibt es eigene Anpassungen. Lokaler Import, Offline-Downloads, Lesestatistiken und geräteübergreifende Synchronisation erleichtern das Finden und Lesen von Comics sowie das Verfolgen laufender Serien.
 
-JavaScript-Erweiterungen, lokales Lesen, Suche und Kategorien, Favoriten und Downloads sowie die von Quellen bereitgestellten Anmeldungen, Kommentare und Bewertungen bleiben verfügbar.
+Die App unterstützt Venera-kompatible JavaScript-Erweiterungen, lokales Lesen, Suche, Kategorien, Favoriten und Downloads. Anmeldung, Kommentare und Bewertungen hängen von der jeweiligen Comic-Quelle ab.
 
-Die App-Oberfläche unterstützt vereinfachtes und traditionelles Chinesisch, Englisch, Deutsch und Japanisch. Die Auswahl steht unter **Einstellungen → App → Sprache**. Die Projektstartseite bleibt standardmäßig auf Chinesisch. Deutsch und Japanisch sind ab `v1.18.5` in stabilen Releases enthalten.
+Die App-Oberfläche unterstützt vereinfachtes und traditionelles Chinesisch, Englisch, Deutsch und Japanisch. Die Auswahl steht unter **Einstellungen → App → Sprache**.
 
 **Direktzugriff:** [Installation](#download-and-installation) · [Bedienung](#usage-guide) · [Eine Quelle schreiben](doc/api/comic_source.en.md) · [JavaScript-API](doc/api/js.en.md) · [Änderungsprotokoll](CHANGELOG.md)
 
@@ -116,7 +116,7 @@ Bei einer Neuinstallation wird dieser Ordner automatisch angelegt; sein Standard
 - **Favoritengalerie und Suchkurzbefehle:** Favoriten als Covergalerie anzeigen, häufige Autoren-/Tagsuchen speichern und favorisierte Bilder je Comic durchsuchen.
 
 <a id="core-venera-capabilities-retained"></a>
-### 2.4 Weiterhin verfügbare Venera-Funktionen
+### 2.4 Kernfunktionen
 
 - **Erweiterbare Quellen:** JavaScript-Erweiterungen können Suche, quellenübergreifende Suche, Entdecken-Seiten, Kategorien, Ranglisten und Tagübersetzungen bereitstellen.
 - **Flexibles Lesen:** Seitenwechsel im Galeriemodus, Scrollen innerhalb eines Kapitels, Zoom und mehrere Bilder pro Ansicht; Bedienung per Touch, Tastatur oder mobilen Lautstärketasten.
@@ -179,7 +179,7 @@ Einzelheiten zu Installer, portabler Version und winget stehen unter [Windows-Ve
 <a id="harmonyos"></a>
 ### 3.4 HarmonyOS
 
-Das HarmonyOS-Paket unter Assets der [neuesten stabilen Veröffentlichung](https://github.com/CyrilPeng/Venera-Next/releases/latest) herunterladen. Ab `v1.18.5` wird HarmonyOS mit derselben Version wie die anderen Plattformen über Releases veröffentlicht. Öffentliche Anhänge lassen sich ohne GitHub-Anmeldung direkt herunterladen:
+Das HAP-Paket steht unter „Assets“ der [neuesten stabilen Veröffentlichung](https://github.com/CyrilPeng/Venera-Next/releases/latest) zum Download bereit.
 
 | Datei | Beschreibung | Empfohlen für |
 |---|---|---|
@@ -201,7 +201,7 @@ Das Paket für die eigene Distribution und Architektur aus der [neuesten stabile
 
 `xxx` durch die Versionsnummer im heruntergeladenen Dateinamen ersetzen. RPM und AppImage sind für x86_64 und ARM64 verfügbar. Die Architektur lässt sich mit `uname -m` prüfen.
 
-Linux-Pakete werden unter Ubuntu 22.04 mit glibc 2.35 als Basis gebaut. Das aktuelle stabile AppImage enthält GTK 3 und WebKitGTK 4.1; eine separate Installation ist nicht nötig. Auf dem Host werden weiterhin glibc 2.35 oder neuer sowie kompatible OpenGL-/EGL-Treiber benötigt. Abhängigkeiten, FUSE-Probleme und Distributionskompatibilität behandelt [Linux-Installation und -Verteilung](doc/distribution/linux.en.md) (Englisch).
+Linux-Pakete werden unter Ubuntu 22.04 gebaut und benötigen glibc 2.35 oder neuer. Das AppImage enthält GTK 3 und WebKitGTK 4.1 und benötigt kompatible OpenGL-/EGL-Treiber. Abhängigkeiten, FUSE-Probleme und Distributionskompatibilität behandelt [Linux-Installation und -Verteilung](doc/distribution/linux.en.md) (Englisch).
 
 <a id="ios"></a>
 ### 3.6 iOS
@@ -237,7 +237,7 @@ Die IPA aus der [neuesten stabilen Veröffentlichung](https://github.com/CyrilPe
 - **Vorladen:** Unter Einstellungen → Lesen die Anzahl vorgeladener Bilder festlegen, um kommende Seiten vorzubereiten und Wartezeiten zu reduzieren. Mehr Bilder benötigen auch mehr Daten und Arbeitsspeicher.
 - **Fortsetzen:** Kapitel und Seite werden gespeichert. Im Wasserfallmodus zählt das tatsächlich gelesene Kapitel. Aufsteigend/Absteigend auf der Detailseite ändert nur die Darstellung der Liste.
 - **Individuelle Leseeinstellungen:** Gerätespezifische oder comicspezifische Einstellungen aktivieren, um nicht jedes Mal neu anpassen zu müssen.
-- **v1.18.4:** Das Lesemenü über seine Werkzeugleiste sperren und mit dem kleinen Schloss am Rand entsperren. Umblättern, Scrollen und Zoom bleiben nutzbar. Vertikales fortlaufendes Lesen und Wasserfall bieten Weiße Seitenränder beschneiden, standardmäßig ausgeschaltet. Das Deaktivieren stellt die vollständige Anzeige wieder her; Originaldateien, Downloads und Exporte bleiben unverändert. Siehe [Seitenränder und Zuschnitt](doc/user/reader_width.en.md) (Englisch).
+- Das Lesemenü lässt sich über seine Werkzeugleiste sperren und mit dem kleinen Schloss am Rand entsperren. Umblättern, Scrollen und Zoom sind auch bei gesperrtem Menü verfügbar. Vertikales fortlaufendes Lesen und Wasserfall bieten die Option „Weiße Seitenränder beschneiden“, die standardmäßig ausgeschaltet ist. Der Zuschnitt wirkt sich nur auf die Anzeige aus. Siehe [Seitenränder und Zuschnitt](doc/user/reader_width.en.md) (Englisch).
 
 | Einzelansicht | Geteilte Doppelseite |
 |---|---|
@@ -260,7 +260,7 @@ Die IPA aus der [neuesten stabilen Veröffentlichung](https://github.com/CyrilPe
 <a id="favorites-read-later-and-update-tracking"></a>
 ### 5.4 Favoriten, Später lesen und Updateverfolgung
 
-`v1.18.4` bietet Comics auswählen in der breiten Werkzeugleiste oder im schmalen Mehr-Menü sowie Unterordner sortieren. Bei genügend Platz erscheinen Alle auswählen, Auswahl umkehren und Auswahl aufheben in der Werkzeugleiste. Auf dem Desktop beendet Escape die Auswahl oder Suche. Das Favoritenpanel auf der Comicdetailseite nutzt die gesamte verfügbare Höhe; Neuer Ordner bleibt rechts in der festen Werkzeugleiste. Siehe [Favoritenordner und Sammelaktionen](doc/user/favorite_folders.en.md) (Englisch).
+„Comics auswählen“ steht auf breiten Bildschirmen in der Werkzeugleiste und auf schmalen Bildschirmen im Mehr-Menü. Unterordner lassen sich ebenfalls sortieren. Bei genügend Platz erscheinen „Alle auswählen“, „Auswahl umkehren“ und „Auswahl aufheben“ in der Werkzeugleiste. Auf dem Desktop beendet Escape die Auswahl oder Suche. Das Favoritenpanel auf der Comicdetailseite nutzt die gesamte verfügbare Höhe. „Neuer Ordner“ steht rechts in der festen Werkzeugleiste. Siehe [Favoritenordner und Sammelaktionen](doc/user/favorite_folders.en.md) (Englisch).
 
 - **Favoriten:** Favorisieren auf der Detailseite öffnet das Panel zur Auswahl eines lokalen Ordners oder Quellenkontos, abhängig von der Erweiterung. Die Favoritenseite bietet Liste oder Covergalerie mit automatischer Anordnung oder 2–6 Spalten.
 - **Schnellfavorit:** Langes Drücken auf Favorisieren fügt direkt zum gewählten lokalen Ordner hinzu, standardmäßig dem Updateordner. Das Ziel unter Einstellungen → Lokale Favoriten → Schnellfavorit ändern.
@@ -307,7 +307,7 @@ Entfernte CBZ/ZIP/7Z/CB7 müssen vor dem Lesen auf dem Server entpackt oder loka
 <a id="keyword-blocking"></a>
 ### 5.8 Schlüsselwortfilter
 
-Schlüsselwörter für Comics und Kommentare werden getrennt unter **Einstellungen → Entdecken** verwaltet. `v1.18.4` bietet **Text enthält**, **Ganzes Wort**, **Exakter Tag** und eine Groß-/Kleinschreibungseinstellung je Regel. Vor dem Speichern mit Beispieltext testen oder die ausgeblendete Anzahl in einer Comicliste anklicken, um Gründe zu sehen und Regeln zu bearbeiten. Für kurze Abkürzungen wie `BL` wird **Ganzes Wort** empfohlen, damit nicht auch `black` erfasst wird. Bestehende Regeln behalten ihr Verhalten.
+Schlüsselwörter für Comics und Kommentare werden getrennt unter **Einstellungen → Entdecken** verwaltet. Für jede Regel kannst du **Text enthält**, **Ganzes Wort** oder **Exakter Tag** wählen und die Groß- und Kleinschreibung festlegen. Teste die Regel vor dem Speichern mit Beispieltext oder klicke in einer Comicliste auf die Anzahl ausgeblendeter Treffer, um die Gründe zu sehen und die Regel zu bearbeiten. Bei kurzen Abkürzungen wie `BL` verhindert **Ganzes Wort** Treffer wie `black`.
 
 Beispiele und Backupkompatibilität stehen unter [Schlüsselwortfilter und Treffergründe](doc/user/keyword_blocking.en.md) (Englisch).
 
@@ -325,7 +325,7 @@ Beispiele und Backupkompatibilität stehen unter [Schlüsselwortfilter und Treff
 
 Chinesische Fassungen: [漫画源编写指南](doc/api/comic_source.zh.md) · [JavaScript API](doc/api/js.zh.md) · [本地调试](doc/development/source_debugging.zh.md).
 
-Dieser Fork pflegt weiterhin Venera-kompatible Erweiterungsschnittstellen. Wasserfallmodus, Doppelseitenteilung und Nachtabdunklung gehören zum Reader. Erweiterungen liefern stabile Comic-/Kapitel-IDs, korrekt geordnete Kapitel und Bilder sowie gültige Aktualisierungsdaten. Sie benötigen keine gesonderten Regeln für jeden Lesemodus.
+Die Erweiterungsschnittstelle ist mit Venera kompatibel. Wasserfallmodus, Doppelseitenteilung und Nachtabdunklung gehören zum Reader. Erweiterungen liefern stabile Comic-/Kapitel-IDs, korrekt geordnete Kapitel und Bilder sowie gültige Aktualisierungsdaten. Sie benötigen keine gesonderten Regeln für jeden Lesemodus.
 
 <a id="faq"></a>
 ## 7. Häufige Fragen
@@ -361,7 +361,7 @@ In den Leseeinstellungen vertikales fortlaufendes Lesen oder Wasserfall wählen 
 ## 8. Ressourcen für Entwickler
 
 - [Build und Entwicklung](doc/development/build.en.md): Flutter/Rust, gesperrte Abhängigkeiten, Tests und Releases (Englisch).
-- [HarmonyOS-Builds und Releases](doc/development/harmonyos_releases.en.md): gemeinsame Quellversion, unabhängiges SDK, unsigniertes HAP und optionale Geräteberichte (Englisch).
+- [HarmonyOS-Builds und Releases](doc/development/harmonyos_releases.en.md) erklärt die Build-Umgebung, die HAP-Prüfung und den Ablauf der Veröffentlichung (Englisch).
 - [Mitwirken](CONTRIBUTING.en.md) · [Abhängigkeitsverwaltung](doc/development/dependencies.en.md) (Englisch).
 - [Windows-Verteilung](doc/distribution/windows.en.md) · [Headless-Modus](doc/user/headless.en.md) (Englisch).
 - [Sicherheitsrichtlinie](SECURITY.md) · [Verhaltenskodex](CODE_OF_CONDUCT.md) · [Dokumentationsindex](doc/README.en.md). Die weiterführende Dokumentation liegt derzeit auf Chinesisch oder Englisch vor.
@@ -395,9 +395,9 @@ Online-Lesen nutzt Erweiterungen, die mit der JavaScript-API kompatibel sind. Be
 <a id="sponsors"></a>
 ## 11. Sponsoren
 
-VeneraNext ist ein aus persönlichem Interesse gepflegtes Projekt und wird nicht gewinnorientiert betrieben. Wenn es beim täglichen Lesen hilft, kann die weitere Pflege über [Afdian](https://ifdian.net/a/cyril) unterstützt werden.
+VeneraNext ist kostenlos und quelloffen. Freiwillige Spenden unterstützen die weitere Pflege. Wir empfehlen die [Stufe für 30 ¥ pro Monat auf Afdian](https://ifdian.net/a/cyril/plan).
 
-Der Sponsorenstatus wird regelmäßig über die Afdian-API synchronisiert. Für eine öffentliche Nennung `公开昵称：Dein Name` in die Bestellnotiz schreiben. Ohne ausdrücklich angegebenen öffentlichen Namen wird die Bestellung nicht angezeigt.
+Solange dein Sponsoring für 30 ¥ pro Monat aktiv ist, erscheint dein Afdian-Spitzname in der App und auf GitHub unter „Aktuelle Sponsoren“. Die Stufe für 10 ¥ pro Monat hat eine eigene Liste. Wenn du deinen Namen entfernen lassen möchtest, wende dich an den Projektbetreuer.
 
 Sponsorenliste und Anzeigeregeln stehen in [SPONSORS.md](SPONSORS.md) (Chinesisch).
 

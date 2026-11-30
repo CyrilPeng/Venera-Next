@@ -84,15 +84,14 @@ class _CategoriesPageState extends State<CategoriesPage>
 
   Widget buildEmpty() {
     var msg = "No Category Pages".tl;
-    msg += '\n';
     VoidCallback onTap;
     if (ComicSource.isEmpty) {
+      msg += '\n';
       msg += "Please add some sources".tl;
       onTap = () {
         context.to(() => ComicSourcePage());
       };
     } else {
-      msg += "Please check your settings".tl;
       onTap = addPage;
     }
     return NetworkError(

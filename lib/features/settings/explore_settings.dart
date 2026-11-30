@@ -31,22 +31,6 @@ class _ExploreSettingsState extends State<ExploreSettings> {
           title: "Size of comic tile".tl,
           preference: DiscoveryPreferences.comicTileScale,
         ).toSliver(),
-        PopupWindowSetting(
-          title: "Explore Pages".tl,
-          builder: setExplorePagesWidget,
-        ).toSliver(),
-        PopupWindowSetting(
-          title: "Category Pages".tl,
-          builder: setCategoryPagesWidget,
-        ).toSliver(),
-        PopupWindowSetting(
-          title: "Network Favorite Pages".tl,
-          builder: setFavoritesPagesWidget,
-        ).toSliver(),
-        PopupWindowSetting(
-          title: "Search Sources".tl,
-          builder: setSearchSourcesWidget,
-        ).toSliver(),
         SwitchSetting.preference(
           title: "Show favorite status on comic tile".tl,
           preference: DiscoveryPreferences.showFavoriteStatusOnTile,
@@ -66,10 +50,6 @@ class _ExploreSettingsState extends State<ExploreSettings> {
         SwitchSetting.preference(
           title: "Show update status on comic tile".tl,
           preference: DiscoveryPreferences.showUpdateStatusOnTile,
-        ).toSliver(),
-        SwitchSetting.preference(
-          title: "Reverse default chapter order".tl,
-          preference: AppPreferences.reverseChapterOrder,
         ).toSliver(),
         PopupWindowSetting(
           title: "Keyword blocking".tl,

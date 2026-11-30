@@ -11,7 +11,7 @@
   ![License](https://img.shields.io/badge/License-GPL--3.0-10B981?style=flat-square)
   <br>
   [![Downloads](https://img.shields.io/github/downloads/CyrilPeng/venera-next/total?style=flat-square&color=2ea44f&logo=github)](https://tooomm.github.io/github-release-stats/?user=CyrilPeng&repo=venera-next)
-  [![爱发电](https://img.shields.io/badge/爱发电-支持我-ff69b4?style=flat-square&logo=data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCIgZmlsbD0id2hpdGUiPjxwYXRoIGQ9Ik0xMiAyMS4zNWwtMS40NS0xLjMyQzUuNCAxNS4zNiAyIDEyLjI4IDIgOC41IDIgNS40MiA0LjQyIDMgNy41IDNjMS43NCAwIDMuNDEuODEgNC41IDIuMDlDMTMuMDkgMy44MSAxNC43NiAzIDE2LjUgMyAxOS41OCAzIDIyIDUuNDIgMjIgOC41YzAgMy43OC0zLjQgNi44Ni04LjU1IDExLjU0TDEyIDIxLjM1eiIvPjwvc3ZnPg==)](https://ifdian.net/a/cyril)
+  [![爱发电](https://img.shields.io/badge/爱发电-赞助项目-ff69b4?style=flat-square&logo=data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCIgZmlsbD0id2hpdGUiPjxwYXRoIGQ9Ik0xMiAyMS4zNWwtMS40NS0xLjMyQzUuNCAxNS4zNiAyIDEyLjI4IDIgOC41IDIgNS40MiA0LjQyIDMgNy41IDNjMS43NCAwIDMuNDEuODEgNC41IDIuMDlDMTMuMDkgMy44MSAxNC43NiAzIDE2LjUgMyAxOS41OCAzIDIyIDUuNDIgMjIgOC41YzAgMy43OC0zLjQgNi44Ni04LjU1IDExLjU0TDEyIDIxLjM1eiIvPjwvc3ZnPg==)](https://ifdian.net/a/cyril/plan)
 
   <a href="https://trendshift.io/repositories/140830?utm_source=repository-badge&amp;utm_medium=badge&amp;utm_campaign=badge-repository-140830" target="_blank" rel="noopener noreferrer"><img src="https://trendshift.io/api/badge/repositories/140830" alt="VeneraNext 的 Trendshift 项目徽章" width="250" height="55" /></a>
   <a href="https://trendshift.io/repositories/140830?utm_source=trendshift-badge&amp;utm_medium=badge&amp;utm_campaign=badge-trendshift-140830" target="_blank" rel="noopener noreferrer"><img src="https://trendshift.io/api/badge/trendshift/repositories/140830/daily?language=Dart" alt="VeneraNext 的 Trendshift Dart 每日趋势排名" width="250" height="55" /></a>
@@ -57,9 +57,9 @@
 
 本分支围绕“少一点打断，多一点阅读”打磨日常体验：瀑布流跨章连读不用退出，长按收藏省去选择收藏夹的步骤，夜间和墨水屏设备各有阅读设置。本地导入、离线下载、阅读统计与多设备同步，让找书、看漫画和追连载更方便。
 
-原项目的 JavaScript 漫画源扩展、本地阅读、搜索与分类、收藏下载，以及按源提供的登录、评论和评分能力继续保留。
+应用支持 JavaScript 漫画源扩展、本地阅读、搜索与分类、收藏和下载。登录、评论和评分取决于具体漫画源。
 
-界面支持简体中文、繁体中文、英文、德语和日语，可在 **设置 → 应用 → 语言** 中切换。项目 README 默认仍为中文。德语和日语从 `v1.18.5` 起随正式版提供。
+界面支持简体中文、繁体中文、英文、德语和日语，可在 **设置 → 应用 → 语言** 中切换。
 
 **快速入口：** [下载安装](#下载安装) · [使用说明](#使用说明) · [编写漫画源](doc/api/comic_source.zh.md) · [JavaScript API](doc/api/js.zh.md) · [更新日志](CHANGELOG.md)
 
@@ -114,7 +114,7 @@
 - **收藏画廊与搜索快捷方式**：收藏页可切换封面画廊，常搜的作者/标签可保存为快捷方式，收藏的图片也能按漫画浏览。
 
 <a id="延续-venera-的核心能力"></a>
-### 2.4 延续 Venera 的核心能力
+### 2.4 核心功能
 
 - **开放的扩展接口**：用 JavaScript 对接漫画服务，按源提供搜索、聚合搜索、探索页、分类、排行和标签翻译。
 - **多种阅读方式**：画廊分页、章节内连续滚动、缩放与多图布局，支持触摸、键盘及移动端音量键操作。
@@ -177,7 +177,7 @@ Windows 安装器、便携包和 winget manifest 维护说明见 [doc/distributi
 <a id="harmonyos"></a>
 ### 3.4 HarmonyOS
 
-从[最新正式 Release](https://github.com/CyrilPeng/Venera-Next/releases/latest) 的 Assets 下载鸿蒙安装包。自 `v1.18.5` 起，鸿蒙与其他平台使用同一版本、随 Releases 发布，公开附件可直接下载，无需登录 GitHub：
+从 [最新稳定版](https://github.com/CyrilPeng/Venera-Next/releases/latest) 的 Assets 下载 HAP 安装包。
 
 | 文件名 | 说明 | 适用场景 |
 |---|---|---|
@@ -199,7 +199,7 @@ Windows 安装器、便携包和 winget manifest 维护说明见 [doc/distributi
 
 `xxx` 请替换为下载文件中的实际版本号。RPM 与 AppImage 提供 x86_64 和 ARM64 版本；可用 `uname -m` 查看机器架构。
 
-Linux 安装包基于 Ubuntu 22.04 构建，glibc 基线为 2.35。当前稳定版 AppImage 已包含 GTK 3 和 WebKitGTK 4.1，无需额外安装 GTK/WebKit；仍需系统提供 glibc 2.35 或更新版本及兼容的 OpenGL/EGL 显卡驱动。依赖安装、FUSE 问题及发行版兼容范围见 [Linux 安装与分发](doc/distribution/linux.zh.md)。
+Linux 安装包基于 Ubuntu 22.04 构建，要求 glibc 2.35 或更新版本。AppImage 自带 GTK 3 和 WebKitGTK 4.1，运行需要兼容的 OpenGL/EGL 显卡驱动。依赖安装、FUSE 问题及发行版兼容范围见 [Linux 安装与分发](doc/distribution/linux.zh.md)。
 
 <a id="ios"></a>
 ### 3.6 iOS
@@ -235,7 +235,7 @@ Linux 安装包基于 Ubuntu 22.04 构建，glibc 基线为 2.35。当前稳定�
 - **预加载**：在“设置 → 阅读器”调整预加载图片数量，提前准备后面的图片，减少翻页等待；多加载一些也会占用更多流量和内存。
 - **继续阅读**：进度记录章节与页码，瀑布流记录实际正在读的章节；详情页的正序/倒序只影响章节列表显示。
 - **独立阅读设置**：可以为当前设备或某本漫画启用独立设置，不必每次重新调整。
-- **v1.18.4**：阅读工具栏可锁定菜单，锁定后靠边小锁解锁，翻页／滚动／缩放继续可用。纵向连续与瀑布流提供默认关闭的「裁剪左右白边」，关闭可恢复完整显示，原图与下载／导出不变，见[左右边距与裁剪说明](doc/user/reader_width.zh.md)。
+- 阅读工具栏可锁定菜单，点击屏幕边缘的小锁可解锁。锁定期间仍可翻页、滚动和缩放。纵向连续与瀑布流提供默认关闭的「裁剪左右白边」，关闭可恢复完整显示，裁剪不影响原图、下载或导出。详见[左右边距与裁剪说明](doc/user/reader_width.zh.md)。
 
 | 单页阅读模式 | 拆分双页模式 |
 |---|---|
@@ -258,7 +258,7 @@ Linux 安装包基于 Ubuntu 22.04 构建，glibc 基线为 2.35。当前稳定�
 <a id="收藏稍后阅读与追更"></a>
 ### 5.4 收藏、稍后阅读与追更
 
-`v1.18.4` 提供「多选漫画」入口（宽屏工具栏／窄屏更多菜单）和「子目录排序」。全选／反选／取消选择显示在有足够空间的顶栏，支持桌面 Esc 退出多选和搜索；详情收藏目录使用整个可用高度，新建文件夹固定在顶栏右侧。详见[收藏目录与批量管理](doc/user/favorite_folders.zh.md)。
+可从宽屏工具栏或窄屏「更多」菜单进入「多选漫画」，也可调整子目录排序。空间充足时，顶栏显示全选、反选和取消选择。桌面端可按 Esc 退出多选和搜索。漫画详情的收藏面板使用整个可用高度，新建文件夹按钮固定在顶栏右侧。详见[收藏目录与批量管理](doc/user/favorite_folders.zh.md)。
 
 - **收藏**：点详情页“收藏”打开面板，可选择本地收藏夹，或收藏到源站账号（视扩展支持）。收藏页支持列表与封面画廊切换（自动或 2–6 列）。
 - **快捷收藏**：在详情页长按“收藏”，直接加入指定的本地收藏夹，默认是“追更”。在“设置 → 本地收藏 → 快速收藏”更换目标。
@@ -305,7 +305,7 @@ Linux 安装包基于 Ubuntu 22.04 构建，glibc 基线为 2.35。当前稳定�
 <a id="关键词屏蔽"></a>
 ### 5.8 关键词屏蔽
 
-在「设置 → 探索」分别管理漫画和评论关键词。`v1.18.4` 提供「包含文字」「独立词」「标签完全匹配」及每条规则的大小写设置，可用示例试匹配，也可点击漫画列表的隐藏数量查看原因并编辑规则。短缩写如 `BL` 推荐使用「独立词」，避免误伤 `black`；旧规则保留原行为。
+在「设置 → 探索」分别管理漫画和评论关键词。每条规则可选择「包含文字」「独立词」或「标签完全匹配」，并设置是否区分大小写。可用示例试匹配，也可点击漫画列表的隐藏数量查看原因并编辑规则。短缩写如 `BL` 推荐使用「独立词」，避免误伤 `black`。
 
 功能范围、匹配示例和备份兼容说明见[关键词屏蔽与命中原因](doc/user/keyword_blocking.zh.md)。
 
@@ -323,7 +323,7 @@ Linux 安装包基于 Ubuntu 22.04 构建，glibc 基线为 2.35。当前稳定�
 
 英文对应文档：[Comic Source Guide](doc/api/comic_source.en.md) · [JavaScript API](doc/api/js.en.md) · [Local Source Debugging](doc/development/source_debugging.en.md)。
 
-本分支继续维护兼容 Venera 的扩展接口。瀑布流、拆分双页和夜间调光由阅读器处理；扩展应提供稳定的漫画/章节标识、正确的章节与图片顺序、有效的更新日期，无需为每一种阅读模式另写一套规则。
+漫画源扩展接口兼容 Venera。瀑布流、拆分双页和夜间调光由阅读器处理。各种阅读模式都使用同一套扩展接口，扩展应提供稳定的漫画与章节标识、顺序正确的章节和图片，以及有效的更新日期。
 
 <a id="faq"></a>
 ## 7. FAQ
@@ -359,7 +359,7 @@ Linux 安装包基于 Ubuntu 22.04 构建，glibc 基线为 2.35。当前稳定�
 ## 8. 开发者入口
 
 - [构建与开发](doc/development/build.zh.md)：Flutter/Rust 环境、依赖锁定、测试和发布。
-- [鸿蒙构建与发布](doc/development/harmonyos_releases.zh.md)：同提交随版发布、独立 SDK、未签名 HAP 与可选设备报告。
+- 构建环境、HAP 校验和发布流程见 [鸿蒙构建与发布](doc/development/harmonyos_releases.zh.md)。
 - [贡献指南](CONTRIBUTING.md) · [依赖治理](doc/development/dependencies.zh.md)。
 - [Windows 分发维护](doc/distribution/windows.zh.md) · [无头命令模式](doc/user/headless.zh.md)。
 - [安全政策](SECURITY.md) · [行为准则](CODE_OF_CONDUCT.md) · [完整文档索引](doc/README.md)。
@@ -394,11 +394,9 @@ Linux 安装包基于 Ubuntu 22.04 构建，glibc 基线为 2.35。当前稳定�
 <a id="赞助"></a>
 ## 11. 赞助
 
-[![爱发电](https://img.shields.io/badge/爱发电-支持我-ff69b4?style=for-the-badge&logo=data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCIgZmlsbD0id2hpdGUiPjxwYXRoIGQ9Ik0xMiAyMS4zNWwtMS40NS0xLjMyQzUuNCAxNS4zNiAyIDEyLjI4IDIgOC41IDIgNS40MiA0LjQyIDMgNy41IDNjMS43NCAwIDMuNDEuODEgNC41IDIuMDlDMTMuMDkgMy44MSAxNC43NiAzIDE2LjUgMyAxOS41OCAzIDIyIDUuNDIgMjIgOC41YzAgMy43OC0zLjQgNi44Ni04LjU1IDExLjU0TDEyIDIxLjM1eiIvPjwvc3ZnPg==)](https://ifdian.net/a/cyril)
+VeneraNext 免费开源，靠自愿赞助维持更新。欢迎在爱发电选择[推荐的 ¥30/月「加入鸣谢」档](https://ifdian.net/a/cyril/plan)。
 
-本项目为个人兴趣维护，不以盈利为目的。如果 VeneraNext 对你的日常阅读有帮助，欢迎在[爱发电](https://ifdian.net/a/cyril)上支持作者的持续维护。
-
-赞助状态会通过爱发电 API 定期同步。需要公开鸣谢时，请在订单备注中填写“公开昵称：你的昵称”；未提供公开昵称的订单不会展示。
+「加入鸣谢」档的爱发电昵称会在赞助有效期间列入应用和 GitHub 的「当前赞助者」。¥10/月爱心档也有留名权益，昵称可在独立的爱心赞助名单中查看。如需撤下昵称，可联系维护者。
 
 赞助者名单见 [SPONSORS.md](SPONSORS.md)。
 

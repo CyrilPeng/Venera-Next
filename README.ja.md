@@ -11,7 +11,7 @@
   ![License](https://img.shields.io/badge/License-GPL--3.0-10B981?style=flat-square)
   <br>
   [![Downloads](https://img.shields.io/github/downloads/CyrilPeng/venera-next/total?style=flat-square&color=2ea44f&logo=github)](https://tooomm.github.io/github-release-stats/?user=CyrilPeng&repo=venera-next)
-  [![Afdian](https://img.shields.io/badge/Afdian-Sponsor-ff69b4?style=flat-square)](https://ifdian.net/a/cyril)
+  [![Afdian](https://img.shields.io/badge/Afdian-Sponsor-ff69b4?style=flat-square)](https://ifdian.net/a/cyril/plan)
 
   <a href="https://trendshift.io/repositories/140830?utm_source=repository-badge&amp;utm_medium=badge&amp;utm_campaign=badge-repository-140830" target="_blank" rel="noopener noreferrer"><img src="https://trendshift.io/api/badge/repositories/140830" alt="Trendshift の VeneraNext リポジトリバッジ" width="250" height="55" /></a>
   <a href="https://trendshift.io/repositories/140830?utm_source=trendshift-badge&amp;utm_medium=badge&amp;utm_campaign=badge-trendshift-140830" target="_blank" rel="noopener noreferrer"><img src="https://trendshift.io/api/badge/trendshift/repositories/140830/daily?language=Dart" alt="Trendshift の VeneraNext 日次 Dart ランキング" width="250" height="55" /></a>
@@ -57,9 +57,9 @@
 
 このフォークでは、読書を中断する操作を減らしています。ウォーターフォールモードなら読書画面を離れずに章をまたいで読み進められ、お気に入りボタンの長押しでフォルダー選択を省略できます。夜間や電子ペーパー端末向けの調整も用意しました。ローカルのインポート、オフラインダウンロード、読書統計、端末間の同期により、漫画を探す・読む・更新を追う操作を使いやすくしています。
 
-Venera の JavaScript 拡張、ローカル読書、検索とカテゴリー、お気に入り、ダウンロードに加え、ソースが提供するログイン・コメント・評価も引き続き利用できます。
+Venera 互換の JavaScript 拡張、ローカル読書、検索、カテゴリー、お気に入り、ダウンロードに対応します。ログイン、コメント、評価の可否は漫画ソースによって異なります。
 
-アプリの画面は簡体字中国語、繁体字中国語、英語、ドイツ語、日本語に対応します。**「設定 → アプリ → 言語」**で選択できます。プロジェクトのデフォルト README は引き続き中国語です。ドイツ語と日本語は `v1.18.5` から安定版に含まれます。
+アプリの画面は簡体字中国語、繁体字中国語、英語、ドイツ語、日本語に対応します。**「設定 → アプリ → 言語」**で選択できます。
 
 **クイックリンク：** [インストール](#download-and-installation) · [使い方](#usage-guide) · [ソースの作成](doc/api/comic_source.en.md) · [JavaScript API](doc/api/js.en.md) · [変更履歴](CHANGELOG.md)
 
@@ -116,7 +116,7 @@ Venera の JavaScript 拡張、ローカル読書、検索とカテゴリー、�
 - **お気に入りギャラリーと検索ショートカット：** お気に入りを表紙のギャラリーで表示し、よく使う作者・タグ検索を保存できます。お気に入りの画像も漫画ごとに閲覧できます。
 
 <a id="core-venera-capabilities-retained"></a>
-### 2.4 引き継いだ Venera の機能
+### 2.4 基本機能
 
 - **拡張可能なソース：** JavaScript で検索、横断検索、見つけるページ、カテゴリー、ランキング、タグ翻訳を提供できます。
 - **柔軟な読書：** ギャラリーでのページ送り、章内スクロール、拡大、複数画像表示に対応します。タッチ、キーボード、モバイル端末の音量ボタンで操作できます。
@@ -179,7 +179,7 @@ winget upgrade --id CyrilPeng.VeneraNext --exact
 <a id="harmonyos"></a>
 ### 3.4 HarmonyOS
 
-[最新の安定版リリース](https://github.com/CyrilPeng/Venera-Next/releases/latest)の Assets から HarmonyOS パッケージをダウンロードしてください。`v1.18.5` から、他のプラットフォームと同じバージョンを Releases で公開します。公開添付ファイルは GitHub にログインせずに直接ダウンロードできます。
+[最新の安定版リリース](https://github.com/CyrilPeng/Venera-Next/releases/latest)の Assets から HAP パッケージをダウンロードしてください。
 
 | ファイル | 説明 | 対象端末 |
 |---|---|---|
@@ -201,7 +201,7 @@ winget upgrade --id CyrilPeng.VeneraNext --exact
 
 `xxx` はダウンロードしたファイル名の実際のバージョンに置き換えてください。RPM と AppImage は x86_64 と ARM64 に対応します。`uname -m` でアーキテクチャを確認できます。
 
-Linux パッケージは Ubuntu 22.04 でビルドし、glibc 2.35 を基準としています。現在の安定版 AppImage は GTK 3 と WebKitGTK 4.1 を同梱するため、別途インストールする必要はありません。ただし、ホスト側には glibc 2.35 以降と対応する OpenGL/EGL ドライバーが必要です。依存関係、FUSE のトラブル、ディストリビューションの互換性は [Linux のインストールと配布](doc/distribution/linux.en.md)（英語）を参照してください。
+Linux パッケージは Ubuntu 22.04 でビルドしており、glibc 2.35 以降が必要です。AppImage には GTK 3 と WebKitGTK 4.1 が付属し、実行には対応する OpenGL/EGL ドライバーが必要です。依存関係、FUSE のトラブル、ディストリビューションの互換性は [Linux のインストールと配布](doc/distribution/linux.en.md)（英語）を参照してください。
 
 <a id="ios"></a>
 ### 3.6 iOS
@@ -237,7 +237,7 @@ Linux パッケージは Ubuntu 22.04 でビルドし、glibc 2.35 を基準と�
 - **先読み：** 「設定 → 読書」で先読みする画像数を調整すると、次の画像を準備して待ち時間を減らせます。画像数を増やすと通信量とメモリー使用量も増えます。
 - **続きから読む：** 章とページを保存し、ウォーターフォールでは実際に読んでいる章を記録します。詳細ページの昇順・降順は一覧の表示順だけを変えます。
 - **個別の読書設定：** 端末ごと、または漫画ごとの設定を有効にすると、毎回調整する必要がなくなります。
-- **v1.18.4：** 読書メニューのツールバーからメニューをロックし、画面端の小さな鍵で解除できます。ページ送り、スクロール、拡大は引き続き使えます。縦方向の連続・ウォーターフォールには「左右の白い余白を切り取る」があり、デフォルトではオフです。オフに戻すと画像全体を表示します。元のファイル、ダウンロード、エクスポートは変更しません。[左右の余白と切り取り](doc/user/reader_width.en.md)（英語）を参照してください。
+- 読書メニューのツールバーでメニューをロックし、画面端の小さな鍵で解除できます。ロック中もページ送り、スクロール、拡大を使えます。縦方向の連続・ウォーターフォールには「左右の白い余白を切り取る」設定があり、初期状態ではオフです。切り取りは画面表示にのみ反映されます。[左右の余白と切り取り](doc/user/reader_width.en.md)（英語）を参照してください。
 
 | 単ページ表示 | 見開き分割表示 |
 |---|---|
@@ -260,7 +260,7 @@ Linux パッケージは Ubuntu 22.04 でビルドし、glibc 2.35 を基準と�
 <a id="favorites-read-later-and-update-tracking"></a>
 ### 5.4 お気に入り・あとで読む・更新チェック
 
-`v1.18.4` は、広い画面のツールバーまたは狭い画面の「その他」メニューに「漫画を選択」を追加し、サブフォルダーの並べ替えにも対応しました。空間に余裕があれば「すべて選択」「選択を反転」「選択を解除」をツールバーに表示します。デスクトップでは Esc で選択や検索を終了できます。漫画詳細のお気に入りパネルは利用可能な高さ全体を使い、固定ツールバー右側に新しいフォルダーボタンを表示します。[お気に入りフォルダーと一括操作](doc/user/favorite_folders.en.md)（英語）を参照してください。
+広い画面のツールバー、または狭い画面の「その他」メニューから「漫画を選択」を開けます。サブフォルダーの並べ替えもできます。空間に余裕があれば「すべて選択」「選択を反転」「選択を解除」をツールバーに表示します。デスクトップでは Esc で選択や検索を終了できます。漫画詳細のお気に入りパネルは利用可能な高さ全体を使い、固定ツールバー右側に新しいフォルダーボタンを表示します。[お気に入りフォルダーと一括操作](doc/user/favorite_folders.en.md)（英語）を参照してください。
 
 - **お気に入り：** 詳細ページのお気に入りボタンでパネルを開き、ローカルフォルダーまたはソースのアカウントを選択します。アカウントの利用は拡張によります。お気に入りページはリスト・表紙ギャラリーに対応し、列数は自動または 2～6 列で設定できます。
 - **クイックお気に入り：** 詳細ページのお気に入りボタンを長押しすると、指定したローカルフォルダーに直接追加します。デフォルトは更新チェック用のフォルダーです。「設定 → ローカルのお気に入り → クイックお気に入り」で変更できます。
@@ -307,7 +307,7 @@ CBZ のエクスポート、スキャンによるダウンロードの復元、�
 <a id="keyword-blocking"></a>
 ### 5.8 キーワードブロック
 
-漫画とコメントのキーワードは**「設定 → 見つける」**で別々に管理します。`v1.18.4` は**「文字列を含む」「単語単位」「タグの完全一致」**と、ルールごとの大文字・小文字の設定に対応します。保存前にサンプルを試すか、漫画一覧の非表示件数をタップして理由の確認とルールの編集ができます。`BL` のような短い略語には**「単語単位」**を使うと `black` への誤一致を防げます。既存のルールの動作は保持します。
+漫画とコメントのキーワードは**「設定 → 見つける」**で別々に管理します。ルールごとに**「文字列を含む」「単語単位」「タグの完全一致」**を選び、大文字・小文字を区別するか設定できます。保存前にサンプルを試すか、漫画一覧の非表示件数をタップして理由の確認とルールの編集ができます。`BL` のような短い略語には**「単語単位」**を使うと `black` への誤一致を防げます。
 
 例とバックアップの互換性は[キーワードブロックと一致理由](doc/user/keyword_blocking.en.md)（英語）を参照してください。
 
@@ -325,7 +325,7 @@ CBZ のエクスポート、スキャンによるダウンロードの復元、�
 
 中国語版：[漫画源编写指南](doc/api/comic_source.zh.md) · [JavaScript API](doc/api/js.zh.md) · [本地调试](doc/development/source_debugging.zh.md)。
 
-このフォークは Venera 互換の拡張インターフェースを引き続きメンテナンスします。ウォーターフォール、見開き分割、夜間の調光はリーダー側が担当します。拡張は安定した漫画・章の ID、正しい順序の章と画像、有効な更新日時を提供し、読書モードごとに別のルールを設ける必要はありません。
+拡張インターフェースは Venera と互換性があります。ウォーターフォール、見開き分割、夜間の調光はリーダー側が担当します。拡張は安定した漫画・章の ID、正しい順序の章と画像、有効な更新日時を提供し、読書モードごとに別のルールを設ける必要はありません。
 
 <a id="faq"></a>
 ## 7. よくある質問
@@ -361,7 +361,7 @@ CBZ のエクスポート、スキャンによるダウンロードの復元、�
 ## 8. 開発者向け情報
 
 - [ビルドと開発](doc/development/build.en.md)：Flutter/Rust、固定された依存関係、テスト、リリース（英語）。
-- [HarmonyOS のビルドとリリース](doc/development/harmonyos_releases.en.md)：他のプラットフォームと同じソース、独立 SDK、未署名 HAP、任意の実機レポート（英語）。
+- ビルド環境、HAP の検証、公開手順は [HarmonyOS のビルドとリリース](doc/development/harmonyos_releases.en.md)（英語）を参照してください。
 - [貢献ガイド](CONTRIBUTING.en.md) · [依存関係の管理](doc/development/dependencies.en.md)（英語）。
 - [Windows の配布](doc/distribution/windows.en.md) · [ヘッドレスモード](doc/user/headless.en.md)（英語）。
 - [セキュリティ方針](SECURITY.md) · [行動規範](CODE_OF_CONDUCT.md) · [ドキュメント一覧](doc/README.en.md)。詳細資料は現在、中国語または英語で提供しています。
@@ -395,9 +395,9 @@ CBZ のエクスポート、スキャンによるダウンロードの復元、�
 <a id="sponsors"></a>
 ## 11. スポンサー
 
-VeneraNext は個人の関心からメンテナンスしている、営利目的ではないプロジェクトです。日々の読書に役立っている場合は、[愛発電](https://ifdian.net/a/cyril)から継続的なメンテナンスを支援できます。
+VeneraNext は無料のオープンソースプロジェクトで、皆さまからの任意の寄付が継続的なメンテナンスの支えになります。[愛発電では月額30元のプラン](https://ifdian.net/a/cyril/plan)をおすすめします。
 
-スポンサーの状態は愛発電 API で定期的に同期します。公開の謝辞を希望する場合は、注文の備考に `公开昵称：あなたの名前` と記入してください。公開名の明示がない注文は表示しません。
+月額30元のプランで支援している間、愛発電のニックネームがアプリと GitHub の「現在のスポンサー」に掲載されます。月額10元のプランには専用の一覧があります。掲載の取り下げを希望する場合は、メンテナーにご連絡ください。
 
 スポンサー一覧と表示方針は [SPONSORS.md](SPONSORS.md)（中国語）を参照してください。
 

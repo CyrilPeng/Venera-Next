@@ -100,7 +100,6 @@ void main() {
         'showHistoryStatusOnTile': 1,
         'showDetailedReadingProgress': 'true',
         'showUpdateStatusOnTile': 'false',
-        'reverseChapterOrder': 'bad',
         'autoAddLanguageFilter': {},
         'initialPage': '-1',
         'comicListDisplayMode': 'continuous',
@@ -120,7 +119,6 @@ void main() {
         ('Show history on comic tile', false),
         ('Show detailed reading progress', false),
         ('Show update status on comic tile', true),
-        ('Reverse default chapter order', false),
       ]) {
         final field = await _show(tester, title);
         expect(
@@ -165,6 +163,7 @@ void main() {
         addTearDown(tester.view.resetDevicePixelRatio);
         appdata.settings['initialPage'] = 99;
         appdata.settings['comicListDisplayMode'] = 'continuous';
+        appdata.settings['reverseChapterOrder'] = true;
         appdata.settings['disableSyncFields'] = 'initialPage';
         appdata.settings['explore_pages'] = ['retired', 'known', 'retired'];
         appdata.settings['deviceSpecificSettings'] = {

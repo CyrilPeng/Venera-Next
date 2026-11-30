@@ -7,7 +7,6 @@ import 'package:url_launcher/url_launcher_string.dart';
 import 'package:venera_next/components/appbar.dart';
 import 'package:venera_next/components/scroll.dart';
 import 'package:venera_next/features/settings/setting_components.dart';
-import 'package:venera_next/features/settings/sponsors.dart';
 import 'package:venera_next/foundation/app.dart';
 import 'package:venera_next/foundation/app_profile.dart';
 import 'package:venera_next/foundation/context.dart';
@@ -139,13 +138,6 @@ class _AboutSettingsState extends State<AboutSettings> {
           trailing: const Icon(Icons.open_in_new),
           onTap: () {
             launchUrlString("https://github.com/CyrilPeng/venera-next");
-          },
-        ).toSliver(),
-        ListTile(
-          title: Text("Sponsors".tl),
-          trailing: const Icon(Icons.keyboard_arrow_right),
-          onTap: () {
-            context.to(() => const SponsorsPage());
           },
         ).toSliver(),
       ],

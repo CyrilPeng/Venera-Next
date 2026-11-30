@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher_string.dart';
 import 'package:venera_next/components/appbar.dart';
-import 'package:venera_next/components/button.dart';
 import 'package:venera_next/components/scroll.dart';
 import 'package:venera_next/foundation/context.dart';
 import 'package:venera_next/foundation/translations.dart';
@@ -10,7 +9,9 @@ import 'package:venera_next/foundation/widget_utils.dart';
 import 'sponsor_catalog.dart';
 import 'sponsors_loader.dart';
 
-const _afdianUrl = "https://ifdian.net/a/cyril";
+const _afdianUrl = "https://ifdian.net/a/cyril/plan";
+
+String get _loveSponsorsTitle => '¥10/month Supporters'.tl;
 
 class _TierStyle {
   const _TierStyle({required this.bold, required this.crown});
@@ -58,40 +59,40 @@ class _SponsorsPageState extends State<SponsorsPage> {
   Widget build(BuildContext context) {
     return SmoothCustomScrollView(
       slivers: [
-        SliverAppbar(title: Text("Sponsors".tl)),
+        SliverAppbar(title: Text('Sponsor the project'.tl)),
+        SliverToBoxAdapter(child: _buildSponsorCard()),
+        SliverToBoxAdapter(
+          child: Text(
+            'Sponsor list'.tl,
+            style: Theme.of(context).textTheme.titleMedium,
+          ).paddingHorizontal(16),
+        ),
         FutureBuilder<SponsorCatalog>(
           future: _sponsors,
           builder: (context, snapshot) {
             if (snapshot.connectionState != ConnectionState.done) {
-              return const SliverFillRemaining(
-                hasScrollBody: false,
-                child: Center(child: CircularProgressIndicator()),
-              );
-            }
-            if (snapshot.hasError) {
-              return SliverFillRemaining(
-                hasScrollBody: false,
-                child: Center(
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Text("Failed to load sponsors".tl),
-                      const SizedBox(height: 12),
-                      Button.text(onPressed: _retry, child: Text("Retry".tl)),
-                    ],
-                  ),
+              return const SliverToBoxAdapter(
+                child: Padding(
+                  padding: EdgeInsets.all(24),
+                  child: Center(child: CircularProgressIndicator()),
                 ),
               );
             }
-            return SliverToBoxAdapter(
-              child: _buildContent(
-                snapshot.data ??
-                    const SponsorCatalog(
-                      featured: [],
-                      current: [],
-                      historical: [],
+            if (snapshot.hasError) {
+              return SliverToBoxAdapter(
+                child: Column(
+                  children: [
+                    Text(
+                      'Failed to load sponsors'.tl,
+                      textAlign: TextAlign.center,
                     ),
-              ),
+                    TextButton(onPressed: _retry, child: Text('Retry'.tl)),
+                  ],
+                ).paddingAll(16),
+              );
+            }
+            return SliverToBoxAdapter(
+              child: _buildContent(snapshot.requireData),
             );
           },
         ),
@@ -99,53 +100,75 @@ class _SponsorsPageState extends State<SponsorsPage> {
     );
   }
 
-  Widget _buildContent(SponsorCatalog catalog) {
-    var children = <Widget>[
-      Text(
-        "Thanks to all sponsors who support the continuous maintenance of VeneraNext."
-            .tl,
-        style: const TextStyle(fontSize: 14),
-      ).paddingHorizontal(16).paddingTop(8),
-    ];
-
-    if (catalog.isEmpty) {
-      children.add(Center(child: Text("No sponsors yet".tl).paddingAll(32)));
-    } else {
-      for (var section in SponsorSection.values) {
-        var sponsors = catalog.section(section);
-        if (sponsors.isEmpty) {
-          continue;
-        }
-        children.add(_buildSectionHeader(section));
-        children.add(_buildSponsorChips(sponsors));
-      }
-    }
-
-    children.add(
-      Center(
-        child: Button.filled(
-          onPressed: () => launchUrlString(_afdianUrl),
-          child: Text("Support on Afdian".tl),
-        ).paddingVertical(24),
+  Widget _buildSponsorCard() {
+    return Align(
+      alignment: AlignmentDirectional.centerStart,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 640),
+        child: Card.filled(
+          color: context.colorScheme.surfaceContainerLow,
+          margin: const EdgeInsets.fromLTRB(16, 8, 16, 20),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                'This project is free and open source. Voluntary donations help keep it updated.'
+                    .tl,
+              ),
+              const SizedBox(height: 12),
+              FilledButton.icon(
+                onPressed: () => launchUrlString(_afdianUrl),
+                icon: const Icon(Icons.open_in_new),
+                iconAlignment: IconAlignment.end,
+                label: Text(
+                  'Afdian · ¥30/month recommended'.tl,
+                  textAlign: TextAlign.center,
+                ),
+              ),
+            ],
+          ).paddingAll(16),
+        ),
       ),
     );
+  }
 
+  Widget _buildContent(SponsorCatalog catalog) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
-      children: children,
+      children: [
+        ..._buildSection('Featured Sponsors'.tl, catalog.featured),
+        ..._buildSection('Current Sponsors'.tl, catalog.current),
+        _buildLoveSponsorEntry(catalog.love),
+        ..._buildSection('Past Sponsors'.tl, catalog.historical),
+        if (catalog.isEmpty)
+          Center(child: Text('No sponsors yet'.tl).paddingAll(32)),
+      ],
     ).paddingBottom(16);
   }
 
-  Widget _buildSectionHeader(SponsorSection section) {
-    var title = switch (section) {
-      SponsorSection.featured => "Featured Sponsors",
-      SponsorSection.current => "Current Sponsors",
-      SponsorSection.historical => "Past Sponsors",
-    };
-    return Text(
-      title.tl,
-      style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
-    ).paddingHorizontal(16).paddingTop(20).paddingBottom(8);
+  Widget _buildLoveSponsorEntry(List<Sponsor> sponsors) {
+    return Material(
+      color: context.colorScheme.surfaceContainerLow,
+      borderRadius: BorderRadius.circular(12),
+      clipBehavior: Clip.antiAlias,
+      child: ListTile(
+        leading: const Icon(Icons.favorite_border),
+        title: Text(_loveSponsorsTitle),
+        trailing: const Icon(Icons.chevron_right),
+        onTap: () => context.to(() => _LoveSponsorsPage(sponsors: sponsors)),
+      ),
+    ).paddingHorizontal(16).paddingTop(16);
+  }
+
+  List<Widget> _buildSection(String title, List<Sponsor> sponsors) {
+    if (sponsors.isEmpty) return const [];
+    return [
+      Text(
+        title,
+        style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
+      ).paddingHorizontal(16).paddingTop(20).paddingBottom(8),
+      _buildSponsorChips(sponsors),
+    ];
   }
 
   Widget _buildSponsorChips(List<Sponsor> sponsors) {
@@ -205,6 +228,33 @@ class _SponsorsPageState extends State<SponsorsPage> {
             ),
           ],
         ),
+      ),
+    );
+  }
+}
+
+class _LoveSponsorsPage extends StatelessWidget {
+  const _LoveSponsorsPage({required this.sponsors});
+
+  final List<Sponsor> sponsors;
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      child: SmoothCustomScrollView(
+        slivers: [
+          SliverAppbar(title: Text(_loveSponsorsTitle)),
+          if (sponsors.isEmpty)
+            SliverToBoxAdapter(
+              child: Center(child: Text('No sponsors yet'.tl).paddingAll(32)),
+            )
+          else
+            SliverList.builder(
+              itemCount: sponsors.length,
+              itemBuilder: (context, index) =>
+                  ListTile(title: Text(sponsors[index].name)),
+            ),
+        ],
       ),
     );
   }

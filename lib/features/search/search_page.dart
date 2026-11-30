@@ -216,15 +216,14 @@ class _SearchPageState extends State<SearchPage> {
 
   Widget buildEmpty() {
     var msg = "No Search Sources".tl;
-    msg += '\n';
     VoidCallback onTap;
     if (ComicSource.isEmpty) {
+      msg += '\n';
       msg += "Please add some sources".tl;
       onTap = () {
         context.to(() => ComicSourcePage());
       };
     } else {
-      msg += "Please check your settings".tl;
       onTap = manageSearchSources;
     }
     return NetworkError(
