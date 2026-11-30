@@ -1,61 +1,52 @@
 <!doctype html>
-<html lang="zh-CN">
+<html lang="$lang">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="light dark">
   <meta name="theme-color" content="#1b1c1b">
-  <meta name="description" content="查看 VeneraNext 的当前、历史及爱心赞助者名单。">
-  <title>赞助者名单 · VeneraNext</title>
-  <link rel="icon" href="../assets/icon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="../site.css?v=nemo1">
+  <meta name="description" content="${sponsor_meta}">
+  <title>${sponsor_title} · VeneraNext</title>
+  $alternate_links
+  <link rel="icon" href="${root}assets/icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="${root}site.css?v=paper2">
+  <script src="${root}language.js?v=paper2" defer></script>
 </head>
 <body class="sponsor-page">
-  <a class="skip" href="#main">跳到正文</a>
+  <a class="skip" href="#main">${skip}</a>
   <svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" focusable="false">
     <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 3.5v11m-4-4 4 4 4-4M4 16v4h16v-4"/></symbol>
     <symbol id="i-external" viewBox="0 0 24 24"><path d="M6 18 18 6M6 6h12v12"/></symbol>
   </svg>
-  <header class="site-header">
-    <div class="wrap mast">
-      <a class="brand" href="../" aria-label="VeneraNext 主页"><img src="../assets/icon.svg" width="36" height="36" alt=""><span>Venera<i>Next</i></span></a>
-      <span class="product-kind">开源漫画阅读器</span>
-      <nav aria-label="主导航">
-        <a class="reading-nav" href="../#reading">阅读设置</a>
-        <a href="../#start"><span class="nav-prefix">快速</span>上手</a>
-        <a href="./" aria-current="page">赞助项目</a>
-      </nav>
-      <a class="install-link" href="../#install"><svg class="icon" aria-hidden="true"><use href="#i-download"/></svg><span>下载<span class="desktop-word">阅读器</span><span class="small-mobile-word"> App</span></span></a>
-    </div>
-  </header>
+  $header
   <main id="main" class="wrap sponsors">
-    <header class="section-line"><h1>赞助者名单</h1><a class="quiet-link" href="../">返回主页 <span aria-hidden="true">↗</span></a></header>
+    <header class="section-line"><h1>${sponsor_title}</h1><a class="quiet-link" href="../">${back_home} <span aria-hidden="true">↗</span></a></header>
     <div class="sponsor-layout">
       <div class="sponsor-intro">
-        <p>VeneraNext 开源、无广告，你可以一直免费使用。每一份赞助都能帮助作者把项目维护得更久。</p>
-        <a class="release-link" href="https://ifdian.net/a/cyril/plan">在爱发电赞助项目 <svg class="icon" aria-hidden="true"><use href="#i-external"/></svg></a>
-        <a class="manual-link" href="https://github.com/CyrilPeng/Venera-Next/blob/main/SPONSORS.md">档位与展示规则 <svg class="icon" aria-hidden="true"><use href="#i-external"/></svg></a>
+        <p>${sponsor_intro}</p>
+        <a class="release-link" href="https://ifdian.net/a/cyril/plan">${afdian} <svg class="icon" aria-hidden="true"><use href="#i-external"/></svg></a>
+        <a class="manual-link" href="https://github.com/CyrilPeng/Venera-Next/blob/main/SPONSORS.md">${tiers} <svg class="icon" aria-hidden="true"><use href="#i-external"/></svg></a>
       </div>
       <div class="sponsor-ledger">
-        <section><h2>置顶赞助</h2>
+        <section><h2>${featured_title}</h2>
           $featured
         </section>
-        <section><h2>当前赞助者</h2>
+        <section><h2>${current_title}</h2>
           $current
         </section>
         <details>
-          <summary>¥10/月爱心赞助（${love_count}）</summary>
+          <summary>$love_heading</summary>
           $love
         </details>
-        <section><h2>历史赞助者</h2>
+        <section><h2>${historical_title}</h2>
           $historical
         </section>
       </div>
     </div>
   </main>
   <footer class="site-footer">
-    <div class="wrap footer-row"><a class="brand" href="../"><img src="../assets/icon.svg" width="27" height="27" alt=""><span>Venera<i>Next</i></span></a>
-      <nav aria-label="项目资源"><a href="../">项目主页</a><a href="https://github.com/CyrilPeng/Venera-Next">GitHub</a></nav>
+    <div class="wrap footer-row"><a class="brand" href="../"><img src="${root}assets/icon.svg" width="27" height="27" alt=""><span>Venera<i>Next</i></span></a>
+      <nav aria-label="${resources}"><a href="../">${project_home}</a><a href="https://github.com/CyrilPeng/Venera-Next">GitHub</a></nav>
     </div>
   </footer>
 </body>

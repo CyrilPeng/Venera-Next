@@ -13,6 +13,9 @@ function initComicReader(reader) {
   const total = reader.querySelector('#frame-total');
   const caption = reader.querySelector('#frame-caption');
   const introCaption = caption.textContent;
+  const panelUnit = total.textContent;
+  const beginLabel = advanceLabel.textContent;
+  const fullPageLabel = wholeLabel.textContent;
   const stageLabel = stage.getAttribute('aria-label');
   const pageWidth = Number(paper.getAttribute('width'));
   const pageHeight = Number(paper.getAttribute('height'));
@@ -28,8 +31,11 @@ function initComicReader(reader) {
     return { button, box, hitBoxes, caption: button.dataset.caption };
   });
   const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
-  let mode = 'cover';
-  let panelIndex = -1;
+  const query = new URLSearchParams(location.search);
+  const requested = Number(query.get('panel'));
+  let panelIndex = Number.isInteger(requested) && requested >= 1 && requested <= panels.length ? requested - 1 : -1;
+  let mode = panelIndex >= 0 ? 'panel' : 'cover';
+  if (query.get('view') === 'page') mode = 'whole';
   let width = 0;
   let height = 0;
   let displayed;
@@ -126,27 +132,28 @@ function initComicReader(reader) {
     const whole = mode === 'whole';
     const last = panelIndex === panels.length - 1;
     reader.dataset.mode = mode;
+    reader.dataset.panel = String(panelIndex + 1);
     if (reading) {
       current.textContent = String(panelIndex + 1).padStart(2, '0');
       total.textContent = `/ ${panels.length}`;
       caption.textContent = panels[panelIndex].caption;
     } else {
       current.textContent = panels.length;
-      total.textContent = '格';
-      caption.textContent = whole ? '点击原页中的一格，即可从那里开始阅读。' : introCaption;
+      total.textContent = panelUnit;
+      caption.textContent = whole ? caption.dataset.whole : introCaption;
     }
-    let action = '开始逐格';
-    if (reading) action = last ? '从头再读' : '下一格';
-    if (whole && panelIndex >= 0) action = '继续逐格';
+    let action = beginLabel;
+    if (reading) action = last ? advance.dataset.again : advance.dataset.next;
+    if (whole && panelIndex >= 0) action = advance.dataset.resume;
     advanceLabel.textContent = action;
     advanceIcon.setAttribute('href', reading && last ? '#i-back' : '#i-right');
     const backHadFocus = document.activeElement === previous;
     previous.disabled = !reading || panelIndex === 0;
     if (previous.disabled && backHadFocus) stage.focus({ preventScroll: true });
     wholePage.setAttribute('aria-pressed', String(whole));
-    wholeLabel.textContent = whole ? '返回试读' : '查看整页';
-    const instruction = whole ? '可点选画格或按右方向键继续逐格阅读' : '可用左右方向键逐格阅读';
-    stage.setAttribute('aria-label', `${stageLabel}，${instruction}`);
+    wholeLabel.textContent = whole ? wholePage.dataset.return : fullPageLabel;
+    const instruction = whole ? stage.dataset.wholeHint : stage.dataset.panelHint;
+    stage.setAttribute('aria-label', `${stageLabel} · ${instruction}`);
     panels.forEach(({ button }, i) => {
       if (reading && i === panelIndex) button.setAttribute('aria-current', 'step');
       else button.removeAttribute('aria-current');
@@ -306,9 +313,11 @@ function initReadingSettings() {
   const bench = document.querySelector('.workbench');
   const slider = bench.querySelector('#dimmer');
   const value = bench.querySelector('#light-value');
+  const percent = new Intl.NumberFormat(document.documentElement.lang, { style: 'percent' });
   function dim() {
-    bench.style.setProperty('--brightness', String(slider.valueAsNumber / 100));
-    value.value = `${slider.value}%`;
+    const brightness = slider.valueAsNumber / 100;
+    bench.style.setProperty('--brightness', String(brightness));
+    value.value = percent.format(brightness);
     slider.setAttribute('aria-valuetext', value.value);
   }
   dim();

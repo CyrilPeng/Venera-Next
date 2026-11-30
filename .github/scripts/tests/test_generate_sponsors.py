@@ -1,3 +1,4 @@
+import html
 import json
 import sys
 import tempfile
@@ -6,6 +7,7 @@ from contextlib import redirect_stdout
 from html.parser import HTMLParser
 from io import BytesIO, StringIO
 from pathlib import Path
+from string import Formatter
 from urllib.error import HTTPError
 from urllib.parse import urljoin, urlsplit
 from unittest.mock import patch
@@ -256,7 +258,10 @@ class PrepareSponsorPagesTest(unittest.TestCase):
 
     def published_files(self, *records):
         files = {name: path.read_bytes() for name, path in sponsors.STATIC_SITE_FILES.items()}
-        files["sponsors/index.html"] = sponsors.render_sponsors_html(self.sections(*records)).encode()
+        sections = self.sections(*records)
+        for lang, (prefix, _) in sponsors.LANGUAGES.items():
+            files[prefix + "index.html"] = sponsors.render_home_html(lang).encode()
+            files[prefix + "sponsors/index.html"] = sponsors.render_sponsors_html(sections, lang).encode()
         files["sponsors.json"] = self.catalog(*records).encode()
         return files
 
@@ -287,7 +292,9 @@ class PrepareSponsorPagesTest(unittest.TestCase):
 
         files = {path.relative_to(self.site).as_posix() for path in self.site.rglob("*") if path.is_file()}
         self.assertEqual(files, {
-            "index.html", "sponsors/index.html", "sponsors.json", "site.css", "home.js",
+            "index.html", "sponsors/index.html", "sponsors.json", "site.css", "home.js", "language.js",
+            "zh-hant/index.html", "en/index.html", "de/index.html", "ja/index.html",
+            "zh-hant/sponsors/index.html", "en/sponsors/index.html", "de/sponsors/index.html", "ja/sponsors/index.html",
             "assets/icon.svg", "assets/nemo-page.webp", "assets/reader-home.jpg", "assets/reader-tablet.webp",
             "assets/library-phone.webp", "assets/manga-spread.webp", "assets/spread-whole.webp",
             "assets/spread-split.webp", "assets/red-fuji.webp", "assets/great-wave.webp",
@@ -332,7 +339,8 @@ class PrepareSponsorPagesTest(unittest.TestCase):
         with self.mock_published(self.published_files(self.record)):
             self.prepare()
         site_url = urlsplit(sponsors.SITE_URL)
-        for page in ("index.html", "sponsors/index.html"):
+        for path in self.site.rglob("index.html"):
+            page = path.relative_to(self.site).as_posix()
             references = PageReferences()
             references.feed((self.site / page).read_text(encoding="utf-8"))
             for link in references.urls:
@@ -347,9 +355,10 @@ class PrepareSponsorPagesTest(unittest.TestCase):
                     self.assertTrue((self.site / name).is_file())
 
     def test_pages_publish_html_and_asset_changes_without_a_catalog_change(self):
-        for name in (*sponsors.STATIC_SITE_FILES, "sponsors/index.html"):
+        baseline = self.published_files(self.record)
+        for name in baseline.keys() - {"sponsors.json"}:
             for previous in (None, b"outdated"):
-                files = self.published_files(self.record)
+                files = baseline.copy()
                 if previous is None:
                     del files[name]
                 else:
@@ -360,6 +369,36 @@ class PrepareSponsorPagesTest(unittest.TestCase):
                     outputs = self.github_output.read_text(encoding="utf-8")
                     self.assertIn("site_changed=true", outputs)
                     self.assertIn("repo_changed=false", outputs)
+
+    def test_each_language_has_complete_static_home_sponsor_and_reader_copy(self):
+        def messages(lang):
+            return json.loads((sponsors.SITE_SOURCE / "locales" / f"{lang}.json").read_bytes())
+
+        def fields(value):
+            return sorted(name for _, name, _, _ in Formatter().parse(value) if name)
+
+        reference = messages("zh-Hans")
+        sections = self.sections(_monthly("Love <supporter>", 10, "2026-01-01"))
+        for lang, (prefix, _) in sponsors.LANGUAGES.items():
+            with self.subTest(lang=lang):
+                local = messages(lang)
+                self.assertEqual(local.keys(), reference.keys())
+                for key, value in local.items():
+                    self.assertTrue(value.strip(), key)
+                    self.assertEqual(fields(value), fields(reference[key]), key)
+                home = sponsors.render_home_html(lang)
+                ledger = sponsors.render_sponsors_html(sections, lang)
+                for document, suffix in [(home, ""), (ledger, "sponsors/")]:
+                    self.assertIn(f'<html lang="{lang}">', document)
+                    self.assertIn(f'rel="canonical" href="{sponsors.SITE_URL}{prefix}{suffix}"', document)
+                    for tag in (*sponsors.LANGUAGES, "x-default"):
+                        self.assertIn(f'rel="alternate" hreflang="{tag}"', document)
+                self.assertIn(f'<h1 id="comic-title">{html.escape(local["comic_title"])}</h1>', home)
+                for n in range(1, 14):
+                    self.assertIn(f'data-caption="{html.escape(local[f"panel_{n}"])}"', home)
+                self.assertIn(f'data-next="{html.escape(local["next"])}"', home)
+                self.assertIn(html.escape(local["love_title"].format(count=1)), ledger)
+                self.assertIn("Love &lt;supporter&gt;", ledger)
 
     def test_approved_removal_refreshes_legacy_even_after_pages_was_updated(self):
         self.write_source()
