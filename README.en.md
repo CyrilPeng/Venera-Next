@@ -106,7 +106,7 @@ A fresh install creates this folder automatically (named "追更" by default). T
 
 - **Waterfall reading across chapters (non-TV default)**: finish a chapter and keep going — the next chapter loads automatically near the end, and you can scroll back to a previously loaded chapter. Progress is recorded where you actually stopped.
 - **Android TV and boxes**: a separate TV package with a landscape launcher, directional remote navigation, visible focus, and single-page low-memory reading by default. It can coexist with the mobile app.
-- **Split wide spreads vertically**: two-page spreads too small on a phone? Enable split double pages in vertical Continuous/Waterfall modes to stack the two halves, and swap their order to match the reading direction.
+- In vertical Continuous or Waterfall mode, turn on **Split dual pages** to stack the two halves of a wide spread. The right page appears on top by default. Swap the order to start with the left page.
 - **Night dimming**: dim the comic inside the reader for nighttime reading, without changing the system brightness.
 - **E-Ink refresh**: Gallery mode can flash the screen at a page-turn interval to help reduce ghosting, with adjustable intervals and styles.
 - **A handier details page**: Download and Read/Continue are easier to find, chapter progress and update indicators are visible at a glance, and your last chapter sort choice is remembered.
@@ -124,7 +124,7 @@ A fresh install creates this folder automatically (named "追更" by default). T
 ### 2.4 Core features
 
 - **Extensible sources:** use JavaScript to provide search, aggregate search, exploration pages, categories, rankings, and tag translation.
-- **Flexible reading:** Gallery pagination, scrolling within a chapter, zoom, and multi-image layouts, with touch, keyboard, and mobile volume-key controls.
+- **Reading controls** support Gallery pagination, scrolling within a chapter, zoom and multi-image layouts. Use touch or a keyboard, or turn pages with the volume keys on Android.
 - **Favorites and offline access:** local and network favorites, history, saved images, and a download queue; read downloaded chapters offline.
 - **Source-dependent interaction:** accounts, cookies, comments and replies, likes, and ratings where implemented by the extension.
 - **Multiple devices:** WebDAV app-data synchronization, import/export, and [headless commands](doc/user/headless.en.md) for scripting.
@@ -244,7 +244,7 @@ Download `VeneraNext-xxx.dmg` from the [latest stable release](https://github.co
 - **Separate reader settings:** enable device-specific or per-comic settings so you do not have to readjust them each time.
 - Lock the reader menu from its toolbar and unlock it with the small lock at the edge. Page turns, scrolling, and zoom are available while the menu is locked. Vertical Continuous and Waterfall offer Crop white side borders, off by default. Turning it off restores the complete display. Cropping only affects the display. See [side margins and cropping](doc/user/reader_width.en.md).
 
-| Single-page view | Split double-page view |
+| Spread before splitting | Pages stacked after splitting |
 |---|---|
 | <a href="https://git-pictures.cyrilworkshop.dpdns.org/veneranext/Single%20Page%20View.jpg"><img src="https://git-pictures.cyrilworkshop.dpdns.org/veneranext/Single%20Page%20View.jpg" alt="A wide page before splitting" width="100%" /></a> | <a href="https://git-pictures.cyrilworkshop.dpdns.org/veneranext/Double%20Page%20View.jpg"><img src="https://git-pictures.cyrilworkshop.dpdns.org/veneranext/Double%20Page%20View.jpg" alt="The same spread with double-page splitting enabled" width="100%" /></a> |
 

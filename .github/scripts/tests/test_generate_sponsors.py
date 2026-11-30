@@ -1,17 +1,31 @@
+import html
 import json
 import sys
 import tempfile
 import unittest
 from contextlib import redirect_stdout
+from html.parser import HTMLParser
 from io import BytesIO, StringIO
 from pathlib import Path
+from string import Formatter
 from urllib.error import HTTPError
+from urllib.parse import urljoin, urlsplit
 from unittest.mock import patch
+from zipfile import ZipFile
 
 SCRIPT_DIR = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(SCRIPT_DIR))
 
 import generate_sponsors as sponsors  # noqa: E402
+
+
+class PageReferences(HTMLParser):
+    def __init__(self):
+        super().__init__()
+        self.urls = []
+
+    def handle_starttag(self, tag, attrs):
+        self.urls.extend(value for name, value in attrs if name in {"href", "src", "data-src"} and value)
 
 
 def _monthly(
@@ -36,6 +50,17 @@ def _monthly(
 
 
 class GenerateSponsorsTest(unittest.TestCase):
+    def test_offline_sample_contains_the_same_four_pages_in_chapter_order(self):
+        with ZipFile(sponsors.STATIC_SITE_FILES["downloads/spring-ticket.cbz"]) as archive:
+            self.assertIsNone(archive.testzip())
+            book = "春日车票/"
+            self.assertEqual(json.loads(archive.read(book + "metadata.json"))["title"], "春日车票")
+            self.assertTrue(archive.read(book + "cover.jpg").startswith(b"\xff\xd8"))
+            pages = sorted(name for name in archive.namelist() if name.endswith(".webp"))
+            self.assertEqual(pages, [f"{book}第 {chapter} 话/{page:02}.webp" for chapter in (1, 2) for page in (1, 2)])
+            for index, name in enumerate(pages, 1):
+                self.assertEqual(archive.read(name), sponsors.STATIC_SITE_FILES[f"assets/ticket-{index}.webp"].read_bytes())
+
     def test_sections_follow_business_order(self) -> None:
         payload = {
             "schemaVersion": 1,
@@ -245,7 +270,10 @@ class PrepareSponsorPagesTest(unittest.TestCase):
 
     def published_files(self, *records):
         files = {name: path.read_bytes() for name, path in sponsors.STATIC_SITE_FILES.items()}
-        files["sponsors/index.html"] = sponsors.render_sponsors_html(self.sections(*records)).encode()
+        sections = self.sections(*records)
+        for lang, (prefix, _) in sponsors.LANGUAGES.items():
+            files[prefix + "index.html"] = sponsors.render_home_html(lang).encode()
+            files[prefix + "sponsors/index.html"] = sponsors.render_sponsors_html(sections, lang).encode()
         files["sponsors.json"] = self.catalog(*records).encode()
         return files
 
@@ -276,8 +304,16 @@ class PrepareSponsorPagesTest(unittest.TestCase):
 
         files = {path.relative_to(self.site).as_posix() for path in self.site.rglob("*") if path.is_file()}
         self.assertEqual(files, {
-            "index.html", "sponsors/index.html", "sponsors.json", "site.css",
-            "assets/icon.svg", "assets/reader-home.jpg",
+            "index.html", "sponsors/index.html", "sponsors.json", "site.css", "home.js", "language.js",
+            "zh-hant/index.html", "en/index.html", "de/index.html", "ja/index.html",
+            "zh-hant/sponsors/index.html", "en/sponsors/index.html", "de/sponsors/index.html", "ja/sponsors/index.html",
+            "assets/icon.svg", "assets/nemo-page.webp", "assets/reader-home.jpg", "assets/reader-tablet.webp",
+            "assets/library-phone.webp", "assets/manga-spread.webp", "assets/spread-whole.webp",
+            "assets/spread-split.webp", "assets/red-fuji.webp", "assets/great-wave.webp",
+            "downloads/hokusai-sample.cbz",
+            "sampler.js", "trial-reader.js", "sampler.css", "downloads/spring-ticket.cbz",
+            "assets/ticket-1.webp", "assets/ticket-2.webp", "assets/ticket-3.webp", "assets/ticket-4.webp",
+            "assets/ticket-cover.webp", "assets/ticket-library.webp", "assets/ticket-phone.webp", "assets/ticket-tablet.webp",
         })
         home = (self.site / "index.html").read_text(encoding="utf-8")
         self.assertIn('href="sponsors/"', home)
@@ -314,10 +350,30 @@ class PrepareSponsorPagesTest(unittest.TestCase):
                 self.assertIn(expected, self.github_output.read_text(encoding="utf-8"))
                 self.assertFalse(self.updates.exists())
 
+    def test_pages_ship_local_assets_and_links_under_the_project_url(self):
+        with self.mock_published(self.published_files(self.record)):
+            self.prepare()
+        site_url = urlsplit(sponsors.SITE_URL)
+        for path in self.site.rglob("index.html"):
+            page = path.relative_to(self.site).as_posix()
+            references = PageReferences()
+            references.feed((self.site / page).read_text(encoding="utf-8"))
+            for link in references.urls:
+                target = urlsplit(urljoin(sponsors.SITE_URL + page, link))
+                if target.netloc != site_url.netloc:
+                    continue
+                with self.subTest(page=page, link=link):
+                    self.assertTrue(target.path.startswith(site_url.path))
+                    name = target.path.removeprefix(site_url.path)
+                    if target.path.endswith("/"):
+                        name += "index.html"
+                    self.assertTrue((self.site / name).is_file())
+
     def test_pages_publish_html_and_asset_changes_without_a_catalog_change(self):
-        for name in (*sponsors.STATIC_SITE_FILES, "sponsors/index.html"):
+        baseline = self.published_files(self.record)
+        for name in baseline.keys() - {"sponsors.json"}:
             for previous in (None, b"outdated"):
-                files = self.published_files(self.record)
+                files = baseline.copy()
                 if previous is None:
                     del files[name]
                 else:
@@ -328,6 +384,46 @@ class PrepareSponsorPagesTest(unittest.TestCase):
                     outputs = self.github_output.read_text(encoding="utf-8")
                     self.assertIn("site_changed=true", outputs)
                     self.assertIn("repo_changed=false", outputs)
+
+    def test_each_language_has_complete_static_home_sponsor_and_reader_copy(self):
+        def messages(lang):
+            return json.loads((sponsors.SITE_SOURCE / "locales" / f"{lang}.json").read_bytes())
+
+        def fields(value):
+            return sorted(name for _, name, _, _ in Formatter().parse(value) if name)
+
+        reference = messages("zh-Hans")
+        sections = self.sections(_monthly("Love <supporter>", 10, "2026-01-01"))
+        for lang, (prefix, _) in sponsors.LANGUAGES.items():
+            with self.subTest(lang=lang):
+                local = messages(lang)
+                self.assertEqual(local.keys(), reference.keys())
+                for key, value in local.items():
+                    self.assertTrue(value.strip(), key)
+                    self.assertEqual(fields(value), fields(reference[key]), key)
+                home = sponsors.render_home_html(lang)
+                ledger = sponsors.render_sponsors_html(sections, lang)
+                for document, suffix in [(home, ""), (ledger, "sponsors/")]:
+                    self.assertIn(f'<html lang="{lang}">', document)
+                    self.assertIn(f'rel="canonical" href="{sponsors.SITE_URL}{prefix}{suffix}"', document)
+                    for tag in (*sponsors.LANGUAGES, "x-default"):
+                        self.assertIn(f'rel="alternate" hreflang="{tag}"', document)
+                self.assertIn(f'<h1 id="comic-title">{html.escape(local["ticket_title"])}</h1>', home)
+                reader = home.split('<dialog id="trial-reader"', 1)[1].split('</dialog>', 1)[0]
+                self.assertEqual(reader.count('class="trial-page"'), 4)
+                self.assertEqual(home.count('class="trial-page"'), 4)
+                for message in ("chapter_boundary", "compare_modes", "release_next", "release_previous"):
+                    self.assertIn(html.escape(local[message]), reader)
+                for direction in ("next", "previous"):
+                    hint = html.escape(local[f"hint_continuous_{direction}"])
+                    self.assertIn(f'data-direction="{direction}" data-hint="{hint}"', reader)
+                for action in ("next_page", "prev_page"):
+                    self.assertIn(f'<span class="gallery-label">{html.escape(local[action])}</span>', home)
+                for n in range(1, 14):
+                    self.assertIn(f'data-caption="{html.escape(local[f"panel_{n}"])}"', home)
+                self.assertIn(f'data-next="{html.escape(local["next"])}"', home)
+                self.assertIn(html.escape(local["love_title"].format(count=1)), ledger)
+                self.assertIn("Love &lt;supporter&gt;", ledger)
 
     def test_approved_removal_refreshes_legacy_even_after_pages_was_updated(self):
         self.write_source()

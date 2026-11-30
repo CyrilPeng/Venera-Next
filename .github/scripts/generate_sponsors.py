@@ -21,6 +21,7 @@ from __future__ import annotations
 import argparse
 import html
 import json
+import posixpath
 import time
 from collections import Counter
 from dataclasses import dataclass
@@ -35,12 +36,43 @@ ROOT = Path(__file__).resolve().parents[2]
 SITE_URL = "https://cyrilpeng.github.io/Venera-Next/"
 LEGACY_PATH = ROOT / "sponsors.json"
 SITE_SOURCE = ROOT / "site"
-STATIC_SITE_FILES = {
-    "index.html": SITE_SOURCE / "index.html",
-    "site.css": SITE_SOURCE / "site.css",
-    "assets/icon.svg": ROOT / "assets" / "Venera-Next.svg",
-    "assets/reader-home.jpg": SITE_SOURCE / "assets" / "reader-home.jpg",
+LANGUAGES = {
+    "zh-Hans": ("", "简体中文"),
+    "zh-Hant": ("zh-hant/", "繁體中文"),
+    "en": ("en/", "English"),
+    "de": ("de/", "Deutsch"),
+    "ja": ("ja/", "日本語"),
 }
+STATIC_SITE_FILES = {
+    name: SITE_SOURCE / name
+    for name in (
+        "site.css",
+        "home.js",
+        "language.js",
+        "sampler.js",
+        "trial-reader.js",
+        "sampler.css",
+        "assets/ticket-1.webp",
+        "assets/ticket-2.webp",
+        "assets/ticket-3.webp",
+        "assets/ticket-4.webp",
+        "assets/ticket-cover.webp",
+        "assets/ticket-library.webp",
+        "assets/ticket-phone.webp",
+        "assets/ticket-tablet.webp",
+        "downloads/spring-ticket.cbz",
+        "assets/nemo-page.webp",
+        "assets/reader-home.jpg",
+        "assets/reader-tablet.webp",
+        "assets/library-phone.webp",
+        "assets/manga-spread.webp",
+        "assets/spread-whole.webp",
+        "assets/spread-split.webp",
+        "assets/red-fuji.webp",
+        "assets/great-wave.webp",
+        "downloads/hokusai-sample.cbz",
+    )
+} | {"assets/icon.svg": ROOT / "assets" / "Venera-Next.svg"}
 README_LABELS = {
     ROOT / "README.md": "置顶赞助",
     ROOT / "README.en.md": "Featured sponsors",
@@ -318,9 +350,9 @@ def _featured_html(sponsor: Sponsor) -> str:
     return content
 
 
-def _html_section(sponsors: tuple[Sponsor, ...]) -> str:
+def _html_section(sponsors: tuple[Sponsor, ...], messages: dict[str, str]) -> str:
     if not sponsors:
-        return "<p>暂无</p>"
+        return f"<p>{messages['empty']}</p>"
     entries = []
     for sponsor in sponsors:
         name = html.escape(sponsor.name)
@@ -330,19 +362,82 @@ def _html_section(sponsors: tuple[Sponsor, ...]) -> str:
             name = f'<a href="{html.escape(sponsor.url, quote=True)}">{name}</a>'
         if sponsor.tier == 200:
             name = f"👑 {name}"
-        label = "一次性赞助" if sponsor.kind == "oneTime" else f"¥{sponsor.tier} 档"
+        label = messages["one_time"] if sponsor.kind == "oneTime" else messages["tier"].format(amount=sponsor.tier)
         entries.append(f"<li>{name} <small>{label}</small></li>")
     return "<ul>\n" + "\n".join(entries) + "\n</ul>"
 
 
-def render_sponsors_html(sections: SponsorSections) -> str:
+def _page_context(lang: str, subpage: str) -> dict[str, str]:
+    prefix, autonym = LANGUAGES[lang]
+    directory = prefix + subpage
+    messages = json.loads(_read_text(SITE_SOURCE / "locales" / f"{lang}.json"))
+    values = {key: html.escape(value) for key, value in messages.items()}
+    alternates, links = [], []
+    for tag, (folder, name) in LANGUAGES.items():
+        target = folder + subpage
+        relative = posixpath.relpath(target or ".", directory or ".") + "/"
+        if tag == "zh-Hans" and tag != lang:
+            relative += "?lang=zh-Hans"
+        current = ' aria-current="page"' if tag == lang else ""
+        links.append(f'<li><a href="{relative}" hreflang="{tag}" lang="{tag}"{current}>{name}</a></li>')
+        alternates.append(f'<link rel="alternate" hreflang="{tag}" href="{SITE_URL}{target}">')
+    alternates.append(f'<link rel="alternate" hreflang="x-default" href="{SITE_URL}{subpage}">')
+    alternates.append(f'<link rel="canonical" href="{SITE_URL}{directory}">')
+    values.update(
+        lang=lang, autonym=autonym, root="../" * directory.count("/"),
+        home_url="../" if subpage else "./", section_url="../" if subpage else "",
+        sponsors_url="./" if subpage else "sponsors/",
+        sponsors_current=' aria-current="page"' if subpage else "",
+        language_links="\n".join(links), alternate_links="\n  ".join(alternates),
+    )
+    values["header"] = Template(_read_text(SITE_SOURCE / "header.template.html")).substitute(values).rstrip()
+    return values
+
+
+def render_home_html(lang: str) -> str:
+    values = _page_context(lang, "")
+    chinese = lang.startswith("zh-")
+    values.update(
+        readme="README.md" if chinese else f"README.{lang}.md",
+        doc_lang="zh" if chinese else "en",
+        android_anchor="android-手机与平板" if chinese else "android-phones-and-tablets",
+        manual_anchor="使用说明" if chinese else "usage-guide",
+        webdav_anchor="webdav-在线漫画库" if chinese else "webdav-online-library",
+    )
+    for number in range(1, 14):
+        values[f"panel_label_{number}"] = values["panel_label"].format(n=number, caption=values[f"panel_{number}"])
+    trial_pages = []
+    for number in range(1, 5):
+        chapter = (number + 1) // 2
+        if number == 3:
+            trial_pages.append(f'<p class="chapter-boundary"><span>{values["chapter_boundary"]}</span></p>')
+        image = f'<img src="{values["root"]}assets/ticket-{number}.webp" width="1536" height="1024" loading="lazy"'
+        trial_pages.append(
+            f'<figure class="trial-page" data-chapter="{chapter}" data-page="{1 + (number - 1) % 2}">'
+            f'<div class="trial-sheet">{image} alt="{values[f"page_alt_{number}"]}"></div>'
+            f'<div class="trial-tail" aria-hidden="true">{image} alt=""></div></figure>'
+        )
+    values["trial_pages"] = "\n                ".join(trial_pages)
+    for key, suffix in {
+        "android_text": "-android.apk",
+        "harmony_text": "-harmonyos-arm64-unsigned.hap",
+        "windows_text": "-windows-installer.exe",
+        "tv_text": "-android-tv.apk",
+    }.items():
+        values[key] = values[key].format(file=f"<code>{suffix}</code>")
+    return Template(_read_text(SITE_SOURCE / "index.template.html")).substitute(values)
+
+
+def render_sponsors_html(sections: SponsorSections, lang: str = "zh-Hans") -> str:
+    messages = _page_context(lang, "sponsors/")
     template = Template(_read_text(SITE_SOURCE / "sponsors.template.html"))
     return template.substitute(
-        featured=_html_section(sections.featured),
-        current=_html_section(sections.current),
-        love_count=len(sections.love),
-        love=_html_section(sections.love),
-        historical=_html_section(sections.historical),
+        messages,
+        featured=_html_section(sections.featured, messages),
+        current=_html_section(sections.current, messages),
+        love_heading=messages["love_title"].format(count=len(sections.love)),
+        love=_html_section(sections.love, messages),
+        historical=_html_section(sections.historical, messages),
     )
 
 
@@ -462,7 +557,9 @@ def main(argv: list[str] | None = None) -> None:
         repo_updates[LEGACY_PATH.name] = catalog_json
 
     site_files = {name: path.read_bytes() for name, path in STATIC_SITE_FILES.items()}
-    site_files["sponsors/index.html"] = render_sponsors_html(sections).encode("utf-8")
+    for lang, (prefix, _) in LANGUAGES.items():
+        site_files[prefix + "index.html"] = render_home_html(lang).encode("utf-8")
+        site_files[prefix + "sponsors/index.html"] = render_sponsors_html(sections, lang).encode("utf-8")
     changed = published_json is None or baseline != catalog or any(
         _read_published_file(name, allow_missing=True) != content
         for name, content in site_files.items()

@@ -106,7 +106,7 @@ Bei einer Neuinstallation wird dieser Ordner automatisch angelegt; sein Standard
 
 - **Kapitelübergreifender Wasserfallmodus (Standard außerhalb von TV):** Am Kapitelende einfach weiterlesen. Das nächste Kapitel wird nahe dem Ende automatisch geladen; bereits geladene Kapitel können auch wieder nach oben durchblättert werden. Der Fortschritt entspricht der tatsächlichen Leseposition.
 - **Android TV und TV-Boxen:** Eigenes TV-Paket mit Querformat-Launcher, Fernbedienungsnavigation, sichtbarem Fokus und speichersparender Einzelansicht als Standard. Es lässt sich parallel zur mobilen App installieren.
-- **Breite Doppelseiten vertikal teilen:** Im vertikalen fortlaufenden oder Wasserfallmodus lassen sich die beiden Hälften einer Doppelseite untereinander anzeigen. Ihre Reihenfolge kann an die Leserichtung angepasst werden.
+- Aktiviere **Doppelseiten teilen** im vertikalen Modus „Fortlaufend“ oder im Wasserfallmodus, um die Seiten untereinander zu lesen. Standardmäßig steht die rechte Seite oben. Du kannst die Reihenfolge umkehren und mit der linken beginnen.
 - **Nachtabdunklung:** Comicbilder im Lesefenster abdunkeln, ohne die Systemhelligkeit zu verändern.
 - **E-Ink-Auffrischung:** Im Galeriemodus kann ein kurzes Aufblinken nach einer einstellbaren Anzahl von Seitenwechseln Geisterbilder reduzieren. Intervall und Muster sind anpassbar.
 - **Praktischere Detailseite:** Herunterladen und Lesen/Fortfahren sind leichter erreichbar; Kapitelfortschritt und Updates sind sichtbar. Die zuletzt gewählte Kapitelsortierung wird gespeichert.
@@ -124,7 +124,7 @@ Bei einer Neuinstallation wird dieser Ordner automatisch angelegt; sein Standard
 ### 2.4 Kernfunktionen
 
 - **Erweiterbare Quellen:** JavaScript-Erweiterungen können Suche, quellenübergreifende Suche, Entdecken-Seiten, Kategorien, Ranglisten und Tagübersetzungen bereitstellen.
-- **Flexibles Lesen:** Seitenwechsel im Galeriemodus, Scrollen innerhalb eines Kapitels, Zoom und mehrere Bilder pro Ansicht; Bedienung per Touch, Tastatur oder mobilen Lautstärketasten.
+- **Flexibles Lesen** umfasst Blättern in der Galerie, Scrollen innerhalb eines Kapitels, Zoom und mehrere Bilder pro Ansicht. Die Bedienung erfolgt per Touch oder Tastatur. Unter Android kannst du auch mit den Lautstärketasten blättern.
 - **Favoriten und Offline-Zugriff:** Lokale und Online-Favoriten, Verlauf, gespeicherte Bilder und Downloadwarteschlange. Heruntergeladene Kapitel sind offline lesbar.
 - **Quellenabhängige Interaktion:** Konten, Cookies, Kommentare und Antworten, Likes und Bewertungen, soweit die Erweiterung sie implementiert.
 - **Mehrere Geräte:** WebDAV-Synchronisation der App-Daten, Import/Export und [Headless-Befehle](doc/user/headless.en.md) für Skripte.
@@ -244,7 +244,7 @@ Die IPA aus der [neuesten stabilen Veröffentlichung](https://github.com/CyrilPe
 - **Individuelle Leseeinstellungen:** Gerätespezifische oder comicspezifische Einstellungen aktivieren, um nicht jedes Mal neu anpassen zu müssen.
 - Das Lesemenü lässt sich über seine Werkzeugleiste sperren und mit dem kleinen Schloss am Rand entsperren. Umblättern, Scrollen und Zoom sind auch bei gesperrtem Menü verfügbar. Vertikales fortlaufendes Lesen und Wasserfall bieten die Option „Weiße Seitenränder beschneiden“, die standardmäßig ausgeschaltet ist. Der Zuschnitt wirkt sich nur auf die Anzeige aus. Siehe [Seitenränder und Zuschnitt](doc/user/reader_width.en.md) (Englisch).
 
-| Einzelansicht | Geteilte Doppelseite |
+| Doppelseite vor dem Teilen | Seiten nach dem Teilen untereinander |
 |---|---|
 | <a href="https://git-pictures.cyrilworkshop.dpdns.org/veneranext/Single%20Page%20View.jpg"><img src="https://git-pictures.cyrilworkshop.dpdns.org/veneranext/Single%20Page%20View.jpg" alt="Breite Seite vor dem Teilen" width="100%" /></a> | <a href="https://git-pictures.cyrilworkshop.dpdns.org/veneranext/Double%20Page%20View.jpg"><img src="https://git-pictures.cyrilworkshop.dpdns.org/veneranext/Double%20Page%20View.jpg" alt="Dieselbe Doppelseite mit aktivierter Teilung" width="100%" /></a> |
 

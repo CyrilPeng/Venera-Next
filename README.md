@@ -104,7 +104,7 @@
 
 - **瀑布流跨章阅读（非 TV 默认模式）**：看完整章不用退出再选下一章——接近章末自动接上下一章，往上滚也能回到已加载的上一章，进度记录在你实际看到的位置。
 - **Android TV 与盒子**：独立电视安装包、横屏启动入口、遥控器方向键导航与可见焦点；默认启用单页低内存阅读，可与手机版共存。
-- **纵向拆分双页**：横向双页图在手机上会被压得很小？在纵向连续/瀑布流模式里开启“拆分双页”，把左右两半上下排列着看，顺序不合适还可以交换。
+- 在纵向连续或瀑布流模式里开启 **拆分双页**，即可把横向跨页的左右两页上下排列成条漫。默认右页在上，也可以交换顺序，从左页开始读。
 - **夜间调光**：在阅读器内把画面调暗，方便夜间阅读，不改动系统亮度。
 - **电子墨水屏刷新**：画廊模式按翻页间隔闪屏，帮助减少残影，间隔和样式可调。
 - **更顺手的详情页**：下载、阅读/继续阅读更好找，章节进度与更新提示一目了然，上次选择的章节正序/倒序也会保留。
@@ -122,7 +122,7 @@
 ### 2.4 核心功能
 
 - **开放的扩展接口**：用 JavaScript 对接漫画服务，按源提供搜索、聚合搜索、探索页、分类、排行和标签翻译。
-- **多种阅读方式**：画廊分页、章节内连续滚动、缩放与多图布局，支持触摸、键盘及移动端音量键操作。
+- **多种阅读方式**包括画廊分页、章内连续滚动、缩放与多图布局。可用触摸或键盘操作，Android 还可用音量键翻页。
 - **收藏与离线阅读**：本地收藏、网络收藏、历史记录、图片收藏和下载队列，下载的章节可离线阅读。
 - **按源启用的互动**：登录、Cookie、评论回复、点赞和评分等，由扩展实际支持的能力决定。
 - **跨设备使用**：WebDAV 数据同步与导入导出，以及可供脚本调用的[无头命令模式](doc/user/headless.zh.md)。
@@ -242,9 +242,9 @@ Linux 安装包基于 Ubuntu 22.04 构建，要求 glibc 2.35 或更新版本。
 - **独立阅读设置**：可以为当前设备或某本漫画启用独立设置，不必每次重新调整。
 - 阅读工具栏可锁定菜单，点击屏幕边缘的小锁可解锁。锁定期间仍可翻页、滚动和缩放。纵向连续与瀑布流提供默认关闭的「裁剪左右白边」，关闭可恢复完整显示，裁剪不影响原图、下载或导出。详见[左右边距与裁剪说明](doc/user/reader_width.zh.md)。
 
-| 单页阅读模式 | 拆分双页模式 |
+| 拆分前的跨页 | 拆分后上下排列 |
 |---|---|
-| <a href="https://git-pictures.cyrilworkshop.dpdns.org/veneranext/Single%20Page%20View.jpg"><img src="https://git-pictures.cyrilworkshop.dpdns.org/veneranext/Single%20Page%20View.jpg" alt="未拆分的单页阅读画面" width="100%" /></a> | <a href="https://git-pictures.cyrilworkshop.dpdns.org/veneranext/Double%20Page%20View.jpg"><img src="https://git-pictures.cyrilworkshop.dpdns.org/veneranext/Double%20Page%20View.jpg" alt="开启拆分双页后的阅读画面" width="100%" /></a> |
+| <a href="https://git-pictures.cyrilworkshop.dpdns.org/veneranext/Single%20Page%20View.jpg"><img src="https://git-pictures.cyrilworkshop.dpdns.org/veneranext/Single%20Page%20View.jpg" alt="未拆分的横向跨页" width="100%" /></a> | <a href="https://git-pictures.cyrilworkshop.dpdns.org/veneranext/Double%20Page%20View.jpg"><img src="https://git-pictures.cyrilworkshop.dpdns.org/veneranext/Double%20Page%20View.jpg" alt="开启拆分双页后的阅读画面" width="100%" /></a> |
 
 <a id="tv-遥控器与低内存阅读"></a>
 ### 5.2 TV 遥控器与低内存阅读
