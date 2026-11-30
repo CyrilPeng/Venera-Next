@@ -26,13 +26,20 @@
 
   function updateLinks() {
     const reader = document.querySelector('#web-reader');
+    const sampler = document.querySelector('#sampler');
+    const study = document.querySelector('#panels');
     for (const link of links) {
       const target = new URL(link.href);
       target.hash = location.hash;
-      if (Number(reader?.dataset.panel) > 0) target.searchParams.set('panel', reader.dataset.panel);
+      if (sampler?.dataset.sheet) {
+        target.searchParams.set('sheet', sampler.dataset.sheet);
+        target.searchParams.set('mode', sampler.dataset.mode);
+      }
+      if (study?.open && Number(reader.dataset.panel) > 0) target.searchParams.set('panel', reader.dataset.panel);
       else target.searchParams.delete('panel');
-      if (reader?.dataset.mode === 'whole') target.searchParams.set('view', 'page');
+      if (study?.open && reader.dataset.mode === 'whole') target.searchParams.set('view', 'page');
       else target.searchParams.delete('view');
+      if (study?.open && !target.hash) target.hash = 'panels';
       link.href = target.href;
     }
   }
@@ -41,6 +48,7 @@
   picker.addEventListener('click', event => {
     const link = event.target.closest('a[hreflang]');
     if (link && !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey) {
+      updateLinks();
       try { localStorage.setItem(preference, link.hreflang); } catch { /* Storage is optional. */ }
     }
   });

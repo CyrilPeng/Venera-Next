@@ -9,45 +9,72 @@
   <title>${home_title}</title>
   $alternate_links
   <link rel="icon" href="${root}assets/icon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="${root}site.css?v=paper2">
-  <script src="${root}language.js?v=paper2" defer></script>
-  <script src="${root}home.js?v=paper2" defer></script>
-  <noscript><style>.deferred, .atlas-top { display: none !important; }</style></noscript>
+  <link rel="stylesheet" href="${root}site.css?v=ticket1">
+  <script src="${root}language.js?v=ticket1" defer></script>
+  <link rel="stylesheet" href="${root}sampler.css?v=ticket1">
+  <script src="${root}sampler.js?v=ticket1" defer></script>
+  <script src="${root}home.js?v=ticket1" defer></script>
+  <noscript><style>.deferred, .atlas-top, .sampler-js { display: none !important; }</style></noscript>
 </head>
 <body>
   <a class="skip" href="#main">${skip}</a>
-  <svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" focusable="false">
-    <symbol id="i-book" viewBox="0 0 24 24"><path d="M3 5.5h5.5A4.5 4.5 0 0 1 12 7a4.5 4.5 0 0 1 3.5-1.5H21v13h-5.5A4.5 4.5 0 0 0 12 20a4.5 4.5 0 0 0-3.5-1.5H3zM12 7v13"/></symbol>
-    <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 3.5v11m-4-4 4 4 4-4M4 16v4h16v-4"/></symbol>
-    <symbol id="i-external" viewBox="0 0 24 24"><path d="M6 18 18 6M6 6h12v12"/></symbol>
-    <symbol id="i-right" viewBox="0 0 24 24"><path d="M4 12h15m-6-6 6 6-6 6"/></symbol>
-    <symbol id="i-left" viewBox="0 0 24 24"><path d="M20 12H5m6-6-6 6 6 6"/></symbol>
-    <symbol id="i-view" viewBox="0 0 24 24"><path d="M9 4H4v5m11-5h5v5M4 15v5h5m11-5v5h-5"/></symbol>
-    <symbol id="i-back" viewBox="0 0 24 24"><path d="M3.5 8h9a6 6 0 1 1 0 12H9M8 3.5 3.5 8 8 12.5"/></symbol>
-    <symbol id="i-map" viewBox="0 0 24 24"><rect x="5" y="3.5" width="14" height="17" rx="1.5"/><path d="M5 10h14M5 15h14m-7-11v6m2 0v5m-5 0v5"/></symbol>
-    <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.4"/><path d="M12 2.5v2m0 15v2m9.5-9.5h-2m-15 0h-2m16-6.5-1.5 1.5m-10 10-1.5 1.5m13 0-1.5-1.5m-10-10L5.5 5.5"/></symbol>
-    <symbol id="i-folder" viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h5l2 2h7a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></symbol>
-    <symbol id="i-source" viewBox="0 0 24 24"><path d="m8 7-5 5 5 5m8-10 5 5-5 5m-3-13-2 16"/></symbol>
-    <symbol id="i-server" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="6" rx="1.5"/><rect x="3" y="14" width="18" height="6" rx="1.5"/><path d="M7 7h2m-2 10h2"/></symbol>
-  </svg>
   $header
 
   <main id="main">
     <section class="theatre" aria-labelledby="comic-title">
-      <div class="wrap reader" id="web-reader">
+      <div class="wrap sampler" id="sampler">
         <header class="reader-header">
-          <div class="reader-title"><span class="reader-label"><svg class="icon" aria-hidden="true"><use href="#i-book"/></svg>${sample_label}</span><h1 id="comic-title">${comic_title}</h1></div>
-          <a class="manuscript" href="${root}assets/nemo-page.webp">${original} <svg class="icon" aria-hidden="true"><use href="#i-external"/></svg></a>
+          <div class="reader-title"><span class="reader-label"><svg class="icon" aria-hidden="true"><use href="#i-book"/></svg> ${sample_label}</span><h1 id="comic-title">${ticket_title}</h1></div>
+          <a class="manuscript sample-original" data-lightbox href="${root}assets/ticket-2.webp" data-alt="${page_alt_2}"><svg class="icon" aria-hidden="true"><use href="#i-zoom"/></svg> ${original}</a>
+        </header>
+        <div class="sampler-poster">
+          <img src="${root}assets/ticket-2.webp" width="1536" height="1024" alt="${page_alt_2}" fetchpriority="high">
+          <button class="launch sampler-js" type="button" aria-haspopup="dialog" hidden><svg class="icon" aria-hidden="true"><use href="#i-book"/></svg> ${enter_trial} <span class="launch-mode"></span></button>
+        </div>
+        <noscript><a class="manuscript" href="${root}downloads/spring-ticket.cbz" download="${sample_filename}"><svg class="icon" aria-hidden="true"><use href="#i-download"/></svg> ${sample_title}</a></noscript>
+        <div id="sampler-dock">
+          <div class="sampler-layout sampler-js" id="trial-controls" hidden data-progress="${progress_pattern}">
+            <div class="trial-window" tabindex="0" role="region" aria-label="${sample_label}" aria-describedby="mode-hint" id="trial-window">
+              <div class="trial-strip">
+                $trial_pages
+              </div>
+            </div>
+            <aside class="trial-tools">
+              <fieldset class="mode-picker">
+                <legend>${reading_mode}</legend>
+                <label><input type="radio" name="mode" value="waterfall" checked><span><svg class="icon" aria-hidden="true"><use href="#i-flow"/></svg> ${mode_waterfall}</span></label>
+                <label><input type="radio" name="mode" value="continuous"><span><svg class="icon" aria-hidden="true"><use href="#i-continuous"/></svg> ${mode_continuous}</span></label>
+                <label><input type="radio" name="mode" value="gallery"><span><svg class="icon" aria-hidden="true"><use href="#i-gallery"/></svg> ${mode_gallery}</span></label>
+              </fieldset>
+              <p id="mode-hint" data-waterfall="${hint_waterfall}" data-continuous="${hint_continuous}" data-gallery="${hint_gallery}">${hint_waterfall}</p>
+              <div class="trial-progress">
+                <output class="position" aria-live="polite" aria-atomic="true"></output>
+                <div class="page-ticks" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+                <div class="trial-steps">
+                  <button type="button" class="trial-prev" aria-label="${prev_page}" title="${prev_page}"><svg class="icon" aria-hidden="true"><use href="#i-right"/></svg></button>
+                  <button type="button" class="trial-next" aria-label="${next_page}" title="${next_page}"><svg class="icon" aria-hidden="true"><use href="#i-left"/></svg></button>
+                  <button type="button" class="chapter-step" hidden data-next="${next_chapter}" data-prev="${prev_chapter}"></button>
+                </div>
+              </div>
+            </aside>
+          </div>
+        </div>
+        <details class="panel-study" id="panels">
+          <summary><svg class="icon" aria-hidden="true"><use href="#i-map"/></svg> <strong>${panel_study}</strong><span>${comic_title}</span></summary>
+      <div class="reader" id="web-reader">
+        <header class="reader-header">
+          <div class="reader-title"><span class="reader-label"><svg class="icon" aria-hidden="true"><use href="#i-book"/></svg>${sample_label}</span><h2>${comic_title}</h2></div>
+          <a class="manuscript" data-lightbox data-alt="${comic_alt}" href="${root}assets/nemo-page.webp"><svg class="icon" aria-hidden="true"><use href="#i-zoom"/></svg> ${original}</a>
         </header>
         <div class="reader-layout">
           <div class="stage" data-panel-hint="$hint_panel" data-whole-hint="$hint_whole" id="comic-stage" tabindex="0" role="region" aria-label="${stage}">
-            <img class="comic-paper" src="${root}assets/nemo-page.webp" width="2160" height="2786" fetchpriority="high" draggable="false" alt="${comic_alt}">
+            <img class="comic-paper" src="${root}assets/nemo-page.webp" width="2160" height="2786" loading="lazy" draggable="false" alt="${comic_alt}">
             <div class="focus-window" aria-hidden="true"></div>
           </div>
           <aside class="reader-aside" aria-label="${atlas_region}">
             <div class="atlas-top"><svg class="icon" aria-hidden="true"><use href="#i-map"/></svg><span>${atlas}</span></div>
             <div class="atlas">
-              <img src="${root}assets/nemo-page.webp" width="2160" height="2786" alt="" draggable="false">
+              <img src="${root}assets/nemo-page.webp" width="2160" height="2786" loading="lazy" alt="" draggable="false">
               <div class="atlas-marker" aria-hidden="true"></div>
               <div class="atlas-buttons" aria-label="${choose_panel}">
                   <button type="button" data-box="29 47 514 575" data-caption="${panel_1}" aria-label="${panel_label_1}"></button>
@@ -85,17 +112,23 @@
           <a class="reader-jump" href="#reading">${to_reading} <span aria-hidden="true">↓</span></a>
         </div>
       </div>
+        </details>
+      </div>
     </section>
 
     <section class="reading-section" id="reading" aria-labelledby="reading-title">
       <div class="wrap section-inner">
-        <header class="section-line"><h2 id="reading-title">${reading}</h2><a class="quiet-link" href="${root}assets/reader-tablet.webp">${tablet} <svg class="icon" aria-hidden="true"><use href="#i-external"/></svg></a></header>
+        <header class="section-line"><h2 id="reading-title">${reading}</h2><a class="quiet-link" data-lightbox data-alt="${tablet_alt}" href="${root}assets/ticket-tablet.webp"><svg class="icon" aria-hidden="true"><use href="#i-zoom"/></svg> ${tablet}</a></header>
         <div class="workbench">
           <figure class="proof">
             <div class="proof-view" tabindex="0" role="region" aria-label="${spread_region}">
-              <div class="proof-track"><img class="deferred" data-src="${root}assets/manga-spread.webp" width="1040" height="781" alt="${spread_alt}" decoding="async"><noscript><img src="${root}assets/manga-spread.webp" width="1040" height="781" alt="${spread_alt}" loading="lazy"></noscript></div>
+              <div class="proof-track">
+                <img class="spread-original" src="${root}assets/ticket-2.webp" width="1536" height="1024" alt="${spread_alt}" loading="lazy">
+                <div class="strip-half first" role="img" aria-label="${right}" data-right="${right}" data-left="${left}"><img src="${root}assets/ticket-2.webp" width="1536" height="1024" alt="" loading="lazy"></div>
+                <div class="strip-half second" role="img" aria-label="${left}"><img src="${root}assets/ticket-2.webp" width="1536" height="1024" alt="" loading="lazy"></div>
+              </div>
             </div>
-            <figcaption><span>${spread_credit}</span><a href="${root}assets/manga-spread.webp">${original_image} <svg class="icon" aria-hidden="true"><use href="#i-external"/></svg></a></figcaption>
+            <figcaption><span>${spread_credit}</span><a data-lightbox data-alt="${spread_alt}" href="${root}assets/ticket-2.webp"><svg class="icon" aria-hidden="true"><use href="#i-zoom"/></svg> ${original_image}</a></figcaption>
           </figure>
           <div class="controls">
             <fieldset class="split-options">
@@ -103,10 +136,10 @@
               <p>${split_help}</p>
               <div class="segment">
                 <label><input type="radio" name="split" value="whole" checked><span>${spread}</span></label>
-                <label><input type="radio" name="split" value="right"><span>${right}</span></label>
-                <label><input type="radio" name="split" value="left"><span>${left}</span></label>
+                <label><input type="radio" name="split" value="split"><span>${split_both}</span></label>
               </div>
             </fieldset>
+            <button class="swap-order" type="button" data-reversed="false" data-normal="${right_first}" data-swapped="${left_first}" hidden><svg class="icon" aria-hidden="true"><use href="#i-swap"/></svg> ${swap_order}<span class="order-value">${right_first}</span></button>
             <div class="brightness" hidden>
               <div><label for="dimmer"><svg class="icon" aria-hidden="true"><use href="#i-sun"/></svg>${brightness}</label><output for="dimmer" id="light-value">100%</output></div>
               <input id="dimmer" type="range" min="20" max="100" step="1" value="100" aria-label="${brightness_preview}">
@@ -123,7 +156,7 @@
 
     <section id="library" class="library-section" aria-labelledby="library-title">
       <div class="wrap section-inner">
-        <header class="section-line"><h2 id="library-title">${library}</h2><a class="quiet-link" href="https://github.com/CyrilPeng/Venera-Next/blob/main/doc/user/data_sync.${doc_lang}.md">${webdav_guide} <svg class="icon" aria-hidden="true"><use href="#i-external"/></svg></a></header>
+        <header class="section-line"><h2 id="library-title">${library}</h2><a class="quiet-link" href="https://github.com/CyrilPeng/Venera-Next/blob/main/doc/user/data_sync.${doc_lang}.md"><svg class="icon" aria-hidden="true"><use href="#i-book"/></svg> ${webdav_guide}</a></header>
         <div class="library-layout">
           <div class="library-tools ruled-list">
             <details name="library" open>
@@ -142,8 +175,8 @@
           </div>
           <figure class="screens">
             <div class="screen-pair">
-              <a class="desktop-screen" href="${root}assets/reader-home.jpg" aria-label="${zoom_desktop}"><img class="deferred" data-src="${root}assets/reader-home.jpg" width="1753" height="1247" alt="${desktop_alt}" decoding="async"><noscript><img src="${root}assets/reader-home.jpg" width="1753" height="1247" alt="${desktop_alt}" loading="lazy"></noscript></a>
-              <a class="phone-screen" href="${root}assets/library-phone.webp" aria-label="${zoom_phone}"><img class="deferred" data-src="${root}assets/library-phone.webp" width="780" height="1500" alt="${phone_alt}" decoding="async"><noscript><img src="${root}assets/library-phone.webp" width="780" height="1500" alt="${phone_alt}" loading="lazy"></noscript></a>
+              <a class="desktop-screen" data-lightbox href="${root}assets/ticket-library.webp" aria-label="${zoom_desktop}"><img class="deferred" data-cover=".010684 .120755 .178632 .461321" data-src="${root}assets/ticket-library.webp" width="1872" height="1060" alt="${desktop_alt}" decoding="async"><noscript><img src="${root}assets/ticket-library.webp" width="1872" height="1060" alt="${desktop_alt}" loading="lazy"></noscript></a>
+              <a class="phone-screen" data-lightbox href="${root}assets/ticket-phone.webp" aria-label="${zoom_phone}"><img class="deferred" data-src="${root}assets/ticket-phone.webp" width="780" height="1500" alt="${phone_alt}" decoding="async"><noscript><img src="${root}assets/ticket-phone.webp" width="780" height="1500" alt="${phone_alt}" loading="lazy"></noscript></a>
             </div>
             <figcaption>${screens_caption}</figcaption>
           </figure>
@@ -165,9 +198,9 @@
             <article class="source-local">
               <h3 class="sr-only">${local_heading}</h3>
               <ol><li>${local_1}</li><li>${local_2}</li><li>${local_3}</li></ol>
-              <a class="manual-link" href="https://github.com/CyrilPeng/Venera-Next/blob/main/doc/user/import_comic.${doc_lang}.md">${import_guide} <svg class="icon" aria-hidden="true"><use href="#i-external"/></svg></a>
-              <a class="sample" href="${root}downloads/hokusai-sample.cbz" download="${sample_filename}">
-                <span class="sample-art"><img class="deferred" data-src="${root}assets/great-wave.webp" width="384" height="258" alt="" decoding="async"><noscript><img src="${root}assets/great-wave.webp" width="384" height="258" alt="" loading="lazy"></noscript></span>
+              <a class="manual-link" href="https://github.com/CyrilPeng/Venera-Next/blob/main/doc/user/import_comic.${doc_lang}.md"><svg class="icon" aria-hidden="true"><use href="#i-book"/></svg> ${import_guide}</a>
+              <a class="sample" href="${root}downloads/spring-ticket.cbz" download="${sample_filename}">
+                <span class="sample-art"><img class="deferred" data-src="${root}assets/ticket-cover.webp" width="460" height="690" alt="" decoding="async"><noscript><img src="${root}assets/ticket-cover.webp" width="460" height="690" alt="" loading="lazy"></noscript></span>
                 <span><strong>${sample_title}</strong><small>${sample_meta}</small></span>
                 <span class="sample-get"><svg class="icon" aria-hidden="true"><use href="#i-download"/></svg><span>${download}</span></span>
               </a>
@@ -175,12 +208,12 @@
             <article class="source-extension">
               <h3 class="sr-only">${extension_heading}</h3>
               <ol><li>${extension_1}</li><li>${extension_2}</li><li>${extension_3}</li></ol>
-              <a class="manual-link" href="https://github.com/CyrilPeng/Venera-Next/blob/main/doc/user/source_repositories.${doc_lang}.md">${extension_guide} <svg class="icon" aria-hidden="true"><use href="#i-external"/></svg></a>
+              <a class="manual-link" href="https://github.com/CyrilPeng/Venera-Next/blob/main/doc/user/source_repositories.${doc_lang}.md"><svg class="icon" aria-hidden="true"><use href="#i-book"/></svg> ${extension_guide}</a>
             </article>
             <article class="source-nas">
               <h3 class="sr-only">${nas_heading}</h3>
               <ol><li>${nas_1}</li><li>${nas_2}</li><li>${nas_3}</li></ol>
-              <a class="manual-link" href="https://github.com/CyrilPeng/Venera-Next/blob/main/doc/user/import_comic.${doc_lang}.md#${webdav_anchor}">${nas_guide} <svg class="icon" aria-hidden="true"><use href="#i-external"/></svg></a>
+              <a class="manual-link" href="https://github.com/CyrilPeng/Venera-Next/blob/main/doc/user/import_comic.${doc_lang}.md#${webdav_anchor}"><svg class="icon" aria-hidden="true"><use href="#i-book"/></svg> ${nas_guide}</a>
             </article>
           </div>
         </div>
@@ -189,40 +222,40 @@
 
     <section class="install-section" id="install" aria-labelledby="install-title">
       <div class="wrap section-inner">
-        <header class="section-line"><h2 id="install-title">${install}</h2><a class="quiet-link" href="https://github.com/CyrilPeng/Venera-Next/releases/latest">GitHub Releases <svg class="icon" aria-hidden="true"><use href="#i-external"/></svg></a></header>
+        <header class="section-line"><h2 id="install-title">${install}</h2><a class="quiet-link" href="https://github.com/CyrilPeng/Venera-Next/releases/latest"><svg class="icon" aria-hidden="true"><use href="#i-github"/></svg> GitHub Releases</a></header>
         <div class="install-layout">
           <div class="install-intro">
             <p><strong>Venera<i>Next</i></strong>${free}</p>
             <p>${install_text}</p>
-            <a class="release-link" href="https://github.com/CyrilPeng/Venera-Next/releases/latest">${latest} <svg class="icon" aria-hidden="true"><use href="#i-external"/></svg></a>
+            <a class="release-link" href="https://github.com/CyrilPeng/Venera-Next/releases/latest"><svg class="icon" aria-hidden="true"><use href="#i-download"/></svg> ${latest}</a>
           </div>
           <div class="platforms ruled-list">
           <details name="platform" open>
             <summary><strong>Android</strong><span class="device">${android_device}</span><span class="extension">APK</span></summary>
             <div class="platform-body">
               <p>${android_text}</p>
-              <div class="inline-links"><a href="https://github.com/CyrilPeng/Venera-Next/releases/latest">${release_download} <svg class="icon" aria-hidden="true"><use href="#i-external"/></svg></a><a href="https://github.com/CyrilPeng/Venera-Next/blob/main/$readme#$android_anchor">${android_guide} <svg class="icon" aria-hidden="true"><use href="#i-external"/></svg></a></div>
+              <div class="inline-links"><a href="https://github.com/CyrilPeng/Venera-Next/releases/latest"><svg class="icon" aria-hidden="true"><use href="#i-download"/></svg> ${release_download}</a><a href="https://github.com/CyrilPeng/Venera-Next/blob/main/$readme#$android_anchor"><svg class="icon" aria-hidden="true"><use href="#i-book"/></svg> ${android_guide}</a></div>
             </div>
           </details>
           <details name="platform">
             <summary><strong>HarmonyOS</strong><span class="device">${harmony_device}</span><span class="extension">HAP</span></summary>
             <div class="platform-body">
               <p>${harmony_text}</p>
-              <div class="inline-links"><a href="https://github.com/CyrilPeng/Venera-Next/releases/latest">${release_download} <svg class="icon" aria-hidden="true"><use href="#i-external"/></svg></a><a href="https://github.com/CyrilPeng/Venera-Next/blob/main/doc/distribution/harmonyos-reader.${doc_lang}.md">${harmony_guide} <svg class="icon" aria-hidden="true"><use href="#i-external"/></svg></a></div>
+              <div class="inline-links"><a href="https://github.com/CyrilPeng/Venera-Next/releases/latest"><svg class="icon" aria-hidden="true"><use href="#i-download"/></svg> ${release_download}</a><a href="https://github.com/CyrilPeng/Venera-Next/blob/main/doc/distribution/harmonyos-reader.${doc_lang}.md"><svg class="icon" aria-hidden="true"><use href="#i-book"/></svg> ${harmony_guide}</a></div>
             </div>
           </details>
           <details name="platform">
             <summary><strong>iOS</strong><span class="device">${ios_device}</span><span class="extension">IPA</span></summary>
             <div class="platform-body">
               <p>${ios_text}</p>
-              <div class="inline-links"><a href="https://github.com/CyrilPeng/Venera-Next/releases/latest">${release_download} <svg class="icon" aria-hidden="true"><use href="#i-external"/></svg></a><a href="https://github.com/CyrilPeng/Venera-Next/blob/main/${readme}#ios">${ios_guide} <svg class="icon" aria-hidden="true"><use href="#i-external"/></svg></a></div>
+              <div class="inline-links"><a href="https://github.com/CyrilPeng/Venera-Next/releases/latest"><svg class="icon" aria-hidden="true"><use href="#i-download"/></svg> ${release_download}</a><a href="https://github.com/CyrilPeng/Venera-Next/blob/main/${readme}#ios"><svg class="icon" aria-hidden="true"><use href="#i-book"/></svg> ${ios_guide}</a></div>
             </div>
           </details>
           <details name="platform">
             <summary><strong>macOS</strong><span class="device">Mac</span><span class="extension">DMG</span></summary>
             <div class="platform-body">
               <p>${mac_text}</p>
-              <div class="inline-links"><a href="https://github.com/CyrilPeng/Venera-Next/releases/latest">${release_download} <svg class="icon" aria-hidden="true"><use href="#i-external"/></svg></a><a href="https://github.com/CyrilPeng/Venera-Next/blob/main/${readme}#macos">${mac_guide} <svg class="icon" aria-hidden="true"><use href="#i-external"/></svg></a></div>
+              <div class="inline-links"><a href="https://github.com/CyrilPeng/Venera-Next/releases/latest"><svg class="icon" aria-hidden="true"><use href="#i-download"/></svg> ${release_download}</a><a href="https://github.com/CyrilPeng/Venera-Next/blob/main/${readme}#macos"><svg class="icon" aria-hidden="true"><use href="#i-book"/></svg> ${mac_guide}</a></div>
             </div>
           </details>
           <details name="platform">
@@ -230,21 +263,21 @@
             <div class="platform-body">
               <p>${windows_text}</p>
               <pre><code>winget install --id CyrilPeng.VeneraNext --exact</code></pre>
-              <div class="inline-links"><a href="https://github.com/CyrilPeng/Venera-Next/releases/latest">${release_download} <svg class="icon" aria-hidden="true"><use href="#i-external"/></svg></a><a href="https://github.com/CyrilPeng/Venera-Next/blob/main/${readme}#windows">${windows_guide} <svg class="icon" aria-hidden="true"><use href="#i-external"/></svg></a></div>
+              <div class="inline-links"><a href="https://github.com/CyrilPeng/Venera-Next/releases/latest"><svg class="icon" aria-hidden="true"><use href="#i-download"/></svg> ${release_download}</a><a href="https://github.com/CyrilPeng/Venera-Next/blob/main/${readme}#windows"><svg class="icon" aria-hidden="true"><use href="#i-book"/></svg> ${windows_guide}</a></div>
             </div>
           </details>
           <details name="platform">
             <summary><strong>Linux</strong><span class="device">${linux_device}</span><span class="extension">DEB / RPM / AppImage</span></summary>
             <div class="platform-body">
               <p>${linux_text}</p>
-              <div class="inline-links"><a href="https://github.com/CyrilPeng/Venera-Next/releases/latest">${release_download} <svg class="icon" aria-hidden="true"><use href="#i-external"/></svg></a><a href="https://github.com/CyrilPeng/Venera-Next/blob/main/doc/distribution/linux.${doc_lang}.md">${linux_guide} <svg class="icon" aria-hidden="true"><use href="#i-external"/></svg></a></div>
+              <div class="inline-links"><a href="https://github.com/CyrilPeng/Venera-Next/releases/latest"><svg class="icon" aria-hidden="true"><use href="#i-download"/></svg> ${release_download}</a><a href="https://github.com/CyrilPeng/Venera-Next/blob/main/doc/distribution/linux.${doc_lang}.md"><svg class="icon" aria-hidden="true"><use href="#i-book"/></svg> ${linux_guide}</a></div>
             </div>
           </details>
           <details name="platform">
             <summary><strong>Android TV</strong><span class="device">${tv_device}</span><span class="extension">TV APK</span></summary>
             <div class="platform-body">
               <p>${tv_text}</p>
-              <div class="inline-links"><a href="https://github.com/CyrilPeng/Venera-Next/releases/latest">${release_download} <svg class="icon" aria-hidden="true"><use href="#i-external"/></svg></a><a href="https://github.com/CyrilPeng/Venera-Next/blob/main/doc/distribution/android_tv.${doc_lang}.md">${tv_guide} <svg class="icon" aria-hidden="true"><use href="#i-external"/></svg></a></div>
+              <div class="inline-links"><a href="https://github.com/CyrilPeng/Venera-Next/releases/latest"><svg class="icon" aria-hidden="true"><use href="#i-download"/></svg> ${release_download}</a><a href="https://github.com/CyrilPeng/Venera-Next/blob/main/doc/distribution/android_tv.${doc_lang}.md"><svg class="icon" aria-hidden="true"><use href="#i-book"/></svg> ${tv_guide}</a></div>
             </div>
           </details>
           </div>
@@ -256,16 +289,25 @@
   <footer class="site-footer">
     <div class="wrap">
       <div class="footer-row"><a class="brand" href="./"><img src="${root}assets/icon.svg" width="36" height="36" alt=""><span>Venera<i>Next</i></span></a>
-        <nav aria-label="${resources}"><a href="https://github.com/CyrilPeng/Venera-Next">GitHub</a><a href="https://github.com/CyrilPeng/Venera-Next/blob/main/$readme#$manual_anchor">${manual}</a><a href="https://github.com/CyrilPeng/Venera-Next/blob/main/doc/api/comic_source.${doc_lang}.md">${develop_sources}</a><a href="sponsors/">${support}</a></nav>
+        <nav aria-label="${resources}"><a href="https://github.com/CyrilPeng/Venera-Next"><svg class="icon" aria-hidden="true"><use href="#i-github"/></svg> GitHub</a><a href="https://github.com/CyrilPeng/Venera-Next/blob/main/$readme#$manual_anchor"><svg class="icon" aria-hidden="true"><use href="#i-book"/></svg> ${manual}</a><a href="https://github.com/CyrilPeng/Venera-Next/blob/main/doc/api/comic_source.${doc_lang}.md"><svg class="icon" aria-hidden="true"><use href="#i-source"/></svg> ${develop_sources}</a><a href="sponsors/"><svg class="icon" aria-hidden="true"><use href="#i-heart"/></svg> ${support}</a></nav>
       </div>
       <details class="credits"><summary>${credits}</summary>
         <p>$credit_nemo <a href="https://commons.wikimedia.org/wiki/File:Little_Nemo_1908-07-19b.jpg">$public_page</a></p>
-        <p>$credit_sample <a href="https://www.metmuseum.org/art/collection/search/45434">$wave</a> · <a href="https://www.metmuseum.org/art/collection/search/55736">$fuji</a></p>
-        <p>$credit_spread <a href="https://www.metmuseum.org/art/collection/search/57805">$hokusai_volume</a></p>
-        <p>$credit_screens <a href="https://www.metmuseum.org/art/collection/search/53681">$plum</a> · <a href="https://www.metmuseum.org/art/collection/search/36932">$lake</a> · <a href="https://www.metmuseum.org/art/collection/search/56143">$waterfall</a></p>
+        <p>$ticket_credit</p>
+        <p>$credit_screens <a href="https://www.metmuseum.org/art/collection/search/45434">$wave</a> · <a href="https://www.metmuseum.org/art/collection/search/53681">$plum</a> · <a href="https://www.metmuseum.org/art/collection/search/56143">$waterfall</a></p>
         <p><a href="https://www.metmuseum.org/about-the-met/policies-and-documents/open-access">$met</a></p>
       </details>
     </div>
   </footer>
+  <dialog id="mobile-trial" aria-labelledby="mobile-title">
+    <header class="dialog-bar"><strong id="mobile-title">${ticket_title}</strong><button type="button" class="dialog-close" aria-label="${close}" title="${close}"><svg class="icon" aria-hidden="true"><use href="#i-close"/></svg></button></header>
+  </dialog>
+  <dialog id="image-viewer" aria-labelledby="image-caption">
+    <header class="dialog-bar"><span id="image-caption"></span>
+      <button type="button" class="zoom-toggle" aria-pressed="false" data-fit="${fit}" data-zoom="${enlarge}"><svg class="icon" aria-hidden="true"><use href="#i-zoom"/></svg> <span>${enlarge}</span></button>
+      <button type="button" class="dialog-close" aria-label="${close}" title="${close}"><svg class="icon" aria-hidden="true"><use href="#i-close"/></svg></button>
+    </header>
+    <div class="image-canvas" tabindex="0"><div class="image-sheet"><img alt=""></div></div>
+  </dialog>
 </body>
 </html>

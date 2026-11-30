@@ -323,9 +323,23 @@ function initReadingSettings() {
   dim();
   slider.addEventListener('input', dim);
   bench.querySelector('.brightness').hidden = false;
-  bench.querySelector('.split-options').addEventListener('change', () => {
+  const swap = bench.querySelector('.swap-order');
+  const first = bench.querySelector('.strip-half.first');
+  const second = bench.querySelector('.strip-half.second');
+  function showOrder() {
+    const reversed = swap.dataset.reversed === 'true';
+    swap.hidden = !bench.querySelector('[value="split"]').checked;
+    swap.querySelector('.order-value').textContent = reversed ? swap.dataset.swapped : swap.dataset.normal;
+    first.setAttribute('aria-label', reversed ? first.dataset.left : first.dataset.right);
+    second.setAttribute('aria-label', reversed ? first.dataset.right : first.dataset.left);
     bench.querySelector('.proof-view').scrollTop = 0;
+  }
+  bench.querySelector('.split-options').addEventListener('change', showOrder);
+  swap.addEventListener('click', () => {
+    swap.dataset.reversed = String(swap.dataset.reversed !== 'true');
+    showOrder();
   });
+  showOrder();
 }
 
 function loadDeferredImages() {

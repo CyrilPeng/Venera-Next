@@ -49,6 +49,17 @@ STATIC_SITE_FILES = {
         "site.css",
         "home.js",
         "language.js",
+        "sampler.js",
+        "sampler.css",
+        "assets/ticket-1.webp",
+        "assets/ticket-2.webp",
+        "assets/ticket-3.webp",
+        "assets/ticket-4.webp",
+        "assets/ticket-cover.webp",
+        "assets/ticket-library.webp",
+        "assets/ticket-phone.webp",
+        "assets/ticket-tablet.webp",
+        "downloads/spring-ticket.cbz",
         "assets/nemo-page.webp",
         "assets/reader-home.jpg",
         "assets/reader-tablet.webp",
@@ -394,6 +405,18 @@ def render_home_html(lang: str) -> str:
     )
     for number in range(1, 14):
         values[f"panel_label_{number}"] = values["panel_label"].format(n=number, caption=values[f"panel_{number}"])
+    trial_pages = []
+    for number in range(1, 5):
+        chapter = (number + 1) // 2
+        if number == 3:
+            trial_pages.append(f'<p class="chapter-boundary"><span>{values["chapter_boundary"]}</span></p>')
+        image = f'<img src="{values["root"]}assets/ticket-{number}.webp" width="1536" height="1024" loading="lazy"'
+        trial_pages.append(
+            f'<figure class="trial-page" data-chapter="{chapter}" data-page="{1 + (number - 1) % 2}">'
+            f'<div class="trial-sheet">{image} alt="{values[f"page_alt_{number}"]}"></div>'
+            f'<div class="trial-tail" aria-hidden="true">{image} alt=""></div></figure>'
+        )
+    values["trial_pages"] = "\n                ".join(trial_pages)
     for key, suffix in {
         "android_text": "-android.apk",
         "harmony_text": "-harmonyos-arm64-unsigned.hap",

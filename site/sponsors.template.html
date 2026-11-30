@@ -9,23 +9,19 @@
   <title>${sponsor_title} · VeneraNext</title>
   $alternate_links
   <link rel="icon" href="${root}assets/icon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="${root}site.css?v=paper2">
-  <script src="${root}language.js?v=paper2" defer></script>
+  <link rel="stylesheet" href="${root}site.css?v=ticket1">
+  <script src="${root}language.js?v=ticket1" defer></script>
 </head>
 <body class="sponsor-page">
   <a class="skip" href="#main">${skip}</a>
-  <svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" focusable="false">
-    <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 3.5v11m-4-4 4 4 4-4M4 16v4h16v-4"/></symbol>
-    <symbol id="i-external" viewBox="0 0 24 24"><path d="M6 18 18 6M6 6h12v12"/></symbol>
-  </svg>
   $header
   <main id="main" class="wrap sponsors">
     <header class="section-line"><h1>${sponsor_title}</h1><a class="quiet-link" href="../">${back_home} <span aria-hidden="true">↗</span></a></header>
     <div class="sponsor-layout">
       <div class="sponsor-intro">
         <p>${sponsor_intro}</p>
-        <a class="release-link" href="https://ifdian.net/a/cyril/plan">${afdian} <svg class="icon" aria-hidden="true"><use href="#i-external"/></svg></a>
-        <a class="manual-link" href="https://github.com/CyrilPeng/Venera-Next/blob/main/SPONSORS.md">${tiers} <svg class="icon" aria-hidden="true"><use href="#i-external"/></svg></a>
+        <a class="release-link" href="https://ifdian.net/a/cyril/plan"><svg class="icon" aria-hidden="true"><use href="#i-heart"/></svg> ${afdian}</a>
+        <a class="manual-link" href="https://github.com/CyrilPeng/Venera-Next/blob/main/SPONSORS.md"><svg class="icon" aria-hidden="true"><use href="#i-book"/></svg> ${tiers}</a>
       </div>
       <div class="sponsor-ledger">
         <section><h2>${featured_title}</h2>
@@ -46,7 +42,7 @@
   </main>
   <footer class="site-footer">
     <div class="wrap footer-row"><a class="brand" href="../"><img src="${root}assets/icon.svg" width="27" height="27" alt=""><span>Venera<i>Next</i></span></a>
-      <nav aria-label="${resources}"><a href="../">${project_home}</a><a href="https://github.com/CyrilPeng/Venera-Next">GitHub</a></nav>
+      <nav aria-label="${resources}"><a href="../">${project_home}</a><a href="https://github.com/CyrilPeng/Venera-Next"><svg class="icon" aria-hidden="true"><use href="#i-github"/></svg> GitHub</a></nav>
     </div>
   </footer>
 </body>

@@ -11,6 +11,7 @@ from string import Formatter
 from urllib.error import HTTPError
 from urllib.parse import urljoin, urlsplit
 from unittest.mock import patch
+from zipfile import ZipFile
 
 SCRIPT_DIR = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(SCRIPT_DIR))
@@ -49,6 +50,17 @@ def _monthly(
 
 
 class GenerateSponsorsTest(unittest.TestCase):
+    def test_offline_sample_contains_the_same_four_pages_in_chapter_order(self):
+        with ZipFile(sponsors.STATIC_SITE_FILES["downloads/spring-ticket.cbz"]) as archive:
+            self.assertIsNone(archive.testzip())
+            book = "春日车票/"
+            self.assertEqual(json.loads(archive.read(book + "metadata.json"))["title"], "春日车票")
+            self.assertTrue(archive.read(book + "cover.jpg").startswith(b"\xff\xd8"))
+            pages = sorted(name for name in archive.namelist() if name.endswith(".webp"))
+            self.assertEqual(pages, [f"{book}第 {chapter} 话/{page:02}.webp" for chapter in (1, 2) for page in (1, 2)])
+            for index, name in enumerate(pages, 1):
+                self.assertEqual(archive.read(name), sponsors.STATIC_SITE_FILES[f"assets/ticket-{index}.webp"].read_bytes())
+
     def test_sections_follow_business_order(self) -> None:
         payload = {
             "schemaVersion": 1,
@@ -299,6 +311,9 @@ class PrepareSponsorPagesTest(unittest.TestCase):
             "assets/library-phone.webp", "assets/manga-spread.webp", "assets/spread-whole.webp",
             "assets/spread-split.webp", "assets/red-fuji.webp", "assets/great-wave.webp",
             "downloads/hokusai-sample.cbz",
+            "sampler.js", "sampler.css", "downloads/spring-ticket.cbz",
+            "assets/ticket-1.webp", "assets/ticket-2.webp", "assets/ticket-3.webp", "assets/ticket-4.webp",
+            "assets/ticket-cover.webp", "assets/ticket-library.webp", "assets/ticket-phone.webp", "assets/ticket-tablet.webp",
         })
         home = (self.site / "index.html").read_text(encoding="utf-8")
         self.assertIn('href="sponsors/"', home)
@@ -393,7 +408,9 @@ class PrepareSponsorPagesTest(unittest.TestCase):
                     self.assertIn(f'rel="canonical" href="{sponsors.SITE_URL}{prefix}{suffix}"', document)
                     for tag in (*sponsors.LANGUAGES, "x-default"):
                         self.assertIn(f'rel="alternate" hreflang="{tag}"', document)
-                self.assertIn(f'<h1 id="comic-title">{html.escape(local["comic_title"])}</h1>', home)
+                self.assertIn(f'<h1 id="comic-title">{html.escape(local["ticket_title"])}</h1>', home)
+                self.assertEqual(home.count('class="trial-page"'), 4)
+                self.assertIn(html.escape(local["chapter_boundary"]), home)
                 for n in range(1, 14):
                     self.assertIn(f'data-caption="{html.escape(local[f"panel_{n}"])}"', home)
                 self.assertIn(f'data-next="{html.escape(local["next"])}"', home)
