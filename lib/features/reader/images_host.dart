@@ -83,7 +83,7 @@ class ReaderImagesHost extends StatelessWidget {
           }
         },
         child: SizedBox.expand(
-          child: NetworkError(message: error, retry: retry),
+          child: NetworkError(message: error.tl, retry: retry),
         ),
       ),
       contentBuilder: (context, content) =>
@@ -239,7 +239,7 @@ class ReaderImagesHost extends StatelessWidget {
         ),
         onNavigationError: (chapter, error, stack) {
           Log.error('Reader', 'Failed to load chapter $chapter: $error', stack);
-          if (canAct()) context.showMessage(message: error.toString());
+          if (canAct()) context.showMessage(message: error.toString().tl);
         },
         readerSize: () => reader.size,
         readImage: readReaderImageBytes,

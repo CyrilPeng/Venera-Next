@@ -4,6 +4,11 @@ import 'package:dio/dio.dart' show CancelToken, DioException;
 import 'package:venera_next/network/request_scope.dart';
 
 import 'package:venera_next/foundation/image_work.dart';
+import 'package:venera_next/foundation/operation_failure.dart';
+
+const emptyReaderChapter = OperationFailure(
+  message: 'This chapter has no images',
+);
 
 /// Navigation capabilities shared by gallery and continuous view adapters.
 abstract interface class ReaderNavigationViewport {
@@ -122,6 +127,7 @@ class ReaderController {
       if (!setContentImages(attempt, images)) {
         return ReaderContentLoadResult.ignored;
       }
+      if (images.isEmpty) throw emptyReaderChapter;
       await prepareMode();
       return completeContentLoad(attempt)
           ? ReaderContentLoadResult.ready

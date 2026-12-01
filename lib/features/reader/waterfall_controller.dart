@@ -4,6 +4,7 @@ import 'package:dio/dio.dart';
 import 'package:venera_next/network/request_scope.dart';
 
 import 'package:venera_next/foundation/image_work.dart';
+import 'reader_controller.dart' show emptyReaderChapter;
 import 'waterfall_flow.dart';
 
 /// Chapter loading policy; scrolling and frame callbacks belong to the view.
@@ -197,9 +198,12 @@ class WaterfallController {
     _loadingBefore = false;
     _navigating = true;
     try {
-      if (_flow.segmentOfChapter(chapter) != null) return true;
+      if (_flow.segmentOfChapter(chapter)?.images.isNotEmpty == true) {
+        return true;
+      }
       final segment = await _load(chapter, scope);
       if (!_current(scope)) return false;
+      if (segment.images.isEmpty) throw emptyReaderChapter;
       _flow.reset(segment);
       _afterError = null;
       return true;

@@ -264,7 +264,12 @@ class ReaderState extends State<Reader>
     final titles = chapters?.titles.toList(growable: false);
     final source = ComicSource.find(comicType.sourceKey);
     final layout = pageLayout;
-    final count = layout.pageCount(images?.length);
+    final count =
+        !content.isLoading &&
+            content.error == null &&
+            content.images?.isNotEmpty == true
+        ? layout.pageCount(content.images!.length)
+        : 0;
     return ReaderProgressRequest(
       identity: _ReaderInputTarget(
         (
