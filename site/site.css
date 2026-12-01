@@ -483,47 +483,55 @@ button { border: 0; }
 }
 .reading-section > .section-inner { padding-top: clamp(54px, 6vw, 88px); }
 .reading-section > .section-inner, .library-section > .section-inner { padding-bottom: clamp(20px, 2.8vw, 42px); }
-@supports (animation-timeline: view()) and (animation-range: entry 0% entry 80%) {
-  @media (prefers-reduced-motion: no-preference) {
-    .reading-section {
-      --sheet-inset: min(calc(var(--gutter) * .65), 40px);
-      background: linear-gradient(to bottom, var(--ink), var(--paper) min(30svh, 245px));
-      view-timeline-name: --reading-entry;
-    }
-    .reading-section::before, .reading-section::after {
-      content: "";
-      position: absolute;
-      inset: 0;
-      pointer-events: none;
-    }
-    .reading-section::before { z-index: -2; background: var(--ink); }
-    .reading-section::after { z-index: -1; background: var(--paper); }
-    .reading-section::before, .reading-section::after, .reading-section .proof-view {
-      animation: ink-recedes auto linear both;
-      animation-timeline: --reading-entry;
-      animation-range: entry 0% entry 80%;
-    }
-    .reading-section::after { animation-name: paper-unfolds; }
-    .reading-section .proof-view {
-      animation-name: print-enters;
-      transform-origin: left center;
+@property --reading-fold {
+  syntax: "<number>";
+  inherits: true;
+  initial-value: 0;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .reading-section {
+    --reading-fold: 0;
+    background: linear-gradient(to bottom, var(--ink), var(--paper) min(30svh, 245px));
+  }
+  .reading-section::before, .reading-section::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+  }
+  .reading-section::before {
+    z-index: -2;
+    background: var(--ink);
+    opacity: clamp(0, calc(var(--reading-fold) / .7), 1);
+  }
+  .reading-section::after {
+    z-index: -1;
+    background: var(--paper);
+    --edge: calc(min(var(--gutter) * .85, 48px) * var(--reading-fold));
+    --corner: calc(clamp(20px, 3vw, 44px) * var(--reading-fold));
+    clip-path: polygon(var(--edge) var(--corner), calc(100% - var(--edge)) 0,
+      calc(100% - var(--edge)) 100%, var(--edge) 100%);
+  }
+  .reading-section .workbench {
+    transform: translateY(calc(clamp(24px, 5vh, 48px) * var(--reading-fold)));
+  }
+  .reading-section .proof-view {
+    transform-origin: left bottom;
+    transform: scale(calc(1 - .035 * var(--reading-fold)));
+  }
+
+  /* Browsers with a view timeline can also unfold the paper without JavaScript. */
+  @supports (animation-timeline: view()) and (animation-range: cover 30vh cover 94vh) {
+    .reading-section:not(.js-scroll) {
+      animation: paper-unfolds auto linear both;
+      animation-timeline: view();
+      animation-range: cover 30vh cover 94vh;
     }
   }
-}
-@keyframes ink-recedes {
-  0%, 30% { opacity: 1; }
-  to { opacity: 0; }
 }
 @keyframes paper-unfolds {
-  from {
-    clip-path: polygon(var(--sheet-inset) clamp(20px, 3vw, 44px), calc(100% - var(--sheet-inset)) 0,
-      calc(100% - var(--sheet-inset)) 100%, var(--sheet-inset) 100%);
-  }
-  to { clip-path: polygon(0 0, 100% 0, 100% 100%, 0 100%); }
-}
-@keyframes print-enters {
-  from { transform: translateY(clamp(24px, 5svh, 48px)) scale(.965); }
-  to { transform: none; }
+  from { --reading-fold: 1; }
+  to { --reading-fold: 0; }
 }
 .section-line {
   display: flex;

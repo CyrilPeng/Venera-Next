@@ -17,6 +17,7 @@
     document.documentElement.classList.remove('dialog-open');
     opener?.focus({ preventScroll: true });
     window.scrollTo({ ...homeScroll, behavior: 'instant' });
+    measureScrollRange();
     waitingForBack = false;
   }
 
@@ -115,8 +116,19 @@
     });
   }
 
-  // Interpolate only the cover, between its measured position in the app capture
-  // and the matching download thumbnail. The screenshot and link remain usable.
+  const reading = document.querySelector('#reading');
+  let entryStart, entryDistance;
+  reading.classList.add('js-scroll');
+
+  function measureScrollRange() {
+    const height = document.documentElement.clientHeight;
+    const sectionTop = reading.getBoundingClientRect().top + scrollY;
+    // A compact poster can leave the paper in view before the first scroll.
+    entryStart = Math.max(0, sectionTop - height * .88);
+    entryDistance = Math.max(1, sectionTop - height * .06 - entryStart);
+    scheduleScroll();
+  }
+
   const shelf = document.querySelector('.desktop-screen img');
   const dest = document.querySelector('.sample-art');
   const sourcePicker = document.querySelector('.sources');
@@ -127,11 +139,16 @@
   flying.hidden = true;
   document.body.append(flying);
   let frame;
-  function alignCover() {
+  function updateScroll() {
     frame = 0;
     flying.hidden = true;
-    if (reduced.matches || activeDialog || !sourcePicker.querySelector('[value="local"]').checked ||
-        !shelf.complete || !shelf.naturalWidth) return;
+    if (reduced.matches || activeDialog) return;
+    const progress = Math.max(0, Math.min(1, (scrollY - entryStart) / entryDistance));
+    const fold = String(1 - progress);
+    if (reading.style.getPropertyValue('--reading-fold') !== fold) reading.style.setProperty('--reading-fold', fold);
+
+    // Move the cover from the app screenshot to its matching download thumbnail.
+    if (!sourcePicker.querySelector('[value="local"]').checked || !shelf.complete || !shelf.naturalWidth) return;
     const r = shelf.getBoundingClientRect();
     const end = dest.getBoundingClientRect();
     if (!end.width || !r.width || r.bottom < -innerHeight || end.top > innerHeight * 2) return;
@@ -150,13 +167,14 @@
     flying.style.transform = 'translate3d(' + mix(start.x, end.left) + 'px,' + mix(start.y, end.top) + 'px,0)';
     flying.hidden = false;
   }
-  function scheduleCover() { if (!frame) frame = requestAnimationFrame(alignCover); }
-  window.addEventListener('scroll', scheduleCover, { passive: true });
-  window.addEventListener('resize', scheduleCover);
-  window.addEventListener('pageshow', scheduleCover);
-  document.addEventListener('toggle', scheduleCover, true);
-  sourcePicker.addEventListener('change', scheduleCover);
-  shelf.addEventListener('load', scheduleCover);
-  reduced.addEventListener('change', scheduleCover);
-  if ('ResizeObserver' in window) new ResizeObserver(scheduleCover).observe(document.body);
+  function scheduleScroll() { if (!frame) frame = requestAnimationFrame(updateScroll); }
+  window.addEventListener('scroll', scheduleScroll, { passive: true });
+  window.addEventListener('resize', measureScrollRange);
+  window.addEventListener('pageshow', measureScrollRange);
+  document.addEventListener('toggle', measureScrollRange, true);
+  sourcePicker.addEventListener('change', scheduleScroll);
+  shelf.addEventListener('load', scheduleScroll);
+  reduced.addEventListener('change', measureScrollRange);
+  if ('ResizeObserver' in window) new ResizeObserver(measureScrollRange).observe(document.body);
+  measureScrollRange();
 })();
