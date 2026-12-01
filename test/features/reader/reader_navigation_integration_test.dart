@@ -8,6 +8,8 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:venera_next/components/message.dart';
 import 'package:venera_next/components/navigation_bar.dart';
+import 'package:venera_next/features/comic_source/comic_source_api.dart'
+    show ComicSourceManager, configureComicSourceRegistry;
 import 'package:venera_next/features/comic_source/models.dart';
 import 'package:venera_next/features/comic_widgets/comic_widgets.dart';
 import 'package:venera_next/features/history/history_summary.dart';
@@ -29,6 +31,7 @@ import 'package:venera_next/routing/app_navigation.dart';
 import 'package:venera_next/foundation/appdata.dart';
 import 'package:venera_next/foundation/comic_type.dart';
 import 'package:venera_next/foundation/image_work.dart';
+import 'package:venera_next/foundation/res.dart';
 import 'package:venera_next/network/request_scope.dart';
 
 import 'support/reader_integration_fixture.dart';
@@ -180,6 +183,76 @@ void main() {
         }
       },
     );
+  }
+
+  for (final mode in [
+    ReaderMode.galleryLeftToRight,
+    ReaderMode.waterfallTopToBottom,
+  ]) {
+    testWidgets('empty chapter reports an error and can retry in ${mode.key}', (
+      tester,
+    ) async {
+      final fixture = await ReaderIntegrationFixture.create(tester);
+      var requests = 0;
+      final path = '${fixture.directory.path}/comics/book/one/1.png';
+      final source = ReaderFixturePagesSource((_, _) async {
+        requests++;
+        return Res(requests == 1 ? <String>[] : ['file://$path']);
+      });
+      const type = ReaderFixtureOtherComicType();
+      final manager = ComicSourceManager();
+      configureComicSourceRegistry(
+        all: manager.all,
+        find: (key) => key == type.sourceKey ? source : manager.find(key),
+        fromIntKey: (key) =>
+            key == type.value ? source : manager.fromIntKey(key),
+        isEmpty: () => false,
+      );
+      try {
+        appdata.settings['readerMode'] = mode.key;
+        appdata.settings['showPageNumberInReader'] = true;
+        await fixture.mount(
+          tester,
+          pushed: false,
+          comicType: type,
+          expectContent: false,
+        );
+        await pumpReaderUntil(
+          tester,
+          () => find.text('This chapter has no images').evaluate().isNotEmpty,
+        );
+        final progress = tester.widget<ReaderBottomBar>(
+          find.byType(ReaderBottomBar),
+        );
+        expect(progress.label, isNull);
+        expect(progress.maxPage, 0);
+        expect(find.byType(ReaderProgressSlider), findsNothing);
+        expect(tester.takeException(), isNull);
+
+        await tester.tap(find.text('Retry'));
+        await pumpReaderUntil(tester, () => requests == 2);
+        await pumpReaderUntil(
+          tester,
+          () => find.byType(ReaderProgressSlider).evaluate().isNotEmpty,
+        );
+        expect(find.text('This chapter has no images'), findsNothing);
+        expect(
+          tester
+              .widget<ReaderProgressSlider>(find.byType(ReaderProgressSlider))
+              .maxPage,
+          1,
+        );
+        expect(tester.takeException(), isNull);
+      } finally {
+        await fixture.dispose(tester);
+        configureComicSourceRegistry(
+          all: manager.all,
+          find: manager.find,
+          fromIntKey: manager.fromIntKey,
+          isEmpty: () => manager.isEmpty,
+        );
+      }
+    });
   }
 
   for (final brightness in Brightness.values) {

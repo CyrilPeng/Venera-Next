@@ -24,7 +24,7 @@ class ReaderBottomBar extends StatelessWidget {
     this.nextTooltip,
   });
   static const height = 105.0;
-  final String label;
+  final String? label;
   final List<Widget> actions;
   final int page;
   final int maxPage;
@@ -43,36 +43,37 @@ class ReaderBottomBar extends StatelessWidget {
       child: Column(
         children: [
           const SizedBox(height: 8),
-          Row(
-            children: [
-              const SizedBox(width: 8),
-              IconButton.filledTonal(
-                tooltip:
-                    previousTooltip ??
-                    MaterialLocalizations.of(context).previousPageTooltip,
-                onPressed: onPrevious,
-                icon: const Icon(Icons.first_page),
-              ),
-              Expanded(
-                child: ReaderProgressSlider(
-                  key: ValueKey((progressIdentity, isOpen)),
-                  page: page,
-                  maxPage: maxPage,
-                  reversed: reversed,
-                  enabled: isOpen,
-                  onChanged: onPageChanged,
+          if (maxPage > 0)
+            Row(
+              children: [
+                const SizedBox(width: 8),
+                IconButton.filledTonal(
+                  tooltip:
+                      previousTooltip ??
+                      MaterialLocalizations.of(context).previousPageTooltip,
+                  onPressed: onPrevious,
+                  icon: const Icon(Icons.first_page),
                 ),
-              ),
-              IconButton.filledTonal(
-                tooltip:
-                    nextTooltip ??
-                    MaterialLocalizations.of(context).nextPageTooltip,
-                onPressed: onNext,
-                icon: const Icon(Icons.last_page),
-              ),
-              const SizedBox(width: 8),
-            ],
-          ),
+                Expanded(
+                  child: ReaderProgressSlider(
+                    key: ValueKey((progressIdentity, isOpen)),
+                    page: page,
+                    maxPage: maxPage,
+                    reversed: reversed,
+                    enabled: isOpen,
+                    onChanged: onPageChanged,
+                  ),
+                ),
+                IconButton.filledTonal(
+                  tooltip:
+                      nextTooltip ??
+                      MaterialLocalizations.of(context).nextPageTooltip,
+                  onPressed: onNext,
+                  icon: const Icon(Icons.last_page),
+                ),
+                const SizedBox(width: 8),
+              ],
+            ),
           LayoutBuilder(
             builder: (context, constrains) {
               final labelSize = TextPainter(
@@ -87,6 +88,7 @@ class ReaderBottomBar extends StatelessWidget {
               // Keep the existing 24px badge and 48px actions. When scaled
               // text cannot fit, use the same actions-only layout as phones.
               final small =
+                  label == null ||
                   labelSize.height > 20 ||
                   constrains.maxWidth <
                       actions.length * 56 + labelSize.width + 32;
@@ -101,7 +103,7 @@ class ReaderBottomBar extends StatelessWidget {
                         color: Theme.of(context).colorScheme.tertiaryContainer,
                         borderRadius: BorderRadius.circular(8),
                       ),
-                      child: Center(child: Text(label)),
+                      child: Center(child: Text(label!)),
                     ).paddingLeft(16),
                     const Spacer(),
                     for (var button in actions) button.paddingHorizontal(4),

@@ -559,14 +559,16 @@ class ReaderScaffoldState extends State<ReaderScaffold> {
   }
 
   Widget _buildBottom() {
-    // Use maxPage for display (excluding chapter comments page)
     final progress = widget.progress;
     final work = widget.imageWork;
-    final displayPage = progress.page.clamp(1, progress.maxPage);
-    var text = "E${progress.chapter} : P$displayPage";
-    if (!widget.data.hasChapters) {
-      text = "P$displayPage";
-    }
+    final displayPage = progress.maxPage > 0
+        ? progress.page.clamp(1, progress.maxPage)
+        : null;
+    final text = displayPage == null
+        ? null
+        : widget.data.hasChapters
+        ? "E${progress.chapter} : P$displayPage"
+        : "P$displayPage";
     String edgeLabel(int direction) {
       final target = progress.chapter + direction;
       if (target >= 1 && target <= progress.maxChapter) {
@@ -671,10 +673,10 @@ class ReaderScaffoldState extends State<ReaderScaffold> {
 
   Widget _buildInformation() {
     final preferences = widget.data.preferences;
-    final showPage = preferences.showPageNumberInReader;
+    final progress = widget.progress;
+    final showPage = preferences.showPageNumberInReader && progress.maxPage > 0;
     final showStatus = preferences.enableClockAndBatteryInfoInReader;
     if (!showPage && !showStatus) return const SizedBox.shrink();
-    final progress = widget.progress;
     final padding = context.padding;
     return Positioned(
       bottom: 13 + padding.bottom,

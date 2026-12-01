@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:venera_next/features/reader/reader_controller.dart';
 import 'package:venera_next/foundation/image_work.dart';
 import 'package:venera_next/features/reader/waterfall_controller.dart';
 import 'package:venera_next/features/reader/waterfall_flow.dart';
@@ -131,6 +132,29 @@ void main() {
       expect(controller.flow.imageCount, 4);
       expect(controller.loadingAfter, false);
       expect(controller.afterError, isNull);
+    },
+  );
+
+  test(
+    'explicit navigation retries a prefetched empty chapter without losing the current one',
+    () async {
+      response = (chapter) async => chapter == 4 ? [] : ['image'];
+      await controller.ensureAfter(current: 2, threshold: 1);
+      expect(controller.flow.segmentOfChapter(4)!.images, isEmpty);
+
+      await expectLater(
+        controller.navigate(4),
+        throwsA(same(emptyReaderChapter)),
+      );
+      expect(requests, [4, 5, 4]);
+      expect(controller.flow.firstChapter, 3);
+      expect(controller.flow.imageRefAt(1)!.imageKey, '3-a');
+
+      response = (_) async => ['recovered'];
+      expect(await controller.navigate(4), isTrue);
+      expect(requests, [4, 5, 4, 4]);
+      expect(controller.flow.firstChapter, 4);
+      expect(controller.flow.imageRefAt(1)!.imageKey, 'recovered');
     },
   );
 
