@@ -60,9 +60,13 @@ function initTrialReader(dialog, openDialog) {
     position.value = dialog.dataset.progress.replace('{chapter}', page.chapter).replace('{page}', page.page)
       .replace('{total}', pages.filter(p => p.dataset.chapter === page.chapter).length);
     ticks.forEach((tick, i) => tick.classList.toggle('current', i === index));
+    const focused = document.activeElement;
     previous.disabled = index === 0 || (mode === 'continuous' && pages[index - 1].dataset.chapter !== page.chapter);
     next.disabled = index === pages.length - 1 || (mode === 'continuous' && pages[index + 1].dataset.chapter !== page.chapter);
     if (mode !== 'waterfall' || page.chapter === '1') compare.hidden = true;
+    if ((focused === previous && previous.disabled) || (focused === next && next.disabled) || (focused === compare && compare.hidden)) {
+      stage.focus({ preventScroll: true });
+    }
     poster.href = readerUrl();
     if (history.state?.siteDialog === dialog.id) history.replaceState(history.state, '', poster.href);
   }
