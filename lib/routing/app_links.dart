@@ -7,6 +7,7 @@ import 'package:venera_next/routing/app_navigation.dart';
 import 'package:venera_next/foundation/context.dart';
 import 'package:venera_next/features/comic_source/comic_source.dart';
 import 'package:venera_next/features/comic_details/comic_details.dart';
+import 'package:venera_next/features/reader/exit_guard.dart';
 
 EventSubscription<Uri> createAppLinkSubscription() => EventSubscription(
   events: AppLinks().uriLinkStream,
@@ -25,75 +26,55 @@ Route<dynamic>? _currentTopRoute(NavigatorState navigator) {
   return top;
 }
 
-/// Dismisses overlays pushed onto `rootNavigatorKey` (such as `Reader`,
-/// sidebars, or dialogs) so a deep-linked comic opened on `mainNavigatorKey`
-/// becomes visible.
-///
-/// Never pops or invokes `maybePop()` while `AuthPage` is active: `AuthPage`
-/// intercepts `maybePop()` to call `SystemNavigator.pop()`, and popping past
-/// it would bypass app lock.
-///
-/// Uses `maybePop()` so `PopScope` guards such as `ReaderExitGuard` run their
-/// async save-and-leave flow. If the top route remains active after `maybePop`
-/// and a microtask turn (e.g., async save still in flight or explicit pop
-/// refusal), unwinding stops rather than looping or re-invoking `PopScope`.
-Future<void> _dismissRootOverlays({bool Function()? isActive}) async {
-  if (appNavigation.isAuthActive) return;
+/// Reveals the main navigator once the root routes have allowed dismissal.
+Future<bool> _dismissRootOverlays({bool Function()? isActive}) async {
   final rootNavigator = appNavigation.rootNavigatorKey.currentState;
-  if (rootNavigator == null || !rootNavigator.mounted) return;
+  if (rootNavigator == null) return false;
 
-  final attempted = <Route<dynamic>>{};
-  while (rootNavigator.mounted && rootNavigator.canPop()) {
-    if (isActive?.call() == false) return;
-    if (appNavigation.isAuthActive) return;
-    if (!NavigationAdmission.allows(rootNavigator.context)) return;
+  bool canNavigate() =>
+      rootNavigator.mounted &&
+      isActive?.call() != false &&
+      appNavigation.isReadyForNavigation &&
+      NavigationAdmission.allows(rootNavigator.context);
 
-    final topBefore = _currentTopRoute(rootNavigator);
-    if (topBefore == null || topBefore.isFirst || !attempted.add(topBefore)) {
-      return;
+  while (canNavigate() && rootNavigator.canPop()) {
+    final route = _currentTopRoute(rootNavigator);
+    if (route == null || route.isFirst) return false;
+    final readerExit = ReaderExitGuard.requestRouteExit(route);
+    if (readerExit != null) {
+      await readerExit;
+    } else if (!await rootNavigator.maybePop()) {
+      return false;
     }
-
-    final handled = await rootNavigator.maybePop();
-    if (!rootNavigator.mounted ||
-        isActive?.call() == false ||
-        appNavigation.isAuthActive ||
-        !handled) {
-      return;
-    }
-
-    if (!topBefore.isActive) {
-      continue;
-    }
-
-    await Future<void>.microtask(() {});
-    if (!rootNavigator.mounted ||
-        isActive?.call() == false ||
-        appNavigation.isAuthActive) {
-      return;
-    }
-    if (topBefore.isActive) {
-      return;
-    }
+    if (route.isActive) return false;
   }
+  return canNavigate();
 }
 
-Future<void> _openLinkedComic({
+Future<bool> _openLinkedComic({
   required String id,
   required String sourceKey,
   bool Function()? isActive,
   Widget Function(String id, String sourceKey)? comicPageBuilder,
 }) async {
-  if (isActive?.call() == false || appNavigation.isAuthActive) return;
-  await _dismissRootOverlays(isActive: isActive);
-  if (isActive?.call() == false || appNavigation.isAuthActive) return;
+  if (!await _dismissRootOverlays(isActive: isActive) ||
+      isActive?.call() == false ||
+      !appNavigation.isReadyForNavigation) {
+    return false;
+  }
   final mainContext = appNavigation.mainNavigatorKey?.currentContext;
-  if (mainContext == null || !mainContext.mounted) return;
+  if (mainContext == null ||
+      !mainContext.mounted ||
+      !NavigationAdmission.allows(mainContext)) {
+    return false;
+  }
   final builder = comicPageBuilder;
   mainContext.to(() {
     return builder != null
         ? builder(id, sourceKey)
         : ComicPage(id: id, sourceKey: sourceKey);
   });
+  return true;
 }
 
 Future<bool> handleAppLink(
@@ -121,19 +102,12 @@ Future<bool> handleAppLink(
             return true;
           }
           appNavigation.clearPendingNavigation();
-          await _dismissRootOverlays(isActive: isActive);
-          if (isActive?.call() == false || appNavigation.isAuthActive) {
-            return false;
-          }
-          final mainContext = appNavigation.mainNavigatorKey?.currentContext;
-          if (mainContext == null || !mainContext.mounted) return false;
-          final builder = comicPageBuilder;
-          mainContext.to(() {
-            return builder != null
-                ? builder(id, source.key)
-                : ComicPage(id: id, sourceKey: source.key);
-          });
-          return true;
+          return _openLinkedComic(
+            id: id,
+            sourceKey: source.key,
+            isActive: isActive,
+            comicPageBuilder: comicPageBuilder,
+          );
         }
         return false;
       }

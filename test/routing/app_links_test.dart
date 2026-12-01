@@ -176,64 +176,96 @@ void main() {
     );
   });
 
-  testWidgets(
-    'dismisses ReaderExitGuard (and top overlay) via maybePop and reveals linked ComicPage',
-    (tester) async {
-      final mainKey = GlobalKey<NavigatorState>();
-      appNavigation.mainNavigatorKey = mainKey;
-      await tester.pumpWidget(_buildShellApp(mainKey: mainKey));
+  testWidgets('waits for reader exit before opening the linked ComicPage', (
+    tester,
+  ) async {
+    final mainKey = GlobalKey<NavigatorState>();
+    appNavigation.mainNavigatorKey = mainKey;
+    await tester.pumpWidget(_buildShellApp(mainKey: mainKey));
 
-      final saveCompleter = Completer<void Function()>();
-      var prepareCalls = 0;
-      var poppedCalls = 0;
+    final saveCompleter = Completer<void Function()>();
+    var prepareCalls = 0;
+    var poppedCalls = 0;
 
-      appNavigation.rootContext.to(
-        () => ReaderExitGuard(
-          prepare: () {
-            prepareCalls++;
-            return saveCompleter.future;
-          },
-          holdForLeave: () => () {},
-          onError: (error, stack) =>
-              fail('Unexpected reader exit error: $error'),
-          onPopped: () => poppedCalls++,
-          waitingDelay: const Duration(milliseconds: 200),
-          child: const Scaffold(body: Center(child: Text('Reader Content'))),
-        ),
-      );
-      await tester.pumpAndSettle();
+    appNavigation.rootContext.to(
+      () => ReaderExitGuard(
+        prepare: () {
+          prepareCalls++;
+          return saveCompleter.future;
+        },
+        holdForLeave: () => () {},
+        onError: (error, stack) => fail('Unexpected reader exit error: $error'),
+        onPopped: () => poppedCalls++,
+        waitingDelay: const Duration(milliseconds: 200),
+        child: const Scaffold(body: Center(child: Text('Reader Content'))),
+      ),
+    );
+    await tester.pumpAndSettle();
 
-      // Also push a dialog/sidebar overlay above Reader on rootNavigatorKey.
-      appNavigation.rootContext.to(
-        () => const Scaffold(body: Center(child: Text('Reader Overlay'))),
-      );
-      await tester.pumpAndSettle();
-      expect(find.text('Reader Overlay'), findsOneWidget);
+    // Also push a dialog/sidebar overlay above Reader on rootNavigatorKey.
+    appNavigation.rootContext.to(
+      () => const Scaffold(body: Center(child: Text('Reader Overlay'))),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Reader Overlay'), findsOneWidget);
 
-      final handled = await handleAppLink(
-        Uri.parse('https://example.test/comic/42'),
-        comicPageBuilder: _fakeComicPage,
-      );
-      expect(handled, isTrue);
-      expect(prepareCalls, 1);
+    final handled = handleAppLink(
+      Uri.parse('https://example.test/comic/42'),
+      comicPageBuilder: _fakeComicPage,
+    );
+    await tester.pump();
+    expect(prepareCalls, 1);
+    expect(mainKey.currentState!.canPop(), isFalse);
 
-      // Advance past the top overlay's exit transition while Reader is saving.
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 400));
-      expect(find.text('Reader Overlay'), findsNothing);
-      expect(find.text('Reader Content'), findsOneWidget);
+    // Advance past the top overlay's exit transition while Reader is saving.
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(find.text('Reader Overlay'), findsNothing);
+    expect(find.text('Reader Content'), findsOneWidget);
 
-      // Finish async Reader save; ReaderExitGuard should now pop itself.
-      saveCompleter.complete(() {});
-      await tester.pumpAndSettle();
+    // Finish async Reader save; ReaderExitGuard should now pop itself.
+    saveCompleter.complete(() {});
+    await tester.pumpAndSettle();
 
-      expect(poppedCalls, 1);
-      expect(appNavigation.rootNavigatorKey.currentState!.canPop(), isFalse);
-      expect(find.text('Reader Content'), findsNothing);
-      expect(find.text('Comic:example_source:42'), findsOneWidget);
-      expect(tester.takeException(), isNull);
-    },
-  );
+    expect(await handled, isTrue);
+    expect(poppedCalls, 1);
+    expect(appNavigation.rootNavigatorKey.currentState!.canPop(), isFalse);
+    expect(find.text('Reader Content'), findsNothing);
+    expect(find.text('Comic:example_source:42'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('failed reader exit leaves the main navigator unchanged', (
+    tester,
+  ) async {
+    final mainKey = GlobalKey<NavigatorState>();
+    appNavigation.mainNavigatorKey = mainKey;
+    await tester.pumpWidget(_buildShellApp(mainKey: mainKey));
+    final preparation = Completer<void Function()>();
+    final errors = <Object>[];
+    appNavigation.rootContext.to(
+      () => ReaderExitGuard(
+        prepare: () => preparation.future,
+        holdForLeave: () => () {},
+        onError: (error, _) => errors.add(error),
+        child: const Scaffold(body: Text('Active Reader')),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final handled = handleAppLink(
+      Uri.parse('https://example.test/comic/8'),
+      comicPageBuilder: _fakeComicPage,
+    );
+    await tester.pump();
+    preparation.completeError(StateError('reader preparation failed'));
+    await tester.pumpAndSettle();
+
+    expect(await handled, isFalse);
+    expect(errors, hasLength(1));
+    expect(find.text('Active Reader'), findsOneWidget);
+    expect(mainKey.currentState!.canPop(), isFalse);
+  });
 
   testWidgets(
     'warm AuthPage over ReaderExitGuard defers dismissal and reveals ComicPage after unlock',
@@ -303,6 +335,7 @@ void main() {
       expect(find.byType(AuthPage), findsNothing);
       expect(readerPrepareCalls, 1);
       expect(find.text('Reader Under Lock'), findsOneWidget);
+      expect(mainKey.currentState!.canPop(), isFalse);
 
       saveCompleter.complete(() {});
       await tester.pumpAndSettle();
@@ -566,10 +599,11 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      expect(handled, isTrue);
+      expect(handled, isFalse);
       expect(popInvocations, 1);
       expect(find.text('Refusing Route'), findsOneWidget);
       expect(appNavigation.rootNavigatorKey.currentState!.canPop(), isTrue);
+      expect(mainKey.currentState!.canPop(), isFalse);
       expect(tester.takeException(), isNull);
     },
   );
@@ -657,7 +691,7 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(handled, isTrue);
+    expect(handled, isFalse);
     expect(find.text('Open Overlay'), findsOneWidget);
     expect(mainKey.currentState!.canPop(), isFalse);
     expect(tester.takeException(), isNull);
