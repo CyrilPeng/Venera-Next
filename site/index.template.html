@@ -9,11 +9,11 @@
   <title>${home_title}</title>
   $alternate_links
   <link rel="icon" href="${root}assets/icon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="${root}site.css?v=scroll2">
+  <link rel="stylesheet" href="${root}site.css?v=snap1">
   <script src="${root}language.js?v=reader1" defer></script>
-  <link rel="stylesheet" href="${root}sampler.css?v=reader1">
+  <link rel="stylesheet" href="${root}sampler.css?v=snap1">
   <script src="${root}trial-reader.js?v=reader2" defer></script>
-  <script src="${root}sampler.js?v=scroll2" defer></script>
+  <script src="${root}sampler.js?v=snap1" defer></script>
   <script src="${root}home.js?v=ticket1" defer></script>
   <noscript><style>.deferred, .atlas-top { display: none !important; }</style></noscript>
 </head>
@@ -24,14 +24,20 @@
   <main id="main">
     <section class="theatre" aria-labelledby="comic-title">
       <div class="wrap sampler" id="sampler">
-        <header class="reader-header">
-          <div class="reader-title"><span class="reader-label"><svg class="icon" aria-hidden="true"><use href="#i-book"/></svg> ${sample_label}</span><h1 id="comic-title">${ticket_title}</h1></div>
-          <a class="manuscript sample-original" data-lightbox href="${root}assets/ticket-2.webp" data-alt="${page_alt_2}"><svg class="icon" aria-hidden="true"><use href="#i-zoom"/></svg> ${original}</a>
-        </header>
-        <a class="sampler-poster" href="${root}downloads/spring-ticket.cbz" download="${sample_filename}" aria-labelledby="launch-label">
-          <img src="${root}assets/ticket-2.webp" width="1536" height="1024" alt="${page_alt_2}" fetchpriority="high">
-          <span class="launch"><svg class="icon" aria-hidden="true"><use href="#i-download"/></svg><span id="launch-label" data-open="${enter_trial}">${download} · CBZ</span></span>
-        </a>
+        <div class="sampler-intro">
+          <header class="reader-header">
+            <div class="reader-title"><span class="reader-label"><svg class="icon" aria-hidden="true"><use href="#i-book"/></svg> ${sample_label}</span><h1 id="comic-title">${ticket_title}</h1></div>
+            <a class="manuscript cover-original" data-lightbox href="${root}assets/ticket-cover.webp" data-alt="${ticket_cover_alt}"><svg class="icon" aria-hidden="true"><use href="#i-zoom"/></svg> ${original}</a>
+            <a class="manuscript opening-original" data-lightbox href="${root}assets/ticket-1.webp" data-alt="${page_alt_1}"><svg class="icon" aria-hidden="true"><use href="#i-zoom"/></svg> ${original}</a>
+          </header>
+          <a class="sampler-poster" href="${root}downloads/spring-ticket.cbz" download="${sample_filename}" aria-labelledby="launch-label">
+            <picture>
+              <source media="(min-width: 720px)" srcset="${root}assets/ticket-1.webp" width="1536" height="1024">
+              <img src="${root}assets/ticket-cover.webp" width="460" height="690" alt="" fetchpriority="high">
+            </picture>
+            <span class="launch"><svg class="icon" aria-hidden="true"><use href="#i-download"/></svg><span id="launch-label" data-open="${enter_trial}">${download} · CBZ</span></span>
+          </a>
+        </div>
         <details class="panel-study" id="panels">
           <summary><svg class="icon" aria-hidden="true"><use href="#i-map"/></svg> <strong>${panel_study}</strong><span>${comic_title}</span></summary>
       <div class="reader" id="web-reader">

@@ -1,15 +1,36 @@
-.sampler { padding-bottom: 8px; }
+.sampler {
+  --study-gap: 22px;
+  --study-summary-height: 54px;
+  --sampler-padding: 8px;
+  padding-bottom: var(--sampler-padding);
+}
+.sampler-intro {
+  --intro-controls: calc(var(--mast-height, 77px) + var(--study-gap) + var(--study-summary-height) + var(--sampler-padding) + 1px);
+  display: grid;
+  grid-template-rows: auto minmax(min(240px, 35vh), 1fr);
+  grid-template-rows: auto minmax(min(240px, 35svh), 1fr);
+  min-height: calc(100vh - var(--intro-controls));
+  min-height: calc(100dvh - var(--intro-controls));
+}
 .sampler-poster {
   position: relative;
   display: block;
   background: #171916;
 }
 .sampler-poster img {
+  position: absolute;
+  inset: 0;
   width: 100%;
-  height: clamp(290px, min(58svh, 40vw), 680px);
-  object-fit: cover;
-  object-position: 50% 64%;
+  height: 100%;
+  object-fit: contain;
 }
+.opening-original { display: none; }
+@media (min-width: 720px) {
+  .opening-original { display: flex; }
+  .cover-original { display: none; }
+  .sampler-poster img { object-fit: cover; object-position: center 56%; }
+}
+.reading-section { min-height: 100vh; min-height: 100dvh; }
 .launch, .trial-steps button, .dialog-bar button, .chapter-step, .swap-order {
   display: inline-flex;
   align-items: center;
@@ -156,12 +177,12 @@
 #trial-reader:not([data-mode="gallery"]) .gallery-label { display: none; }
 #trial-reader:not([data-mode="gallery"]) .trial-prev .icon { transform: rotate(180deg); }
 #trial-reader.tools-hidden :is(.trial-bar, .trial-tools) { display: none; }
-.panel-study { border-top: 1px solid var(--night-line); margin-top: 22px; }
+.panel-study { border-top: 1px solid var(--night-line); margin-top: var(--study-gap); }
 .panel-study > summary {
   display: flex;
   align-items: center;
   gap: 10px;
-  min-height: 54px;
+  min-height: var(--study-summary-height);
   color: var(--night-muted);
   font-size: 14px;
 }
@@ -228,9 +249,8 @@ dialog:focus-visible { outline-offset: -3px; }
   }
 }
 @media (max-width: 700px) {
-  .sampler-poster img { height: auto; aspect-ratio: 1.19; object-position: 45% 55%; }
-  .panel-study { margin-top: 14px; }
-  .panel-study > summary { min-height: 48px; font-size: 13px; }
+  .sampler { --study-gap: 14px; --study-summary-height: 48px; }
+  .panel-study > summary { font-size: 13px; }
   .panel-study summary span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
   #image-viewer[open] { width: 100%; height: 94dvh; border-radius: 4px; }
   .dialog-bar { gap: 6px; padding-left: 12px; }

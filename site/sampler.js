@@ -7,6 +7,7 @@
   let opener;
   let beforeClose;
   let homeScroll;
+  let restoredTop;
   let waitingForBack = false;
 
   function closeDialog() {
@@ -16,6 +17,7 @@
     activeDialog = null;
     document.documentElement.classList.remove('dialog-open');
     opener?.focus({ preventScroll: true });
+    restoredTop = homeScroll.top;
     window.scrollTo({ ...homeScroll, behavior: 'instant' });
     measureScrollRange();
     waitingForBack = false;
@@ -117,16 +119,60 @@
   }
 
   const reading = document.querySelector('#reading');
-  let entryStart, entryDistance;
+  const mast = document.querySelector('.site-header');
+  const root = document.documentElement;
+  let readingTop, entryStart, entryDistance;
   reading.classList.add('js-scroll');
 
   function measureScrollRange() {
-    const height = document.documentElement.clientHeight;
-    const sectionTop = reading.getBoundingClientRect().top + scrollY;
-    // A compact poster can leave the paper in view before the first scroll.
-    entryStart = Math.max(0, sectionTop - height * .88);
-    entryDistance = Math.max(1, sectionTop - height * .06 - entryStart);
+    root.style.setProperty('--mast-height', mast.getBoundingClientRect().height + 'px');
+    const height = root.clientHeight;
+    readingTop = reading.getBoundingClientRect().top + scrollY;
+    entryStart = Math.max(0, readingTop - height * .88);
+    entryDistance = Math.max(1, readingTop - height * .06 - entryStart);
     scheduleScroll();
+  }
+
+  let touching = false;
+  let scrollingByInput = false;
+  let settleTimer;
+  function settleIntro() {
+    clearTimeout(settleTimer);
+    if (touching || !scrollingByInput) return;
+    scrollingByInput = false;
+    const position = scrollY;
+    const restored = restoredTop !== undefined && Math.abs(position - restoredTop) < 1;
+    restoredTop = undefined;
+    if (restored || reduced.matches || activeDialog || study.open || window.visualViewport?.scale > 1) return;
+    // Taller layouts need room to reach the contents at the bottom of the cover.
+    if (readingTop > window.innerHeight + 1 || position <= 1 || position >= readingTop - 1) return;
+    window.scrollTo({ top: position < readingTop / 2 ? 0 : readingTop, behavior: 'smooth' });
+  }
+
+  // Some browsers expose scrollend but omit it for wheel scrolling.
+  function scheduleSettle() {
+    clearTimeout(settleTimer);
+    if (scrollingByInput && !touching) settleTimer = setTimeout(settleIntro, 150);
+  }
+  function noteScrollInput() {
+    scrollingByInput = true;
+    scheduleSettle();
+  }
+  function trackTouches(event) {
+    touching = event.touches.length > 0;
+    scheduleSettle();
+  }
+  document.addEventListener('scrollend', settleIntro);
+  window.addEventListener('scroll', scheduleSettle, { passive: true });
+  window.addEventListener('wheel', noteScrollInput, { passive: true });
+  window.addEventListener('touchmove', noteScrollInput, { passive: true });
+  window.addEventListener('keydown', event => {
+    if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey) return;
+    if (['ArrowUp', 'ArrowDown', 'PageUp', 'PageDown', ' '].includes(event.key)) noteScrollInput();
+  });
+  window.addEventListener('hashchange', () => { scrollingByInput = false; });
+  for (const event of ['touchstart', 'touchend', 'touchcancel']) {
+    window.addEventListener(event, trackTouches, { passive: true });
   }
 
   const shelf = document.querySelector('.desktop-screen img');
@@ -175,6 +221,10 @@
   sourcePicker.addEventListener('change', scheduleScroll);
   shelf.addEventListener('load', scheduleScroll);
   reduced.addEventListener('change', measureScrollRange);
-  if ('ResizeObserver' in window) new ResizeObserver(measureScrollRange).observe(document.body);
+  if ('ResizeObserver' in window) {
+    const observer = new ResizeObserver(measureScrollRange);
+    observer.observe(mast);
+    observer.observe(document.body);
+  }
   measureScrollRange();
 })();
