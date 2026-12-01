@@ -11,7 +11,7 @@
   <link rel="icon" href="${root}assets/icon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="${root}site.css?v=ticket1">
   <script src="${root}language.js?v=ticket1" defer></script>
-  <link rel="stylesheet" href="${root}sampler.css?v=ticket1">
+  <link rel="stylesheet" href="${root}sampler.css?v=ticket2">
   <script src="${root}sampler.js?v=ticket1" defer></script>
   <script src="${root}home.js?v=ticket1" defer></script>
   <noscript><style>.deferred, .atlas-top, .sampler-js { display: none !important; }</style></noscript>
@@ -51,8 +51,12 @@
                 <output class="position" aria-live="polite" aria-atomic="true"></output>
                 <div class="page-ticks" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
                 <div class="trial-steps">
-                  <button type="button" class="trial-prev" aria-label="${prev_page}" title="${prev_page}"><svg class="icon" aria-hidden="true"><use href="#i-right"/></svg></button>
-                  <button type="button" class="trial-next" aria-label="${next_page}" title="${next_page}"><svg class="icon" aria-hidden="true"><use href="#i-left"/></svg></button>
+                  <button type="button" class="trial-prev" aria-label="${prev_page}" title="${prev_page}">
+                    <span class="gallery-label">${prev_page}</span><svg class="icon" aria-hidden="true"><use href="#i-right"/></svg>
+                  </button>
+                  <button type="button" class="trial-next" aria-label="${next_page}" title="${next_page}">
+                    <svg class="icon" aria-hidden="true"><use href="#i-left"/></svg><span class="gallery-label">${next_page}</span>
+                  </button>
                   <button type="button" class="chapter-step" hidden data-next="${next_chapter}" data-prev="${prev_chapter}"></button>
                 </div>
               </div>

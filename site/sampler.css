@@ -26,7 +26,7 @@
 .launch-mode { border-inline-start: 1px solid #829050; padding-inline-start: 8px; font-size: 12px; font-weight: 500; }
 .sampler-layout {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) clamp(210px, 21vw, 300px);
+  grid-template-columns: minmax(0, 1fr) minmax(min-content, clamp(210px, 21vw, 300px));
   gap: clamp(22px, 3.5vw, 64px);
   color: var(--night-text);
 }
@@ -78,7 +78,7 @@
 .position { font-size: clamp(15px, 1.3vw, 20px); font-variant-numeric: tabular-nums; }
 .page-ticks { display: flex; gap: 4px; margin: 10px 0 13px; }
 .page-ticks i { height: 3px; flex: 1; background: var(--night-line); }
-.page-ticks i:nth-child(2) { margin-right: 6px; }
+.page-ticks i:nth-child(2) { margin-inline-end: 6px; }
 .page-ticks i.current { background: var(--acid); }
 .trial-steps { display: flex; align-items: center; gap: 8px; }
 .trial-steps button, .dialog-bar button {
@@ -91,7 +91,10 @@
 .trial-steps button:hover:enabled, .dialog-bar button:hover { background: var(--ink-low); color: var(--acid); }
 .trial-steps button:disabled { opacity: .35; cursor: default; }
 .trial-steps .chapter-step { padding-inline: 13px; margin-left: auto; }
+[data-mode="gallery"] .page-ticks { direction: rtl; }
 [data-mode="gallery"] .trial-next { order: -1; }
+.gallery-label { white-space: nowrap; }
+.sampler-layout:not([data-mode="gallery"]) .gallery-label { display: none; }
 .sampler-layout:not([data-mode="gallery"]) .trial-prev .icon { transform: rotate(180deg); }
 .panel-study { border-top: 1px solid var(--night-line); margin-top: 22px; }
 .panel-study > summary {
@@ -183,6 +186,9 @@ dialog:focus-visible { outline-offset: -3px; }
   .trial-steps button { font-size: 12px; }
   .page-ticks { margin: 0; }
   .position { font-size: 14px; }
+  .sampler-layout[data-mode="gallery"] .trial-progress { grid-template-columns: auto minmax(0,1fr); row-gap: 6px; }
+  .sampler-layout[data-mode="gallery"] .trial-steps { grid-column: 1 / -1; grid-row: 2; gap: 8px; }
+  .sampler-layout[data-mode="gallery"] .trial-steps button { flex: 1; }
   #image-viewer[open] { width: 100%; height: 94dvh; border-radius: 4px; }
   .dialog-bar { gap: 6px; padding-left: 12px; }
 }

@@ -411,6 +411,8 @@ class PrepareSponsorPagesTest(unittest.TestCase):
                 self.assertIn(f'<h1 id="comic-title">{html.escape(local["ticket_title"])}</h1>', home)
                 self.assertEqual(home.count('class="trial-page"'), 4)
                 self.assertIn(html.escape(local["chapter_boundary"]), home)
+                for action in ("next_page", "prev_page"):
+                    self.assertIn(f'<span class="gallery-label">{html.escape(local[action])}</span>', home)
                 for n in range(1, 14):
                     self.assertIn(f'data-caption="{html.escape(local[f"panel_{n}"])}"', home)
                 self.assertIn(f'data-next="{html.escape(local["next"])}"', home)
