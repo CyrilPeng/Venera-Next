@@ -31,6 +31,7 @@ class ComicCoverImage extends StatefulWidget {
     required this.builder,
     this.manager,
     this.enabled = true,
+    this.useListCover = false,
   });
   final String sourceKey;
   final String id;
@@ -39,6 +40,9 @@ class ComicCoverImage extends StatefulWidget {
   final Widget Function(ImageProvider) builder;
   final ComicCoverManager? manager;
   final bool enabled;
+  final bool useListCover;
+  ComicCoverIdentity get _identity =>
+      ComicCoverIdentity(sourceKey, id, listUrl: useListCover ? url : null);
   @override
   State<ComicCoverImage> createState() => _ComicCoverImageState();
 }
@@ -76,8 +80,7 @@ class _ComicCoverImageState extends State<ComicCoverImage>
   @override
   void didUpdateWidget(ComicCoverImage oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.id != widget.id ||
-        oldWidget.sourceKey != widget.sourceKey ||
+    if (oldWidget._identity != widget._identity ||
         oldWidget.manager != widget.manager ||
         oldWidget.enabled != widget.enabled) {
       _release();
@@ -132,10 +135,7 @@ class _ComicCoverImageState extends State<ComicCoverImage>
       return;
     }
     if (_lease != null) return;
-    _lease = manager.acquire(
-      ComicCoverIdentity(widget.sourceKey, widget.id),
-      widget.url,
-    );
+    _lease = manager.acquire(widget._identity, widget.url);
     _lease!.changes.addListener(_changed);
     _changed();
   }
@@ -178,7 +178,7 @@ class _ComicCoverImageState extends State<ComicCoverImage>
   @override
   Widget build(BuildContext context) {
     _schedule();
-    final identity = ComicCoverIdentity(widget.sourceKey, widget.id);
+    final identity = widget._identity;
     final image =
         !widget.enabled ||
             widget.sourceKey == 'local' ||

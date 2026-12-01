@@ -261,13 +261,7 @@ class _ReasonCover extends StatelessWidget {
         label: '${'Details'.tl}: ${comic.title}',
         child: InkWell(
           key: ValueKey('keyword-reasons-cover:${comic.sourceKey}:${comic.id}'),
-          onTap: () => openComicPage(
-            context: context,
-            id: comic.id,
-            sourceKey: comic.sourceKey,
-            cover: comic.cover,
-            title: comic.title,
-          ),
+          onTap: () => openComicPage(context: context, comic: comic),
           borderRadius: BorderRadius.circular(8),
           child: Container(
             width: _width,

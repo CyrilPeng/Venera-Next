@@ -16,17 +16,19 @@ import 'log.dart';
 
 @immutable
 class ComicCoverIdentity {
-  const ComicCoverIdentity(this.sourceKey, this.id);
+  const ComicCoverIdentity(this.sourceKey, this.id, {this.listUrl});
   final String sourceKey;
   final String id;
-  String get storageKey => jsonEncode([sourceKey, id]);
+  final String? listUrl;
+  String get storageKey => jsonEncode([sourceKey, id, ?listUrl]);
   @override
   bool operator ==(Object other) =>
       other is ComicCoverIdentity &&
       sourceKey == other.sourceKey &&
-      id == other.id;
+      id == other.id &&
+      listUrl == other.listUrl;
   @override
-  int get hashCode => Object.hash(sourceKey, id);
+  int get hashCode => Object.hash(sourceKey, id, listUrl);
 }
 
 class ComicCoverMetadata {
@@ -390,22 +392,25 @@ class ComicCoverManager {
       final pending = entry.pendingMetadata;
       entry.pendingMetadata = null;
       ComicCoverMetadata? metadata;
-      if (!force &&
-          pending != null &&
-          pending.receivedAt.add(freshness).isAfter(_now())) {
-        try {
-          pending.checkOwner?.call();
-          metadata = pending.value;
-        } on RequestCancelled {
-          // The current source or database must supply a fresh candidate.
+      if (entry.identity.listUrl == null) {
+        if (!force &&
+            pending != null &&
+            pending.receivedAt.add(freshness).isAfter(_now())) {
+          try {
+            pending.checkOwner?.call();
+            metadata = pending.value;
+          } on RequestCancelled {
+            // The current source or database must supply a fresh candidate.
+          }
         }
+        metadata ??= await runZoned(
+          () =>
+              scope.runToCompletion(() => _loadMetadata(entry.identity, scope)),
+          zoneValues: {_metadataZone: true},
+        );
       }
-      metadata ??= await runZoned(
-        () => scope.runToCompletion(() => _loadMetadata(entry.identity, scope)),
-        zoneValues: {_metadataZone: true},
-      );
       check();
-      final url = metadata?.url ?? entry.url;
+      final url = entry.identity.listUrl ?? metadata?.url ?? entry.url;
       if (url.isEmpty || url.startsWith('file://')) {
         throw const FormatException('Invalid cover URL');
       }
