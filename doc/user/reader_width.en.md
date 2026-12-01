@@ -25,7 +25,7 @@ In Continuous or Waterfall reading, right-clicking the blank side margins of a v
 
 In vertical Continuous or Waterfall mode, enable Crop white side borders in reader settings. It is off by default. Detection removes continuous near-white empty columns on the left and right so content can use more width; the top and bottom remain intact. Side margins and the width limit can still be used together with cropping.
 
-The detector checks each complete column and retains a buffer. Any distinct text or image pixel limits cropping at that edge. Tiny margins, margins wider than one quarter per side, blank pages, animated images, and images beyond the detection memory budget retain their original display. Some borders will consequently remain. Double-page splitting keeps the original center and half-page order.
+The detector checks each complete column and retains a buffer. Any distinct text or image pixel limits cropping at that edge. Tiny margins, margins wider than one quarter per side, blank pages, animated images, and images beyond the detection memory budget retain their original display. Some borders will consequently remain. With **Split dual pages** enabled, the reader splits at the spread’s original center. The right page appears on top by default. Enable **Swap split dual page order** to put the left page on top.
 
 JPEG compression artifacts, scan marks, and faint content can also limit cropping. A mark at the outermost edge can leave that side intact; a mark within a white margin limits cropping to the qualifying columns outside it. These differences between pages do not mean later pages skipped detection. The feature does not remove scan marks or ignore faint content.
 

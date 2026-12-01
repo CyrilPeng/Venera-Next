@@ -12,7 +12,7 @@
   <link rel="stylesheet" href="${root}site.css?v=ticket1">
   <script src="${root}language.js?v=reader1" defer></script>
   <link rel="stylesheet" href="${root}sampler.css?v=reader1">
-  <script src="${root}trial-reader.js?v=reader1" defer></script>
+  <script src="${root}trial-reader.js?v=reader2" defer></script>
   <script src="${root}sampler.js?v=reader1" defer></script>
   <script src="${root}home.js?v=ticket1" defer></script>
   <noscript><style>.deferred, .atlas-top { display: none !important; }</style></noscript>
@@ -94,7 +94,7 @@
         <header class="section-line"><h2 id="reading-title">${reading}</h2><a class="quiet-link" data-lightbox data-alt="${tablet_alt}" href="${root}assets/ticket-tablet.webp"><svg class="icon" aria-hidden="true"><use href="#i-zoom"/></svg> ${tablet}</a></header>
         <div class="workbench">
           <figure class="proof">
-            <div class="proof-view" tabindex="0" role="region" aria-label="${spread_region}">
+            <div class="proof-view" tabindex="0" role="region" aria-label="${spread_region}" aria-describedby="split-help">
               <div class="proof-track">
                 <img class="spread-original" src="${root}assets/ticket-2.webp" width="1536" height="1024" alt="${spread_alt}" loading="lazy">
                 <div class="strip-half first" role="img" aria-label="${right}" data-right="${right}" data-left="${left}"><img src="${root}assets/ticket-2.webp" width="1536" height="1024" alt="" loading="lazy"></div>
@@ -106,7 +106,7 @@
           <div class="controls">
             <fieldset class="split-options">
               <legend>${split}</legend>
-              <p>${split_help}</p>
+              <p id="split-help">${split_help}</p>
               <div class="segment">
                 <label><input type="radio" name="split" value="whole" checked><span>${spread}</span></label>
                 <label><input type="radio" name="split" value="split"><span>${split_both}</span></label>
@@ -280,12 +280,12 @@
     </header>
     <div class="trial-window" id="trial-window" tabindex="0" role="region" aria-label="${sample_label}" aria-describedby="mode-hint toolbar-help" aria-keyshortcuts="H">
       <div class="trial-strip">
-        <div class="chapter-edge" data-direction="previous" hidden>
+        <div class="chapter-edge" data-direction="previous" data-hint="${hint_continuous_previous}" hidden>
           <button type="button" class="chapter-step"><svg class="icon" aria-hidden="true"><use href="#i-down"/></svg>${prev_chapter}</button>
           <span class="pull-cue" role="status" data-pull="${pull_previous}" data-release="${release_previous}">${pull_previous}</span>
         </div>
         $trial_pages
-        <div class="chapter-edge" data-direction="next" hidden>
+        <div class="chapter-edge" data-direction="next" data-hint="${hint_continuous_next}" hidden>
           <button type="button" class="chapter-step"><svg class="icon" aria-hidden="true"><use href="#i-down"/></svg>${next_chapter}</button>
           <span class="pull-cue" role="status" data-pull="${pull_next}" data-release="${release_next}">${pull_next}</span>
         </div>
@@ -310,7 +310,7 @@
           <svg class="icon" aria-hidden="true"><use href="#i-left"/></svg><span class="gallery-label">${next_page}</span>
         </button>
       </div>
-      <p id="mode-hint" data-waterfall="${hint_waterfall}" data-continuous="${hint_continuous}" data-gallery="${hint_gallery}">${hint_waterfall}</p>
+      <p id="mode-hint" data-waterfall="${hint_waterfall}" data-gallery="${hint_gallery}">${hint_waterfall}</p>
     </footer>
     <p class="sr-only" id="toolbar-help">${toolbar_help}</p>
   </dialog>

@@ -118,7 +118,6 @@ function initTrialReader(dialog, openDialog) {
     cancelPull();
     pointer = null;
     dialog.dataset.mode = mode;
-    hint.textContent = hint.dataset[mode];
     radios.forEach(r => { r.checked = r.value === mode; });
     const chapter = pages[index].dataset.chapter;
     pages.forEach((p, i) => {
@@ -129,6 +128,7 @@ function initTrialReader(dialog, openDialog) {
       const atNext = edge.dataset.direction === 'next';
       edge.hidden = mode !== 'continuous' || (atNext ? chapter !== '1' : chapter !== '2');
     }
+    hint.textContent = edges.find(edge => !edge.hidden)?.dataset.hint ?? hint.dataset[mode];
     previous.querySelector('use').setAttribute('href', mode === 'gallery' ? '#i-right' : '#i-down');
     next.querySelector('use').setAttribute('href', mode === 'gallery' ? '#i-left' : '#i-down');
     updateProgress();

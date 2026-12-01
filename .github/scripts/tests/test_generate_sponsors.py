@@ -414,6 +414,9 @@ class PrepareSponsorPagesTest(unittest.TestCase):
                 self.assertEqual(home.count('class="trial-page"'), 4)
                 for message in ("chapter_boundary", "compare_modes", "release_next", "release_previous"):
                     self.assertIn(html.escape(local[message]), reader)
+                for direction in ("next", "previous"):
+                    hint = html.escape(local[f"hint_continuous_{direction}"])
+                    self.assertIn(f'data-direction="{direction}" data-hint="{hint}"', reader)
                 for action in ("next_page", "prev_page"):
                     self.assertIn(f'<span class="gallery-label">{html.escape(local[action])}</span>', home)
                 for n in range(1, 14):
