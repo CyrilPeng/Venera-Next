@@ -26,15 +26,10 @@
 
   function updateLinks() {
     const reader = document.querySelector('#web-reader');
-    const sampler = document.querySelector('#sampler');
     const study = document.querySelector('#panels');
     for (const link of links) {
       const target = new URL(link.href);
       target.hash = location.hash;
-      if (sampler?.dataset.sheet) {
-        target.searchParams.set('sheet', sampler.dataset.sheet);
-        target.searchParams.set('mode', sampler.dataset.mode);
-      }
       if (study?.open && Number(reader.dataset.panel) > 0) target.searchParams.set('panel', reader.dataset.panel);
       else target.searchParams.delete('panel');
       if (study?.open && reader.dataset.mode === 'whole') target.searchParams.set('view', 'page');

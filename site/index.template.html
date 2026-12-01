@@ -10,11 +10,12 @@
   $alternate_links
   <link rel="icon" href="${root}assets/icon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="${root}site.css?v=ticket1">
-  <script src="${root}language.js?v=ticket1" defer></script>
-  <link rel="stylesheet" href="${root}sampler.css?v=ticket2">
-  <script src="${root}sampler.js?v=ticket1" defer></script>
+  <script src="${root}language.js?v=reader1" defer></script>
+  <link rel="stylesheet" href="${root}sampler.css?v=reader1">
+  <script src="${root}trial-reader.js?v=reader1" defer></script>
+  <script src="${root}sampler.js?v=reader1" defer></script>
   <script src="${root}home.js?v=ticket1" defer></script>
-  <noscript><style>.deferred, .atlas-top, .sampler-js { display: none !important; }</style></noscript>
+  <noscript><style>.deferred, .atlas-top { display: none !important; }</style></noscript>
 </head>
 <body>
   <a class="skip" href="#main">${skip}</a>
@@ -27,42 +28,10 @@
           <div class="reader-title"><span class="reader-label"><svg class="icon" aria-hidden="true"><use href="#i-book"/></svg> ${sample_label}</span><h1 id="comic-title">${ticket_title}</h1></div>
           <a class="manuscript sample-original" data-lightbox href="${root}assets/ticket-2.webp" data-alt="${page_alt_2}"><svg class="icon" aria-hidden="true"><use href="#i-zoom"/></svg> ${original}</a>
         </header>
-        <div class="sampler-poster">
+        <a class="sampler-poster" href="${root}downloads/spring-ticket.cbz" download="${sample_filename}" aria-labelledby="launch-label">
           <img src="${root}assets/ticket-2.webp" width="1536" height="1024" alt="${page_alt_2}" fetchpriority="high">
-          <button class="launch sampler-js" type="button" aria-haspopup="dialog" hidden><svg class="icon" aria-hidden="true"><use href="#i-book"/></svg> ${enter_trial} <span class="launch-mode"></span></button>
-        </div>
-        <noscript><a class="manuscript" href="${root}downloads/spring-ticket.cbz" download="${sample_filename}"><svg class="icon" aria-hidden="true"><use href="#i-download"/></svg> ${sample_title}</a></noscript>
-        <div id="sampler-dock">
-          <div class="sampler-layout sampler-js" id="trial-controls" hidden data-progress="${progress_pattern}">
-            <div class="trial-window" tabindex="0" role="region" aria-label="${sample_label}" aria-describedby="mode-hint" id="trial-window">
-              <div class="trial-strip">
-                $trial_pages
-              </div>
-            </div>
-            <aside class="trial-tools">
-              <fieldset class="mode-picker">
-                <legend>${reading_mode}</legend>
-                <label><input type="radio" name="mode" value="waterfall" checked><span><svg class="icon" aria-hidden="true"><use href="#i-flow"/></svg> ${mode_waterfall}</span></label>
-                <label><input type="radio" name="mode" value="continuous"><span><svg class="icon" aria-hidden="true"><use href="#i-continuous"/></svg> ${mode_continuous}</span></label>
-                <label><input type="radio" name="mode" value="gallery"><span><svg class="icon" aria-hidden="true"><use href="#i-gallery"/></svg> ${mode_gallery}</span></label>
-              </fieldset>
-              <p id="mode-hint" data-waterfall="${hint_waterfall}" data-continuous="${hint_continuous}" data-gallery="${hint_gallery}">${hint_waterfall}</p>
-              <div class="trial-progress">
-                <output class="position" aria-live="polite" aria-atomic="true"></output>
-                <div class="page-ticks" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
-                <div class="trial-steps">
-                  <button type="button" class="trial-prev" aria-label="${prev_page}" title="${prev_page}">
-                    <span class="gallery-label">${prev_page}</span><svg class="icon" aria-hidden="true"><use href="#i-right"/></svg>
-                  </button>
-                  <button type="button" class="trial-next" aria-label="${next_page}" title="${next_page}">
-                    <svg class="icon" aria-hidden="true"><use href="#i-left"/></svg><span class="gallery-label">${next_page}</span>
-                  </button>
-                  <button type="button" class="chapter-step" hidden data-next="${next_chapter}" data-prev="${prev_chapter}"></button>
-                </div>
-              </div>
-            </aside>
-          </div>
-        </div>
+          <span class="launch"><svg class="icon" aria-hidden="true"><use href="#i-download"/></svg><span id="launch-label" data-open="${enter_trial}">${download} · CBZ</span></span>
+        </a>
         <details class="panel-study" id="panels">
           <summary><svg class="icon" aria-hidden="true"><use href="#i-map"/></svg> <strong>${panel_study}</strong><span>${comic_title}</span></summary>
       <div class="reader" id="web-reader">
@@ -303,8 +272,47 @@
       </details>
     </div>
   </footer>
-  <dialog id="mobile-trial" aria-labelledby="mobile-title">
-    <header class="dialog-bar"><strong id="mobile-title">${ticket_title}</strong><button type="button" class="dialog-close" aria-label="${close}" title="${close}"><svg class="icon" aria-hidden="true"><use href="#i-close"/></svg></button></header>
+  <dialog id="trial-reader" aria-labelledby="trial-title" data-progress="${progress_pattern}" data-mode="waterfall">
+    <header class="dialog-bar trial-bar">
+      <div class="book-heading"><strong id="trial-title">${ticket_title}</strong><span class="chapter-name" data-pattern="${chapter_pattern}"></span></div>
+      <button type="button" class="compare-mode" hidden><svg class="icon" aria-hidden="true"><use href="#i-back"/></svg><span>${compare_modes}</span></button>
+      <button type="button" class="dialog-close" aria-label="${close}" title="${close}"><svg class="icon" aria-hidden="true"><use href="#i-close"/></svg></button>
+    </header>
+    <div class="trial-window" id="trial-window" tabindex="0" role="region" aria-label="${sample_label}" aria-describedby="mode-hint toolbar-help" aria-keyshortcuts="H">
+      <div class="trial-strip">
+        <div class="chapter-edge" data-direction="previous" hidden>
+          <button type="button" class="chapter-step"><svg class="icon" aria-hidden="true"><use href="#i-down"/></svg>${prev_chapter}</button>
+          <span class="pull-cue" role="status" data-pull="${pull_previous}" data-release="${release_previous}">${pull_previous}</span>
+        </div>
+        $trial_pages
+        <div class="chapter-edge" data-direction="next" hidden>
+          <button type="button" class="chapter-step"><svg class="icon" aria-hidden="true"><use href="#i-down"/></svg>${next_chapter}</button>
+          <span class="pull-cue" role="status" data-pull="${pull_next}" data-release="${release_next}">${pull_next}</span>
+        </div>
+      </div>
+    </div>
+    <footer class="trial-tools">
+      <div class="trial-progress">
+        <output class="position" aria-live="polite" aria-atomic="true"></output>
+        <div class="page-ticks" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+      </div>
+      <fieldset class="mode-picker">
+        <legend class="sr-only">${reading_mode}</legend>
+        <label><input type="radio" name="mode" value="waterfall" checked><span><svg class="icon" aria-hidden="true"><use href="#i-flow"/></svg> ${mode_waterfall}</span></label>
+        <label><input type="radio" name="mode" value="continuous"><span><svg class="icon" aria-hidden="true"><use href="#i-continuous"/></svg> ${mode_continuous}</span></label>
+        <label><input type="radio" name="mode" value="gallery"><span><svg class="icon" aria-hidden="true"><use href="#i-gallery"/></svg> ${mode_gallery}</span></label>
+      </fieldset>
+      <div class="trial-steps">
+        <button type="button" class="trial-prev" aria-label="${prev_page}" title="${prev_page}">
+          <span class="gallery-label">${prev_page}</span><svg class="icon" aria-hidden="true"><use href="#i-right"/></svg>
+        </button>
+        <button type="button" class="trial-next" aria-label="${next_page}" title="${next_page}">
+          <svg class="icon" aria-hidden="true"><use href="#i-left"/></svg><span class="gallery-label">${next_page}</span>
+        </button>
+      </div>
+      <p id="mode-hint" data-waterfall="${hint_waterfall}" data-continuous="${hint_continuous}" data-gallery="${hint_gallery}">${hint_waterfall}</p>
+    </footer>
+    <p class="sr-only" id="toolbar-help">${toolbar_help}</p>
   </dialog>
   <dialog id="image-viewer" aria-labelledby="image-caption">
     <header class="dialog-bar"><span id="image-caption"></span>

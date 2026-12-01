@@ -50,6 +50,7 @@ STATIC_SITE_FILES = {
         "home.js",
         "language.js",
         "sampler.js",
+        "trial-reader.js",
         "sampler.css",
         "assets/ticket-1.webp",
         "assets/ticket-2.webp",

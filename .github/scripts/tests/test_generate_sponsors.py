@@ -311,7 +311,7 @@ class PrepareSponsorPagesTest(unittest.TestCase):
             "assets/library-phone.webp", "assets/manga-spread.webp", "assets/spread-whole.webp",
             "assets/spread-split.webp", "assets/red-fuji.webp", "assets/great-wave.webp",
             "downloads/hokusai-sample.cbz",
-            "sampler.js", "sampler.css", "downloads/spring-ticket.cbz",
+            "sampler.js", "trial-reader.js", "sampler.css", "downloads/spring-ticket.cbz",
             "assets/ticket-1.webp", "assets/ticket-2.webp", "assets/ticket-3.webp", "assets/ticket-4.webp",
             "assets/ticket-cover.webp", "assets/ticket-library.webp", "assets/ticket-phone.webp", "assets/ticket-tablet.webp",
         })
@@ -409,8 +409,11 @@ class PrepareSponsorPagesTest(unittest.TestCase):
                     for tag in (*sponsors.LANGUAGES, "x-default"):
                         self.assertIn(f'rel="alternate" hreflang="{tag}"', document)
                 self.assertIn(f'<h1 id="comic-title">{html.escape(local["ticket_title"])}</h1>', home)
+                reader = home.split('<dialog id="trial-reader"', 1)[1].split('</dialog>', 1)[0]
+                self.assertEqual(reader.count('class="trial-page"'), 4)
                 self.assertEqual(home.count('class="trial-page"'), 4)
-                self.assertIn(html.escape(local["chapter_boundary"]), home)
+                for message in ("chapter_boundary", "compare_modes", "release_next", "release_previous"):
+                    self.assertIn(html.escape(local[message]), reader)
                 for action in ("next_page", "prev_page"):
                     self.assertIn(f'<span class="gallery-label">{html.escape(local[action])}</span>', home)
                 for n in range(1, 14):

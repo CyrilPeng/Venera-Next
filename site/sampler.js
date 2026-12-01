@@ -1,21 +1,22 @@
 (() => {
   const query = new URLSearchParams(location.search);
-  const narrow = matchMedia('(max-width: 700px)');
   const reduced = matchMedia('(prefers-reduced-motion: reduce)');
-  const mobile = document.querySelector('#mobile-trial');
+  const trial = document.querySelector('#trial-reader');
   const viewer = document.querySelector('#image-viewer');
   let activeDialog;
   let opener;
-  let afterClose;
+  let beforeClose;
+  let homeScroll;
   let waitingForBack = false;
 
   function closeDialog() {
     if (!activeDialog) return;
+    beforeClose?.();
     activeDialog.close();
     activeDialog = null;
     document.documentElement.classList.remove('dialog-open');
-    afterClose?.();
     opener?.focus({ preventScroll: true });
+    window.scrollTo({ ...homeScroll, behavior: 'instant' });
     waitingForBack = false;
   }
 
@@ -27,14 +28,15 @@
     } else closeDialog();
   }
 
-  function openDialog(dialog, trigger, cleanup) {
+  function openDialog(dialog, trigger, { focus, cleanup, url = location.href, restore = false } = {}) {
     activeDialog = dialog;
     opener = trigger;
-    afterClose = cleanup;
+    beforeClose = cleanup;
+    homeScroll = { top: scrollY, left: scrollX };
+    if (!restore) history.pushState({ ...history.state, siteDialog: dialog.id }, '', url);
     dialog.showModal();
-    dialog.querySelector('.dialog-close').focus({ preventScroll: true });
+    (focus || dialog.querySelector('.dialog-close')).focus({ preventScroll: true });
     document.documentElement.classList.add('dialog-open');
-    history.pushState({ ...history.state, siteDialog: dialog.id }, '');
   }
 
   // Each opening owns one history entry, so the system Back action closes it.
@@ -42,14 +44,14 @@
     if (activeDialog && history.state?.siteDialog !== activeDialog.id) closeDialog();
   });
   function clearStaleEntry() {
-    if (activeDialog || !history.state?.siteDialog) return;
+    if (activeDialog || !history.state?.siteDialog || history.state.siteDialog === trial.id) return;
     const state = { ...history.state };
     delete state.siteDialog;
     history.replaceState(state, '');
   }
   window.addEventListener('pageshow', clearStaleEntry);
   window.addEventListener('popstate', clearStaleEntry);
-  for (const dialog of [viewer, mobile]) {
+  for (const dialog of [viewer, trial]) {
     dialog.querySelector('.dialog-close').addEventListener('click', dismiss);
     dialog.addEventListener('cancel', event => { event.preventDefault(); dismiss(); });
     dialog.addEventListener('click', event => {
@@ -89,170 +91,29 @@
     openDialog(viewer, link);
   });
 
-  const sampler = document.querySelector('#sampler');
-  const dock = document.querySelector('#sampler-dock');
-  const controls = document.querySelector('#trial-controls');
-  const windowEl = controls.querySelector('.trial-window');
-  const pages = [...controls.querySelectorAll('.trial-page')];
-  const radios = [...controls.querySelectorAll('[name="mode"]')];
-  const hint = controls.querySelector('#mode-hint');
-  const previous = controls.querySelector('.trial-prev');
-  const next = controls.querySelector('.trial-next');
-  const chapter = controls.querySelector('.chapter-step');
-  const output = controls.querySelector('.position');
-  const ticks = [...controls.querySelectorAll('.page-ticks i')];
-  const original = sampler.querySelector('.sample-original');
-  const poster = sampler.querySelector('.sampler-poster img');
-  const launch = sampler.querySelector('.launch');
-  const requested = Number(query.get('sheet'));
-  let index = Number.isInteger(requested) && requested >= 1 && requested <= pages.length ? requested - 1 : 1;
-  let mode = radios.find(radio => radio.value === query.get('mode'))?.value || 'waterfall';
-  let nearBoundary = !query.has('sheet') && mode === 'waterfall';
-  let fraction = .5;
-  let scrollFrame;
-  let renderedIndex, renderedMode;
-
-  function updateProgress() {
-    if (index === renderedIndex && mode === renderedMode) return;
-    renderedIndex = index;
-    renderedMode = mode;
-    const page = pages[index];
-    const currentChapter = page.dataset.chapter;
-    const inChapter = pages.filter(item => item.dataset.chapter === currentChapter);
-    const label = controls.dataset.progress.replace('{chapter}', currentChapter)
-      .replace('{page}', page.dataset.page).replace('{total}', inChapter.length);
-    if (output.value !== label) output.value = label;
-    ticks.forEach((tick, i) => tick.classList.toggle('current', i === index));
-    sampler.dataset.sheet = String(index + 1);
-    sampler.dataset.mode = mode;
-    launch.querySelector('.launch-mode').textContent = radios.find(radio => radio.value === mode).nextElementSibling.textContent.trim();
-    const image = page.querySelector('img');
-    original.href = image.src;
-    original.dataset.alt = image.alt;
-    if (poster.src !== image.src) { poster.src = image.src; poster.alt = image.alt; }
-    previous.disabled = index === 0 || (mode === 'continuous' && page === inChapter[0]);
-    next.disabled = index === pages.length - 1 || (mode === 'continuous' && page === inChapter.at(-1));
-    chapter.hidden = mode !== 'continuous';
-    chapter.textContent = currentChapter === '1' ? chapter.dataset.next : chapter.dataset.prev;
-  }
-
-  function readVisible() {
-    if (mode === 'gallery' || !windowEl.clientHeight) return;
-    const center = windowEl.getBoundingClientRect().top + windowEl.clientHeight / 2;
-    let distance = Infinity;
-    for (const [i, page] of pages.entries()) {
-      if (page.hidden) continue;
-      const rect = page.getBoundingClientRect();
-      const gap = Math.max(rect.top - center, center - rect.bottom, 0);
-      if (gap < distance) {
-        distance = gap;
-        index = i;
-        fraction = Math.max(0, Math.min(1, (center - rect.top) / rect.height));
-      }
-    }
-    updateProgress();
-  }
-
-  function positionPage() {
-    if (!windowEl.clientHeight || mode === 'gallery') return;
-    const page = pages[index];
-    const pageTop = page.getBoundingClientRect().top - windowEl.getBoundingClientRect().top + windowEl.scrollTop;
-    const offset = nearBoundary ? page.offsetHeight - windowEl.clientHeight + 12 :
-      page.offsetHeight * fraction - windowEl.clientHeight / 2;
-    windowEl.scrollTop = pageTop + offset;
-    nearBoundary = false;
-    readVisible();
-  }
-
-  function render() {
-    controls.dataset.mode = mode;
-    hint.textContent = hint.dataset[mode];
-    radios.forEach(radio => { radio.checked = radio.value === mode; });
-    pages.forEach((page, i) => {
-      page.hidden = mode === 'gallery' ? i !== index :
-        mode === 'continuous' && page.dataset.chapter !== pages[index].dataset.chapter;
-    });
-    controls.querySelector('.chapter-boundary').hidden = mode !== 'waterfall';
-    previous.querySelector('use').setAttribute('href', mode === 'gallery' ? '#i-right' : '#i-down');
-    next.querySelector('use').setAttribute('href', mode === 'gallery' ? '#i-left' : '#i-down');
-    updateProgress();
-    positionPage();
-  }
-
-  function moveTo(i) {
-    const forward = i > index;
-    index = i;
-    nearBoundary = false;
-    fraction = .5;
-    render();
-    if (mode === 'gallery' && !reduced.matches && pages[i].animate) {
-      pages[i].animate([{ transform: 'translateX(' + (forward ? '-3%' : '3%') + ')', opacity: .8 }, { transform: 'none', opacity: 1 }],
-        { duration: 170, easing: 'ease-out' });
-    }
-  }
-  function step(forward) {
-    if (!(forward ? next : previous).disabled) moveTo(index + (forward ? 1 : -1));
-  }
-  previous.addEventListener('click', () => step(false));
-  next.addEventListener('click', () => step(true));
-  chapter.addEventListener('click', () => moveTo(pages[index].dataset.chapter === '1' ? 2 : 1));
-  controls.querySelector('.mode-picker').addEventListener('change', event => {
-    readVisible();
-    mode = event.target.value;
-    render();
-  });
-  windowEl.addEventListener('scroll', () => {
-    cancelAnimationFrame(scrollFrame);
-    scrollFrame = requestAnimationFrame(readVisible);
-  }, { passive: true });
-  windowEl.addEventListener('keydown', event => {
-    if (mode !== 'gallery' || event.altKey || event.ctrlKey || event.metaKey) return;
-    if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
-      event.preventDefault();
-      step(event.key === 'ArrowLeft');
-    }
-  });
-  let touch;
-  windowEl.addEventListener('pointerdown', event => {
-    if (mode !== 'gallery' || !event.isPrimary || event.button) return;
-    touch = { id: event.pointerId, x: event.clientX, y: event.clientY };
-    windowEl.setPointerCapture(event.pointerId);
-  });
-  windowEl.addEventListener('pointerup', event => {
-    if (touch?.id !== event.pointerId) return;
-    const dx = event.clientX - touch.x, dy = event.clientY - touch.y;
-    touch = null;
-    if (Math.abs(dx) >= 32 && Math.abs(dx) > Math.abs(dy) * 1.25) step(dx > 0);
-  });
-  windowEl.addEventListener('pointercancel', () => { touch = null; });
-
-  const supportsDialog = typeof mobile.showModal === 'function';
-  function adapt() {
-    const detached = narrow.matches && supportsDialog;
-    if (!detached && mobile.open) dismiss();
-    sampler.classList.toggle('pocket', detached);
-    launch.hidden = !detached;
-    controls.hidden = detached && !mobile.open;
-    if (!controls.hidden) positionPage();
-  }
-  launch.addEventListener('click', () => {
-    mobile.append(controls);
-    controls.hidden = false;
-    openDialog(mobile, launch, () => {
-      dock.append(controls);
-      adapt();
-    });
-    positionPage();
-  });
-  narrow.addEventListener('change', adapt);
-  sampler.classList.add('interactive');
-  render();
-  adapt();
-  if ('ResizeObserver' in window) new ResizeObserver(positionPage).observe(windowEl);
-
   const study = document.querySelector('#panels');
-  if (query.has('panel') || query.get('view') === 'page' || location.hash === '#panels') study.open = true;
-  if (study.open && !location.hash && !query.has('sheet')) study.scrollIntoView({ behavior: 'instant' });
+  const panelLink = query.has('panel') || query.get('view') === 'page' || location.hash === '#panels';
+  if (panelLink) study.open = true;
+  if (study.open && !location.hash) study.scrollIntoView({ behavior: 'instant' });
+
+  if (typeof trial.showModal === 'function') {
+    const openReader = initTrialReader(trial, openDialog);
+    const readerLink = query.has('sheet') || query.has('mode');
+    if (readerLink && !panelLink && (!location.hash || location.hash === '#sampler')) {
+      // A shared page needs a homepage entry underneath it; reloading an open reader already has one.
+      const restore = history.state?.siteDialog === trial.id;
+      if (!restore) {
+        const home = new URL(location.href);
+        home.searchParams.delete('sheet');
+        home.searchParams.delete('mode');
+        history.replaceState(history.state, '', home);
+      }
+      openReader(restore);
+    }
+    window.addEventListener('popstate', () => {
+      if (!activeDialog && history.state?.siteDialog === trial.id) openReader(true);
+    });
+  }
 
   // Interpolate only the cover, between its measured position in the app capture
   // and the matching download thumbnail. The screenshot and link remain usable.
