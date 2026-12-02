@@ -4,6 +4,7 @@ import sys
 import tempfile
 import unittest
 from contextlib import redirect_stdout
+from datetime import datetime, timezone
 from html.parser import HTMLParser
 from io import BytesIO, StringIO
 from pathlib import Path
@@ -17,6 +18,7 @@ SCRIPT_DIR = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(SCRIPT_DIR))
 
 import generate_sponsors as sponsors  # noqa: E402
+import sponsor_identity_state as identities  # noqa: E402
 
 
 class PageReferences(HTMLParser):
@@ -47,6 +49,42 @@ def _monthly(
     if status == "historical":
         item["endedAt"] = "2026-06-01"
     return item
+
+
+def _acknowledgement(
+    name: str, account: str, started: str, *, acknowledgement="individual",
+    emphasis="normal", placement="regular", status="active", kind="monthly",
+) -> dict:
+    return {
+        "accountKey": identities.account_key(account, "test-identity"),
+        "name": name, "acknowledgement": acknowledgement,
+        "emphasis": emphasis, "placement": placement, "status": status, "kind": kind,
+        "firstSupportedAt": int(datetime.fromisoformat(started).replace(tzinfo=timezone.utc).timestamp()),
+    }
+
+
+def _identity_account(record: dict) -> dict:
+    return {"key": record["accountKey"], **{
+        field: record[field] for field in (
+            "name", "acknowledgement", "emphasis", "firstSupportedAt", "kind"
+        )
+    }}
+
+
+def _display_payload(*records: dict, baseline=None, hidden=()) -> dict:
+    hidden_accounts = [{**_identity_account(record), "name": None} for record in hidden]
+    keys = [record["accountKey"] for record in hidden]
+    state = identities.sign_state(
+        [_identity_account(record) for record in records] + hidden_accounts,
+        "test-identity", hidden_keys=keys,
+    )
+    return {
+        "schemaVersion": 2, "sponsors": list(records),
+        "identityState": state,
+        "publishedIdentityState": identities.seal_state(state, "test-identity"),
+        "baselineAccounts": None if baseline is None else [_identity_account(record) for record in baseline],
+        "revokedAccountKeys": keys,
+    }
 
 
 class GenerateSponsorsTest(unittest.TestCase):
@@ -96,11 +134,11 @@ class GenerateSponsorsTest(unittest.TestCase):
 
         self.assertEqual(
             [item.name for item in sections.featured],
-            ["Higher featured", "Earlier featured"],
+            ["Earlier featured", "Higher featured"],
         )
         self.assertEqual(
             [item.name for item in sections.current],
-            ["Earlier current", "Later current"],
+            ["Earlier featured", "Higher featured", "Earlier current", "Later current"],
         )
         self.assertEqual(
             [item.name for item in sections.historical],
@@ -109,7 +147,7 @@ class GenerateSponsorsTest(unittest.TestCase):
 
         public = json.loads(sponsors.render_public_json(sections))
         self.assertEqual(public["schemaVersion"], 2)
-        self.assertEqual(public["sections"]["featured"][0]["name"], "Higher featured")
+        self.assertEqual(public["sections"]["featured"][0]["name"], "Earlier featured")
         self.assertEqual(
             public["sections"]["love"],
             [
@@ -160,7 +198,7 @@ class GenerateSponsorsTest(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     sponsors.parse_source(payload)
 
-    def test_site_escapes_nicknames_and_keeps_love_sponsors_in_a_foldout(self) -> None:
+    def test_site_escapes_nicknames_and_uses_amount_free_tabs(self) -> None:
         payload = {
             "schemaVersion": 1,
             "sponsors": [
@@ -182,15 +220,21 @@ class GenerateSponsorsTest(unittest.TestCase):
         sections = sponsors.build_sections(sponsors.parse_source(payload))
 
         page = sponsors.render_sponsors_html(sections)
-        self.assertIn("<h2>置顶赞助</h2>", page)
-        self.assertIn("<h2>当前赞助者</h2>", page)
-        self.assertIn("<h2>历史赞助者</h2>", page)
-        self.assertIn('👑 <a href="https://example.com"><strong>Featured Studio</strong></a>', page)
+        self.assertNotIn("置顶赞助", page)
+        self.assertIn("<h2>当前</h2>", page)
+        self.assertIn("<h2>历史</h2>", page)
+        self.assertIn('<li><strong>Featured Studio</strong></li>', page)
         self.assertIn("<strong>Past Supporter</strong>", page)
-        love_section = page.split("<details>", 1)[1].split("</details>", 1)[0]
-        self.assertIn("<summary>¥10/月爱心赞助（1）</summary>", love_section)
-        self.assertIn("Love &lt;Supporter&gt;", love_section)
+        self.assertIn('role="tablist"', page)
+        self.assertIn('id="collective-tab"', page)
+        self.assertIn("集体鸣谢", page)
+        self.assertIn("搜索昵称", page)
+        self.assertIn("Love &lt;Supporter&gt;", page)
+        self.assertIn('"Love \\u003cSupporter\\u003e"', page)
         self.assertNotIn("Love <Supporter>", page)
+        self.assertNotIn("👑", page)
+        self.assertNotIn("¥", page)
+        self.assertNotIn("https://example.com", page)
 
         readme = (
             "before\n"
@@ -200,13 +244,15 @@ class GenerateSponsorsTest(unittest.TestCase):
             "after\n"
         )
         featured = sponsors.render_readme_featured(sections)
-        featured_en = sponsors.render_readme_featured(sections, "Featured sponsors")
+        featured_en = sponsors.render_readme_featured(sections, "Individual thanks")
         first = sponsors.replace_marked_block(readme, featured)
         second = sponsors.replace_marked_block(first, featured)
         self.assertEqual(first, second)
         self.assertEqual(first.count("Featured Studio"), 1)
-        self.assertIn("<sub>置顶赞助</sub>", featured)
-        self.assertIn("<sub>Featured sponsors</sub>", featured_en)
+        self.assertIn("<sub>单独鸣谢</sub>", featured)
+        self.assertIn("<sub>Individual thanks</sub>", featured_en)
+        self.assertNotIn("👑", featured)
+        self.assertNotIn("https://example.com", featured)
 
     def test_readme_updates_only_include_changed_promotions(self) -> None:
         source = sponsors.parse_source({
@@ -243,6 +289,48 @@ class GenerateSponsorsTest(unittest.TestCase):
                     self.assertNotIn("Featured Studio", content)
                     self.assertIn(sponsors.README_START + "\n" + sponsors.README_END, content)
 
+    def test_new_feed_has_only_nicknames_and_display_attributes(self):
+        records = [
+            _acknowledgement("Earlier regular", "ordinary", "2024-01-01"),
+            _acknowledgement("Later pinned", "pinned-b", "2026-01-01", emphasis="bold", placement="pinned"),
+            _acknowledgement("Earlier pinned", "pinned-a", "2025-01-01", emphasis="bold", placement="pinned"),
+            _acknowledgement("Past bold", "past", "2023-01-01", emphasis="bold", status="historical"),
+            _acknowledgement("Small one-time", "small", "2022-01-01", acknowledgement="collective", status="historical", kind="oneTime"),
+        ]
+        sections = sponsors.build_sections(sponsors.parse_source(_display_payload(*records)))
+        new = json.loads(sponsors.render_display_json(sections))
+        self.assertEqual(new["schemaVersion"], 3)
+        self.assertEqual(set(new["sections"]), {"current", "historical", "collective"})
+        self.assertEqual([record["name"] for record in new["sections"]["current"]],
+                         ["Earlier pinned", "Later pinned", "Earlier regular"])
+        for section in new["sections"].values():
+            for record in section:
+                self.assertEqual(set(record), {"name", "emphasis", "placement"})
+        old = json.loads(sponsors.render_public_json(sections))
+        self.assertEqual(old["sections"]["love"], [{"name": "Small one-time", "tier": 10, "kind": "oneTime"}])
+        self.assertTrue(all(record["tier"] in {30, 80, 200} for record in old["sponsors"]))
+        self.assertNotIn("Small one-time", [record["name"] for record in old["sponsors"]])
+
+    def test_new_source_rejects_duplicate_ids_and_invalid_pinning(self):
+        record = _acknowledgement("Name", "account", "2026-01-01")
+        invalid = [
+            {"schemaVersion": 2, "sponsors": [record, record]},
+            _display_payload({**record, "placement": "pinned"}),
+            _display_payload({**record, "placement": "pinned", "emphasis": "bold", "status": "historical"}),
+            {"schemaVersion": 2, "sponsors": [{**record, "tier": 80}]},
+        ]
+        for payload in invalid:
+            with self.subTest(payload=payload), self.assertRaises(ValueError):
+                sponsors.parse_source(payload)
+
+    def test_collective_json_cannot_break_out_of_its_script_element(self):
+        name = '</script><img src=x onerror="alert(1)">'
+        record = _monthly(name, 10, "2026-01-01")
+        page = sponsors.render_sponsors_html(sponsors.build_sections(sponsors.parse_source({"schemaVersion": 1, "sponsors": [record]})))
+        self.assertNotIn(name, page)
+        self.assertIn('\\u003c/script\\u003e', page)
+        self.assertIn(html.escape(name), page)
+
 
 class PrepareSponsorPagesTest(unittest.TestCase):
     def setUp(self) -> None:
@@ -254,6 +342,7 @@ class PrepareSponsorPagesTest(unittest.TestCase):
         self.legacy = self.directory / "sponsors.json"
         self.enterContext(patch.object(sponsors, "LEGACY_PATH", self.legacy))
         self.enterContext(patch.object(sponsors, "README_LABELS", {}))
+        self.enterContext(patch.dict(sponsors.os.environ, {"AFDIAN_IDENTITY_SECRET": "test-identity"}))
         self.enterContext(redirect_stdout(StringIO()))
         self.record = _monthly("Love supporter", 10, "2026-01-01")
         self.legacy.write_text(self.catalog(self.record), encoding="utf-8")
@@ -275,6 +364,7 @@ class PrepareSponsorPagesTest(unittest.TestCase):
             files[prefix + "index.html"] = sponsors.render_home_html(lang).encode()
             files[prefix + "sponsors/index.html"] = sponsors.render_sponsors_html(sections, lang).encode()
         files["sponsors.json"] = self.catalog(*records).encode()
+        files["sponsors-v3.json"] = sponsors.render_display_json(sections).encode()
         return files
 
     def mock_published(self, files):
@@ -304,7 +394,7 @@ class PrepareSponsorPagesTest(unittest.TestCase):
 
         files = {path.relative_to(self.site).as_posix() for path in self.site.rglob("*") if path.is_file()}
         self.assertEqual(files, {
-            "index.html", "sponsors/index.html", "sponsors.json", "site.css", "home.js", "language.js",
+            "index.html", "sponsors/index.html", "sponsors.json", "sponsors-v3.json", "site.css", "home.js", "language.js", "sponsors.js",
             "zh-hant/index.html", "en/index.html", "de/index.html", "ja/index.html",
             "zh-hant/sponsors/index.html", "en/sponsors/index.html", "de/sponsors/index.html", "ja/sponsors/index.html",
             "assets/icon.svg", "assets/nemo-page.webp", "assets/reader-home.jpg", "assets/reader-tablet.webp",
@@ -422,7 +512,8 @@ class PrepareSponsorPagesTest(unittest.TestCase):
                 for n in range(1, 14):
                     self.assertIn(f'data-caption="{html.escape(local[f"panel_{n}"])}"', home)
                 self.assertIn(f'data-next="{html.escape(local["next"])}"', home)
-                self.assertIn(html.escape(local["love_title"].format(count=1)), ledger)
+                for key in ("individual_title", "collective_title", "search_nickname"):
+                    self.assertIn(html.escape(local[key]), ledger)
                 self.assertIn("Love &lt;supporter&gt;", ledger)
 
     def test_approved_removal_refreshes_legacy_even_after_pages_was_updated(self):
@@ -434,6 +525,86 @@ class PrepareSponsorPagesTest(unittest.TestCase):
         outputs = self.github_output.read_text(encoding="utf-8")
         self.assertIn("site_changed=false", outputs)
         self.assertIn("repo_changed=true", outputs)
+
+    def test_same_account_rename_does_not_require_removal_permission(self):
+        previous = _acknowledgement("Old nickname", "account", "2026-01-01")
+        current = {**previous, "name": "New nickname"}
+        old_catalog = sponsors.render_public_json(sponsors.build_sections(sponsors.parse_source(_display_payload(previous))))
+        self.legacy.write_text(old_catalog, encoding="utf-8")
+        self.source.write_text(json.dumps(_display_payload(current, baseline=[previous])), encoding="utf-8")
+        with self.mock_published({"sponsors.json": old_catalog.encode()}):
+            self.prepare()
+        new = json.loads((self.site / "sponsors-v3.json").read_text(encoding="utf-8"))
+        self.assertEqual(new["sections"]["current"][0]["name"], "New nickname")
+        self.assertFalse(self.updates.exists())
+
+    def test_missing_one_of_two_same_named_accounts_still_stops_publication(self):
+        first = _acknowledgement("Same nickname", "first", "2026-01-01")
+        second = _acknowledgement("Same nickname", "second", "2026-01-01")
+        old = sponsors.render_public_json(sponsors.build_sections(sponsors.parse_source(_display_payload(first, second))))
+        self.legacy.write_text(old, encoding="utf-8")
+        self.source.write_text(json.dumps(_display_payload(first, baseline=[first, second])), encoding="utf-8")
+        with self.mock_published({"sponsors.json": old.encode()}):
+            with self.assertRaisesRegex(ValueError, "remove or replace 1"):
+                self.prepare()
+        self.assertFalse(self.site.exists())
+
+    def test_confirmed_opt_out_updates_both_feeds_and_removes_name_from_state(self):
+        previous = _acknowledgement("Withdrawn name", "account", "2026-01-01", emphasis="bold")
+        old = sponsors.render_public_json(sponsors.build_sections(sponsors.parse_source(_display_payload(previous))))
+        self.legacy.write_text(old, encoding="utf-8")
+        self.source.write_text(json.dumps(_display_payload(baseline=[previous], hidden=[previous])), encoding="utf-8")
+        with self.mock_published({"sponsors.json": old.encode()}):
+            self.prepare()
+        for name in ("sponsors.json", "sponsors-v3.json", identities.STATE_FILENAME):
+            self.assertNotIn("Withdrawn name", (self.site / name).read_text(encoding="utf-8"))
+        self.assertTrue((self.updates / "sponsors.json").exists())
+        state = json.loads((self.site / identities.STATE_FILENAME).read_text(encoding="utf-8"))
+        self.assertEqual(identities.open_state(state, "test-identity")["accounts"][0]["emphasis"], "bold")
+
+    def test_identical_account_state_does_not_create_daily_deployments_or_commits(self):
+        record = _acknowledgement("Name", "account", "2026-01-01")
+        source = _display_payload(record)
+        old = sponsors.render_public_json(sponsors.build_sections(sponsors.parse_source(source)))
+        self.legacy.write_text(old, encoding="utf-8")
+        self.source.write_text(json.dumps(source), encoding="utf-8")
+        with self.mock_published({"sponsors.json": old.encode()}):
+            self.prepare()
+        previous_files = {path.relative_to(self.site).as_posix(): path.read_bytes()
+                          for path in self.site.rglob("*") if path.is_file()}
+        source["baselineAccounts"] = source["identityState"]["accounts"]
+        self.source.write_text(json.dumps(source), encoding="utf-8")
+        self.github_output.unlink()
+        with self.mock_published(previous_files):
+            self.prepare()
+        self.assertIn("site_changed=false", self.github_output.read_text(encoding="utf-8"))
+        self.assertIn("repo_changed=false", self.github_output.read_text(encoding="utf-8"))
+        self.assertFalse(self.updates.exists())
+
+    def test_plaintext_identity_history_cannot_be_published(self):
+        record = _acknowledgement("Name", "account", "2026-01-01")
+        source = _display_payload(record)
+        source["publishedIdentityState"] = source["identityState"]
+        old = sponsors.render_public_json(sponsors.build_sections(sponsors.parse_source(source)))
+        self.legacy.write_text(old, encoding="utf-8")
+        self.source.write_text(json.dumps(source), encoding="utf-8")
+        with self.mock_published({"sponsors.json": old.encode()}):
+            with self.assertRaisesRegex(ValueError, "Invalid encrypted"):
+                self.prepare()
+        self.assertFalse(self.site.exists())
+
+    def test_old_snapshot_aliases_do_not_block_id_verified_compatibility_refresh(self):
+        previous = _acknowledgement("Recent nickname", "account", "2026-01-01")
+        current = {**previous, "name": "Newest nickname"}
+        legacy = {**previous, "name": "Much older nickname"}
+        old_snapshot = sponsors.render_public_json(sponsors.build_sections(sponsors.parse_source(_display_payload(legacy))))
+        self.legacy.write_text(old_snapshot, encoding="utf-8")
+        previous_catalog = sponsors.render_public_json(sponsors.build_sections(sponsors.parse_source(_display_payload(previous))))
+        self.source.write_text(json.dumps(_display_payload(current, baseline=[previous])), encoding="utf-8")
+        with self.mock_published({"sponsors.json": previous_catalog.encode()}):
+            self.prepare("--refresh-compatibility")
+        snapshot = json.loads((self.updates / "sponsors.json").read_text(encoding="utf-8"))
+        self.assertEqual(snapshot["sections"]["current"][0]["name"], "Newest nickname")
 
 
 if __name__ == "__main__":

@@ -404,7 +404,7 @@ CBZ のエクスポート、スキャンによるダウンロードの復元、�
 
 VeneraNext は無料のオープンソースプロジェクトで、皆さまからの任意の寄付が継続的なメンテナンスの支えになります。
 
-[スポンサー一覧](https://cyrilpeng.github.io/Venera-Next/sponsors/) · [支援プランと表示方針](SPONSORS.md)（中国語）
+[個別・共同の謝辞](https://cyrilpeng.github.io/Venera-Next/sponsors/) · [謝辞の表示ルール](SPONSORS.md)（中国語）
 
 ---
 

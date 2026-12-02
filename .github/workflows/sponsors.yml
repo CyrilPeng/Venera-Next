@@ -7,6 +7,10 @@ on:
       - "site/**"
       - "assets/Venera-Next.svg"
       - ".github/scripts/generate_sponsors.py"
+      - ".github/scripts/sync_afdian_sponsors.py"
+      - ".github/scripts/sponsor_identity_state.py"
+      - ".github/data/afdian_sync.json"
+      - ".github/requirements-sponsors.txt"
   schedule:
     # 北京时间每天 00:15，同步延迟不会影响应用核心功能。
     - cron: "15 16 * * *"
@@ -18,7 +22,7 @@ on:
         type: boolean
         default: true
       allow_removal:
-        description: "允许替换或移除已有昵称，同时刷新旧版名单。核对预览后启用"
+        description: "允许移除账号或迁移旧名单中的改名，同时刷新兼容快照。核对预览后启用"
         required: true
         type: boolean
         default: false
@@ -58,7 +62,10 @@ jobs:
       - name: 设置 Python
         uses: actions/setup-python@v7
         with:
-          python-version: "3.x"
+          python-version: "3.14"
+
+      - name: 安装账号状态加密依赖
+        run: python3 -m pip install --disable-pip-version-check --no-cache-dir -r .github/requirements-sponsors.txt
 
       - name: 测试赞助同步与生成脚本
         run: python3 -m unittest discover -s .github/scripts/tests -p "test_*.py"
@@ -67,8 +74,10 @@ jobs:
         env:
           AFDIAN_USER_ID: ${{ secrets.AFDIAN_USER_ID }}
           AFDIAN_API_TOKEN: ${{ secrets.AFDIAN_API_TOKEN }}
+          AFDIAN_IDENTITY_SECRET: ${{ secrets.AFDIAN_IDENTITY_SECRET }}
           AFDIAN_ONE_TIME_PUBLIC_USER_IDS: ${{ secrets.AFDIAN_ONE_TIME_PUBLIC_USER_IDS }}
           AFDIAN_HIDDEN_USER_IDS: ${{ secrets.AFDIAN_HIDDEN_USER_IDS }}
+          AFDIAN_VISIBLE_USER_IDS: ${{ secrets.AFDIAN_VISIBLE_USER_IDS }}
         run: |
           if [ "${{ inputs.diagnose_love }}" = "true" ]; then
             python3 .github/scripts/sync_afdian_sponsors.py --diagnose-love
@@ -79,6 +88,9 @@ jobs:
       - name: 生成项目主页与赞助名单并核对线上版本
         id: prepare
         if: inputs.diagnose_love != true
+        env:
+          AFDIAN_API_TOKEN: ${{ secrets.AFDIAN_API_TOKEN }}
+          AFDIAN_IDENTITY_SECRET: ${{ secrets.AFDIAN_IDENTITY_SECRET }}
         run: |
           args=()
           if [ "${{ inputs.bootstrap_pages }}" = "true" ]; then args+=(--bootstrap-pages); fi
@@ -153,7 +165,7 @@ jobs:
         with:
           name: sponsor-repo-updates
           path: ${{ runner.temp }}/sponsor-repo-updates
-      - name: 更新旧版快照或 README 置顶赞助
+      - name: 更新旧版快照或 README 鸣谢
         if: needs.sync.outputs.repo_changed == 'true'
         run: |
           updates="$RUNNER_TEMP/sponsor-repo-updates"
@@ -165,11 +177,11 @@ jobs:
           done
           if ! git diff --staged --quiet; then
             git -c user.name='GitHub Action' -c user.email='action@github.com' \
-              commit -m "chore(sponsors): 更新赞助兼容快照或置顶鸣谢"
+              commit -m "chore(sponsors): 更新赞助兼容快照或鸣谢"
             git push origin HEAD:refs/heads/main
           fi
       - name: 刷新旧版名单 CDN 缓存
-        if: inputs.allow_removal || inputs.refresh_compatibility
+        if: inputs.allow_removal || inputs.refresh_compatibility || needs.sync.outputs.repo_changed == 'true'
         run: |
           curl --fail --silent --show-error --retry 2 --max-time 30 \
             'https://purge.jsdelivr.net/gh/CyrilPeng/venera-next@main/sponsors.json' | jq -e '.status == "finished"'

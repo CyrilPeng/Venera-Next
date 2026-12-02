@@ -1,3 +1,4 @@
+import base64
 import json
 import sys
 import unittest
@@ -13,6 +14,14 @@ sys.path.insert(0, str(SCRIPT_DIR))
 
 import generate_sponsors  # noqa: E402
 import sync_afdian_sponsors as afdian  # noqa: E402
+import sponsor_identity_state as identities  # noqa: E402
+
+IDENTITY_SECRET = "unit-test-identity-secret"
+
+
+def _sync(*args, **kwargs) -> afdian.SyncResult:
+    kwargs.setdefault("identity_secret", IDENTITY_SECRET)
+    return afdian.build_sponsor_source(*args, **kwargs)
 
 
 def _timestamp(value: str) -> int:
@@ -23,8 +32,7 @@ def _timestamp(value: str) -> int:
 
 def _config(**overrides) -> afdian.SyncConfig:
     values = {
-        "grace_days": 2,
-        "one_time_minimum": Decimal("30"),
+        "collective_one_time_maximum": Decimal("10"),
         "plan_tiers": {"p10": 10, "p30": 30, "p80": 80, "p200": 200},
         "profiles": {},
     }
@@ -191,7 +199,7 @@ class AfdianSponsorSyncTest(unittest.TestCase):
             }
         )
 
-        result = afdian.build_sponsor_source(
+        result = _sync(
             sponsor_rows,
             order_rows,
             config,
@@ -208,19 +216,22 @@ class AfdianSponsorSyncTest(unittest.TestCase):
             },
         )
         self.assertEqual(records["Studio"]["status"], "active")
-        self.assertEqual(records["Studio"]["tier"], 200)
-        self.assertEqual(records["Studio"]["url"], "https://example.com")
-        self.assertEqual(records["Grace"]["status"], "active")
+        self.assertEqual(records["Studio"]["emphasis"], "bold")
+        self.assertEqual(records["Studio"]["placement"], "pinned")
+        self.assertNotIn("url", records["Studio"])
+        self.assertNotIn("tier", records["Studio"])
+        self.assertEqual(records["Grace"]["status"], "historical")
         self.assertEqual(records["Past"]["status"], "historical")
-        self.assertEqual(records["Past"]["endedAt"], "2026-06-01")
+        self.assertEqual(records["Past"]["emphasis"], "bold")
         self.assertEqual(records["One Time"]["kind"], "oneTime")
-        self.assertEqual(records["Love Supporter"]["tier"], 10)
+        self.assertEqual(records["One Time"]["emphasis"], "normal")
+        self.assertEqual(records["Love Supporter"]["acknowledgement"], "collective")
         self.assertEqual(records["Love Supporter"]["status"], "active")
-        self.assertEqual(records["Past Love Supporter"]["tier"], 10)
+        self.assertEqual(records["Past Love Supporter"]["acknowledgement"], "collective")
         self.assertEqual(records["Past Love Supporter"]["status"], "historical")
-        self.assertEqual(records["Past Higher-tier Supporter"]["tier"], 80)
-        self.assertEqual(records["Past Higher-tier Supporter"]["status"], "historical")
-        self.assertEqual(records["Past Higher-tier Supporter"]["endedAt"], "2026-06-01")
+        self.assertEqual(records["Past Higher-tier Supporter"]["emphasis"], "bold")
+        self.assertEqual(records["Past Higher-tier Supporter"]["status"], "active")
+        self.assertEqual(records["Past Higher-tier Supporter"]["placement"], "regular")
         self.assertEqual(result.skipped_without_name, 1)
         self.assertEqual(result.unknown_plan_ids, ())
         generate_sponsors.parse_source(result.payload)
@@ -230,9 +241,9 @@ class AfdianSponsorSyncTest(unittest.TestCase):
             "approved": "Supporter",
             "unapproved": "Supporter",
             "unpaid": "Unpaid",
-            "under-minimum": "Under minimum",
+            "small": "Small confirmed contribution",
         }
-        result = afdian.build_sponsor_source(
+        result = _sync(
             [
                 _sponsor(
                     user_id,
@@ -250,23 +261,20 @@ class AfdianSponsorSyncTest(unittest.TestCase):
                 _order("approved"),
                 _order("unapproved", "公开昵称：Other supporter"),
                 _order("unpaid", status=1),
-                _order("under-minimum", amount="29.99"),
+                _order("small", amount="10.00"),
             ],
             _config(),
             now=datetime(2026, 7, 22, tzinfo=afdian.SHANGHAI),
-            one_time_public_user_ids=frozenset({"approved", "unpaid", "under-minimum"}),
+            one_time_public_user_ids=frozenset({"approved", "unpaid", "small"}),
         )
 
-        self.assertEqual(
-            result.payload["sponsors"],
-            [{
-                "name": "Supporter",
-                "tier": 30,
-                "status": "historical",
-                "kind": "oneTime",
-                "startedAt": "2026-07-01",
-            }],
-        )
+        records = {item["name"]: item for item in result.payload["sponsors"]}
+        self.assertEqual(set(records), {"Supporter", "Small confirmed contribution"})
+        self.assertEqual(records["Supporter"]["acknowledgement"], "individual")
+        self.assertEqual(records["Supporter"]["status"], "active")
+        self.assertEqual(records["Supporter"]["emphasis"], "normal")
+        self.assertEqual(records["Small confirmed contribution"]["acknowledgement"], "collective")
+        self.assertEqual(records["Small confirmed contribution"]["kind"], "oneTime")
 
     def test_distinct_accounts_with_the_same_nickname_are_both_published(self) -> None:
         plan = _plan("p30", 30, "2026-08-01T00:00:00")
@@ -276,7 +284,7 @@ class AfdianSponsorSyncTest(unittest.TestCase):
         second = _sponsor(
             "second", name="小明", started="2026-07-02T00:00:00", current_plan=plan
         )
-        result = afdian.build_sponsor_source(
+        result = _sync(
             [first, second, first],
             [],
             _config(),
@@ -302,7 +310,7 @@ class AfdianSponsorSyncTest(unittest.TestCase):
         ):
             with self.subTest(name=name, current=current, history=history):
                 start = "2026-05-01T00:00:00"
-                result = afdian.build_sponsor_source(
+                result = _sync(
                     [
                         _sponsor("visible-id", name=name, started=start, current_plan=love),
                         _sponsor(
@@ -318,7 +326,7 @@ class AfdianSponsorSyncTest(unittest.TestCase):
                 )
                 self.assertEqual(len(result.payload["sponsors"]), 1)
                 self.assertEqual(result.payload["sponsors"][0]["name"], name)
-                self.assertEqual(result.payload["sponsors"][0]["tier"], 10)
+                self.assertEqual(result.payload["sponsors"][0]["acknowledgement"], "collective")
 
     def test_successful_love_order_recovers_acknowledgement_when_plan_is_missing(self) -> None:
         sponsor_names = {
@@ -329,7 +337,7 @@ class AfdianSponsorSyncTest(unittest.TestCase):
             "other-product": "Other product",
             "hidden": "Hidden account",
         }
-        result = afdian.build_sponsor_source(
+        result = _sync(
             [
                 _sponsor(user_id, name=name, started="2026-05-01T00:00:00")
                 for user_id, name in sponsor_names.items()
@@ -348,10 +356,12 @@ class AfdianSponsorSyncTest(unittest.TestCase):
             hidden_user_ids=frozenset({"hidden"}),
         )
 
-        self.assertEqual(len(result.payload["sponsors"]), 1)
-        record = result.payload["sponsors"][0]
+        records = {item["name"]: item for item in result.payload["sponsors"]}
+        self.assertEqual(set(records), {"Current nickname", "Other plan"})
+        self.assertEqual(records["Other plan"]["acknowledgement"], "individual")
+        record = records["Current nickname"]
         self.assertEqual(record["status"], "historical")
-        self.assertNotIn("endedAt", record)
+        self.assertEqual(record["acknowledgement"], "collective")
         self.assertEqual(result.love_order_fallback_count, 1)
         parsed = generate_sponsors.parse_source(result.payload)
         public = json.loads(
@@ -417,12 +427,13 @@ class AfdianSponsorSyncTest(unittest.TestCase):
             "custom_paid_ten_yuan_accounts": 1,
             "other_plan_paid_ten_yuan_orders": 1,
             "published_love_accounts": 2,
+            "published_collective_accounts": 2,
             "published_love_accounts_recovered_from_orders": 1,
         })
 
     def test_price_fallback_recognizes_tiers_without_plan_mapping(self) -> None:
         plan = _plan("unknown-plan", 30, "2026-08-01T00:00:00")
-        result = afdian.build_sponsor_source(
+        result = _sync(
             [
                 _sponsor(
                     "fallback",
@@ -435,13 +446,14 @@ class AfdianSponsorSyncTest(unittest.TestCase):
             now=datetime(2026, 7, 22, tzinfo=afdian.SHANGHAI),
         )
 
-        self.assertEqual(result.payload["sponsors"][0]["tier"], 30)
+        self.assertEqual(result.payload["sponsors"][0]["acknowledgement"], "individual")
+        self.assertEqual(result.payload["sponsors"][0]["emphasis"], "normal")
         self.assertEqual(result.unknown_plan_ids, ())
 
     def test_multi_month_plan_uses_monthly_equivalent(self) -> None:
         plan = _plan("quarterly", 90, "2026-10-01T00:00:00")
         plan["pay_month"] = 3
-        result = afdian.build_sponsor_source(
+        result = _sync(
             [
                 _sponsor(
                     "quarterly",
@@ -454,8 +466,210 @@ class AfdianSponsorSyncTest(unittest.TestCase):
             now=datetime(2026, 7, 22, tzinfo=afdian.SHANGHAI),
         )
 
-        self.assertEqual(result.payload["sponsors"][0]["tier"], 30)
-        self.assertEqual(result.payload["sponsors"][0]["monthlyAmount"], 30)
+        self.assertEqual(result.payload["sponsors"][0]["acknowledgement"], "individual")
+        self.assertEqual(result.payload["sponsors"][0]["emphasis"], "normal")
+        self.assertEqual(result.payload["sponsors"][0]["placement"], "regular")
+
+    def test_one_time_boundaries_do_not_sum_small_payments_or_grant_monthly_rights(self):
+        amounts = ["0.01", "9.99", "10", "10.01", "30", "80", "200", "1000", "0", "-1", "NaN"]
+        rows = [
+            _sponsor(str(index), name=f"Person {index}", started="2026-01-01T00:00:00")
+            for index in range(len(amounts))
+        ]
+        orders = [_order(str(index), amount=amount) for index, amount in enumerate(amounts)]
+        # Repeated small contributions still have collective acknowledgement.
+        orders.extend([_order("0", amount="8"), _order("0", amount="8")])
+        result = _sync(
+            rows, orders, _config(), now=datetime(2026, 7, 22, tzinfo=afdian.SHANGHAI),
+            one_time_public_user_ids=frozenset(str(index) for index in range(len(amounts))),
+        )
+        records = {item["name"]: item for item in result.payload["sponsors"]}
+        self.assertEqual(set(records), {f"Person {index}" for index in range(8)})
+        for index in range(8):
+            with self.subTest(amount=amounts[index]):
+                record = records[f"Person {index}"]
+                self.assertEqual(record["acknowledgement"], "collective" if index < 3 else "individual")
+                self.assertEqual(record["emphasis"], "normal")
+                self.assertEqual(record["placement"], "regular")
+                self.assertEqual(record["status"], "historical")
+
+    def test_prior_rights_and_first_time_survive_rename_and_lower_tier(self):
+        now = datetime(2026, 7, 22, tzinfo=afdian.SHANGHAI)
+        first = _sync(
+            [_sponsor("account", name="Old nickname", started="2025-01-01T12:00:00",
+                      current_plan=_plan("p200", 200, "2026-07-23T00:00:00"))],
+            [], _config(), now=now,
+        )
+        renamed = _sync(
+            [_sponsor("account", name="New nickname", started="2026-07-01T00:00:00",
+                      current_plan=_plan("p10", 10, "2026-08-01T00:00:00"))],
+            [_order("account", amount="5")], _config(), now=now,
+            previous_state=first.payload["identityState"],
+        )
+        record = renamed.payload["sponsors"][0]
+        self.assertEqual(record["name"], "New nickname")
+        self.assertEqual(record["acknowledgement"], "individual")
+        self.assertEqual(record["emphasis"], "bold")
+        self.assertEqual(record["placement"], "regular")
+        self.assertEqual(record["status"], "active")
+        self.assertEqual(record["firstSupportedAt"], _timestamp("2025-01-01T12:00:00"))
+        expired = _sync(
+            [_sponsor("account", name="New nickname", started="2026-07-01T00:00:00")],
+            [], _config(), now=datetime(2026, 8, 2, tzinfo=afdian.SHANGHAI),
+            previous_state=renamed.payload["identityState"],
+        ).payload["sponsors"][0]
+        self.assertEqual(expired["status"], "historical")
+        self.assertEqual(expired["emphasis"], "bold")
+        self.assertEqual(expired["placement"], "regular")
+
+    def test_hidden_choice_and_rights_survive_rename_and_missing_secret(self):
+        now = datetime(2026, 7, 22, tzinfo=afdian.SHANGHAI)
+        row = _sponsor("account", name="Private nickname", started="2025-01-01T00:00:00",
+                       current_plan=_plan("p80", 80, "2026-08-01T00:00:00"))
+        hidden = _sync([row], [], _config(), now=now, hidden_user_ids=frozenset({"account"}))
+        self.assertEqual(hidden.payload["sponsors"], [])
+        self.assertNotIn("Private nickname", json.dumps(hidden.payload["identityState"]))
+        self.assertIsNone(hidden.payload["identityState"]["accounts"][0]["name"])
+        row["user"]["name"] = "Changed nickname"
+        row["current_plan"] = _plan("p10", 10, "2026-08-01T00:00:00")
+        still_hidden = _sync(
+            [row], [_order("account", amount="5")], _config(), now=now,
+            one_time_public_user_ids=frozenset({"account"}),
+            previous_state=hidden.payload["identityState"],
+        )
+        self.assertEqual(still_hidden.payload["sponsors"], [])
+        restored = _sync(
+            [row], [], _config(), now=now,
+            previous_state=still_hidden.payload["identityState"],
+            visible_user_ids=frozenset({"account"}),
+        )
+        self.assertEqual(restored.payload["sponsors"][0]["name"], "Changed nickname")
+        self.assertEqual(restored.payload["sponsors"][0]["emphasis"], "bold")
+        self.assertEqual(restored.payload["sponsors"][0]["placement"], "regular")
+
+    def test_legacy_profile_hidden_choice_is_migrated_to_account_identity(self):
+        now = datetime(2026, 7, 22, tzinfo=afdian.SHANGHAI)
+        row = _sponsor("account", name="Hidden old name", started="2025-01-01T00:00:00",
+                       current_plan=_plan("p30", 30, "2026-08-01T00:00:00"))
+        config = _config(profiles={"Hidden old name": {"hidden": True}})
+        hidden = _sync([row], [], config, now=now)
+        row["user"]["name"] = "Renamed"
+        again = _sync([row], [], config, now=now, previous_state=hidden.payload["identityState"])
+        self.assertEqual(again.payload["sponsors"], [])
+
+    def test_expiry_is_exact_and_large_one_time_payment_never_restores_pin(self):
+        expires = "2026-07-22T12:00:00"
+        row = _sponsor("account", name="Supporter", started="2025-01-01T00:00:00",
+                       current_plan=_plan("p200", 200, expires))
+        result = _sync(
+            [row], [_order("account", amount="500")], _config(),
+            now=datetime(2026, 7, 22, 12, tzinfo=afdian.SHANGHAI),
+        )
+        record = result.payload["sponsors"][0]
+        self.assertEqual(record["status"], "historical")
+        self.assertEqual(record["placement"], "regular")
+        self.assertEqual(record["emphasis"], "bold")
+
+    def test_duplicate_rows_merge_rights_and_use_latest_account_nickname(self):
+        earlier = _sponsor("account", name="Old", started="2025-01-01T00:00:00",
+                           plans=[_plan("p80", 80, "2026-06-01T00:00:00")])
+        later = _sponsor("account", name="New", started="2026-07-01T00:00:00",
+                         current_plan=_plan("p10", 10, "2026-08-01T00:00:00"))
+        now = datetime(2026, 7, 22, tzinfo=afdian.SHANGHAI)
+        for rows in ([earlier, later, earlier], [later, earlier, later]):
+            result = _sync(rows, [], _config(), now=now)
+            self.assertEqual(len(result.payload["sponsors"]), 1)
+            record = result.payload["sponsors"][0]
+            self.assertEqual(record["name"], "New")
+            self.assertEqual(record["emphasis"], "bold")
+            self.assertEqual(record["firstSupportedAt"], _timestamp("2025-01-01T00:00:00"))
+
+    def test_signed_state_rejects_tampering_and_secret_rotation(self):
+        result = _sync(
+            [_sponsor("private-account-id", name="Public name", started="2025-01-01T00:00:00",
+                      current_plan=_plan("p80", 80, "2026-08-01T00:00:00"))],
+            [], _config(), now=datetime(2026, 7, 22, tzinfo=afdian.SHANGHAI),
+        )
+        state = result.payload["identityState"]
+        self.assertNotIn("private-account-id", json.dumps(result.payload))
+        self.assertEqual(len(identities.verify_state(state, IDENTITY_SECRET)), 1)
+        with self.assertRaisesRegex(ValueError, "signature does not match"):
+            identities.verify_state(state, "different-secret")
+        state["accounts"][0]["emphasis"] = "normal"
+        with self.assertRaisesRegex(ValueError, "signature does not match"):
+            identities.verify_state(state, IDENTITY_SECRET)
+
+    def test_config_removes_the_old_minimum_and_unknown_orders_are_not_guessed(self):
+        config = afdian.load_config()
+        self.assertEqual(config.collective_one_time_maximum, Decimal("10"))
+        row = _sponsor("account", started="2026-01-01T00:00:00")
+        result = _sync(
+            [row], [_order("account", plan_id="unknown-plan", amount="200")],
+            _config(), now=datetime(2026, 7, 22, tzinfo=afdian.SHANGHAI),
+            one_time_public_user_ids=frozenset({"account"}),
+        )
+        self.assertEqual(result.payload["sponsors"], [])
+
+    def test_known_first_payment_takes_precedence_over_account_creation(self):
+        row = _sponsor("account", started="2026-06-01T12:30:00",
+                       current_plan=_plan("p30", 30, "2026-08-01T00:00:00"))
+        row["create_time"] = _timestamp("2024-01-01T00:00:00")
+        result = _sync([row], [], _config(), now=datetime(2026, 7, 22, tzinfo=afdian.SHANGHAI))
+        self.assertEqual(result.payload["sponsors"][0]["firstSupportedAt"], _timestamp("2026-06-01T12:30:00"))
+
+    def test_public_state_is_encrypted_and_reuses_ciphertext_when_unchanged(self):
+        account = {
+            "key": identities.account_key("private-account", IDENTITY_SECRET),
+            "name": "Public nickname", "acknowledgement": "individual",
+            "emphasis": "normal", "firstSupportedAt": _timestamp("2026-01-01T12:30:00"),
+            "kind": "monthly",
+        }
+        state = identities.sign_state([account], IDENTITY_SECRET)
+        envelope = identities.seal_state(state, IDENTITY_SECRET)
+        self.assertEqual(set(envelope), {"schemaVersion", "algorithm", "ciphertext"})
+        self.assertNotIn("Public nickname", json.dumps(envelope))
+        self.assertNotIn(account["key"], json.dumps(envelope))
+        self.assertEqual(identities.open_state(envelope, IDENTITY_SECRET), state)
+        self.assertEqual(identities.seal_state(state, IDENTITY_SECRET, previous_envelope=envelope), envelope)
+        changed = identities.sign_state([{**account, "name": "New nickname"}], IDENTITY_SECRET)
+        updated = identities.seal_state(changed, IDENTITY_SECRET, previous_envelope=envelope)
+        self.assertNotEqual(updated, envelope)
+        self.assertEqual(identities.open_state(updated, IDENTITY_SECRET), changed)
+
+    def test_encrypted_state_rejects_wrong_keys_and_modified_ciphertext(self):
+        state = identities.sign_state([], IDENTITY_SECRET)
+        envelope = identities.seal_state(state, IDENTITY_SECRET)
+        with self.assertRaisesRegex(ValueError, "authentication failed"):
+            identities.open_state(envelope, "wrong-key")
+        encrypted = bytearray(base64.urlsafe_b64decode(envelope["ciphertext"]))
+        encrypted[-1] ^= 1
+        modified = {**envelope, "ciphertext": base64.urlsafe_b64encode(encrypted).decode("ascii")}
+        with self.assertRaisesRegex(ValueError, "authentication failed"):
+            identities.open_state(modified, IDENTITY_SECRET)
+        with self.assertRaisesRegex(ValueError, "Invalid encrypted"):
+            identities.open_state(state, IDENTITY_SECRET)
+
+    def test_explicit_hidden_choice_wins_over_a_reveal_request(self):
+        now = datetime(2026, 7, 22, tzinfo=afdian.SHANGHAI)
+        row = _sponsor("account", name="Name", started="2026-01-01T00:00:00",
+                       current_plan=_plan("p30", 30, "2026-08-01T00:00:00"))
+        hidden = _sync([row], [], _config(), now=now, hidden_user_ids=frozenset({"account"}))
+        again = _sync(
+            [row], [], _config(), now=now, previous_state=hidden.payload["identityState"],
+            hidden_user_ids=frozenset({"account"}), visible_user_ids=frozenset({"account"}),
+        )
+        self.assertEqual(again.payload["sponsors"], [])
+
+    def test_monthly_diagnosis_does_not_count_one_time_collective_names_as_monthly(self):
+        result = _sync(
+            [_sponsor("monthly", started="2026-01-01T00:00:00"),
+             _sponsor("once", started="2026-01-01T00:00:00")],
+            [_order("monthly", plan_id="p10", amount="10"), _order("once", amount="10")],
+            _config(), now=datetime(2026, 7, 22, tzinfo=afdian.SHANGHAI),
+            one_time_public_user_ids=frozenset({"once"}), diagnose_love=True,
+        )
+        self.assertEqual(result.love_diagnostics["published_love_accounts"], 1)
+        self.assertEqual(result.love_diagnostics["published_collective_accounts"], 2)
 
 if __name__ == "__main__":
     unittest.main()

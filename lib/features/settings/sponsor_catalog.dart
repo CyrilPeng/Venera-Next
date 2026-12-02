@@ -1,100 +1,176 @@
-enum SponsorKind { monthly, oneTime }
+enum SponsorEmphasis { normal, bold }
+
+enum SponsorPlacement { regular, pinned }
 
 class Sponsor {
-  const Sponsor({required this.name, required this.tier, required this.kind});
+  const Sponsor({
+    required this.name,
+    this.emphasis = SponsorEmphasis.normal,
+    this.placement = SponsorPlacement.regular,
+  });
 
-  factory Sponsor.fromJson(Object? value, {bool loveTier = false}) {
-    if (value is! Map) {
-      throw const FormatException("Sponsor must be an object");
+  factory Sponsor.fromJson(Object? value, {required String section}) {
+    if (value is! Map ||
+        value.length != 3 ||
+        !value.keys.toSet().containsAll({'name', 'emphasis', 'placement'})) {
+      throw const FormatException('Sponsor display fields are invalid');
     }
-    var name = value["name"];
-    var tier = value["tier"];
-    var kind = value["kind"] ?? "monthly";
-    final validTiers = loveTier ? const {10} : const {30, 80, 200};
-    if (name is! String || name.trim().isEmpty) {
-      throw const FormatException("Sponsor name must be a non-empty string");
+    final name = _parseName(value['name']);
+    final emphasis = value['emphasis'];
+    final placement = value['placement'];
+    if (emphasis != 'normal' && emphasis != 'bold') {
+      throw const FormatException('Sponsor emphasis is invalid');
     }
-    if (tier is! int || !validTiers.contains(tier)) {
-      throw const FormatException("Sponsor tier is invalid");
+    if (placement != 'regular' && placement != 'pinned') {
+      throw const FormatException('Sponsor placement is invalid');
     }
-    if (kind != "monthly" && kind != "oneTime") {
-      throw const FormatException("Sponsor kind is invalid");
+    if (placement == 'pinned' && (section != 'current' || emphasis != 'bold')) {
+      throw const FormatException('Only current bold names can be pinned');
+    }
+    if (section == 'collective' && emphasis != 'normal') {
+      throw const FormatException('Collective names use normal emphasis');
     }
     return Sponsor(
-      name: name.trim(),
-      tier: tier,
-      kind: kind == "oneTime" ? SponsorKind.oneTime : SponsorKind.monthly,
+      name: name,
+      emphasis: emphasis == 'bold'
+          ? SponsorEmphasis.bold
+          : SponsorEmphasis.normal,
+      placement: placement == 'pinned'
+          ? SponsorPlacement.pinned
+          : SponsorPlacement.regular,
+    );
+  }
+
+  // This adapter is only for old published feeds. Payment classification for
+  // the current feed belongs to synchronization, not the application UI.
+  factory Sponsor.fromLegacyJson(Object? value, {required String section}) {
+    if (value is! Map) {
+      throw const FormatException('Sponsor must be an object');
+    }
+    final name = _parseName(value['name']);
+    final tier = value['tier'];
+    final kind = value['kind'] ?? 'monthly';
+    final validTiers = section == 'love' ? const {10} : const {30, 80, 200};
+    if (tier is! int || !validTiers.contains(tier)) {
+      throw const FormatException('Legacy sponsor tier is invalid');
+    }
+    if (kind != 'monthly' && kind != 'oneTime') {
+      throw const FormatException('Legacy sponsor kind is invalid');
+    }
+    return Sponsor(
+      name: name,
+      emphasis: kind == 'monthly' && tier >= 80
+          ? SponsorEmphasis.bold
+          : SponsorEmphasis.normal,
+      placement: section == 'featured' && tier == 200 && kind == 'monthly'
+          ? SponsorPlacement.pinned
+          : SponsorPlacement.regular,
     );
   }
 
   final String name;
+  final SponsorEmphasis emphasis;
+  final SponsorPlacement placement;
 
-  final int tier;
-
-  final SponsorKind kind;
+  static String _parseName(Object? value) {
+    if (value is! String ||
+        value.trim().isEmpty ||
+        value.runes.length > 40 ||
+        value.runes.any((character) => character < 32)) {
+      throw const FormatException('Sponsor name must be a valid nickname');
+    }
+    return value.trim();
+  }
 }
 
 class SponsorCatalog {
   const SponsorCatalog({
-    required this.featured,
-    required this.current,
-    this.love = const [],
-    required this.historical,
+    this.current = const [],
+    this.historical = const [],
+    this.collective = const [],
   });
 
   factory SponsorCatalog.fromJson(Object? value) {
     if (value is! Map) {
-      throw const FormatException("Sponsor catalog must be an object");
+      throw const FormatException('Sponsor catalog must be an object');
     }
-    var sections = value["sections"];
-    if (sections != null) {
-      if (sections is! Map) {
-        throw const FormatException("Sponsor sections must be an object");
+    final schemaVersion = value['schemaVersion'];
+    final sections = value['sections'];
+    if (schemaVersion == 3) {
+      if (sections is! Map ||
+          sections.length != 3 ||
+          !sections.keys.toSet().containsAll({
+            'current',
+            'historical',
+            'collective',
+          })) {
+        throw const FormatException('Sponsor display sections are invalid');
       }
       return SponsorCatalog(
-        featured: _parseList(sections["featured"], "featured"),
-        current: _parseList(sections["current"], "current"),
-        love: _parseList(sections["love"], "love"),
-        historical: _parseList(sections["historical"], "historical"),
+        current: _parseList(sections['current'], 'current'),
+        historical: _parseList(sections['historical'], 'historical'),
+        collective: _parseList(sections['collective'], 'collective'),
+      );
+    }
+    if (schemaVersion != null && schemaVersion != 1 && schemaVersion != 2) {
+      throw const FormatException('Sponsor catalog version is unsupported');
+    }
+    if (sections != null) {
+      if (sections is! Map) {
+        throw const FormatException('Sponsor sections must be an object');
+      }
+      return SponsorCatalog(
+        current: List.unmodifiable([
+          ..._parseLegacyList(sections['featured'], 'featured'),
+          ..._parseLegacyList(sections['current'], 'current'),
+        ]),
+        collective: _parseLegacyList(sections['love'], 'love'),
+        historical: _parseLegacyList(sections['historical'], 'historical'),
       );
     }
 
-    // Older published data used one flat list. Treat tier 200 as featured and
-    // the remaining entries as current until the sectioned payload is loaded.
-    var legacy = _parseList(value["sponsors"], "sponsors");
-    return SponsorCatalog(
-      featured: List.unmodifiable(
-        legacy.where((sponsor) => sponsor.tier == 200),
-      ),
-      current: List.unmodifiable(
-        legacy.where((sponsor) => sponsor.tier != 200),
-      ),
-      historical: const [],
+    final flat = value['sponsors'];
+    if (flat == null) return const SponsorCatalog();
+    if (flat is! List) {
+      throw const FormatException('Legacy sponsors must be a list');
+    }
+    final pinned = <Sponsor>[];
+    final regular = <Sponsor>[];
+    for (final raw in flat) {
+      final sponsor = Sponsor.fromLegacyJson(
+        raw,
+        section: raw is Map && raw['tier'] == 200 ? 'featured' : 'current',
+      );
+      (sponsor.placement == SponsorPlacement.pinned ? pinned : regular).add(
+        sponsor,
+      );
+    }
+    return SponsorCatalog(current: List.unmodifiable([...pinned, ...regular]));
+  }
+
+  final List<Sponsor> current;
+  final List<Sponsor> historical;
+  final List<Sponsor> collective;
+
+  bool get isEmpty =>
+      current.isEmpty && historical.isEmpty && collective.isEmpty;
+
+  static List<Sponsor> _parseList(Object? value, String field) {
+    if (value is! List) {
+      throw FormatException('Sponsor section $field must be a list');
+    }
+    return List.unmodifiable(
+      value.map((sponsor) => Sponsor.fromJson(sponsor, section: field)),
     );
   }
 
-  final List<Sponsor> featured;
-
-  final List<Sponsor> current;
-
-  final List<Sponsor> love;
-
-  final List<Sponsor> historical;
-
-  bool get isEmpty =>
-      featured.isEmpty && current.isEmpty && love.isEmpty && historical.isEmpty;
-
-  static List<Sponsor> _parseList(Object? value, String field) {
-    if (value == null) {
-      return const [];
-    }
+  static List<Sponsor> _parseLegacyList(Object? value, String field) {
+    if (value == null) return const [];
     if (value is! List) {
-      throw FormatException("Sponsor section $field must be a list");
+      throw FormatException('Legacy sponsor section $field must be a list');
     }
     return List.unmodifiable(
-      value.map(
-        (sponsor) => Sponsor.fromJson(sponsor, loveTier: field == "love"),
-      ),
+      value.map((sponsor) => Sponsor.fromLegacyJson(sponsor, section: field)),
     );
   }
 }

@@ -17,13 +17,15 @@ import os
 import time
 from collections import Counter
 from dataclasses import dataclass
-from datetime import datetime, timedelta
+from datetime import datetime
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
 from typing import Callable
 from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 from zoneinfo import ZoneInfo
+
+from sponsor_identity_state import STATE_FILENAME, account_key, open_state, seal_state, sign_state, verify_state
 
 ROOT = Path(__file__).resolve().parents[2]
 CONFIG_PATH = ROOT / ".github" / "data" / "afdian_sync.json"
@@ -32,6 +34,7 @@ AFDIAN_API_ROOT = "https://ifdian.net/api/open"
 LOVE_TIER = 10
 MONTHLY_TIERS = {LOVE_TIER, 30, 80, 200}
 SHANGHAI = ZoneInfo("Asia/Shanghai")
+SITE_URL = "https://cyrilpeng.github.io/Venera-Next/"
 
 
 class AfdianApiError(RuntimeError):
@@ -40,8 +43,7 @@ class AfdianApiError(RuntimeError):
 
 @dataclass(frozen=True)
 class SyncConfig:
-    grace_days: int
-    one_time_minimum: Decimal
+    collective_one_time_maximum: Decimal
     plan_tiers: dict[str, int]
     profiles: dict[str, dict[str, object]]
 
@@ -66,7 +68,8 @@ def _decimal(value: object) -> Decimal | None:
     if value is None or isinstance(value, bool):
         return None
     try:
-        return Decimal(str(value))
+        amount = Decimal(str(value))
+        return amount if amount.is_finite() else None
     except InvalidOperation:
         return None
 
@@ -89,15 +92,12 @@ def _non_empty_string(value: object) -> str | None:
 
 def load_config(path: Path = CONFIG_PATH) -> SyncConfig:
     payload = _read_json(path)
-    if not isinstance(payload, dict) or payload.get("schemaVersion") != 1:
-        raise ValueError("Afdian sync config schemaVersion must be 1")
+    if not isinstance(payload, dict) or payload.get("schemaVersion") != 2:
+        raise ValueError("Afdian sync config schemaVersion must be 2")
 
-    grace_days = payload.get("graceDays", 2)
-    if type(grace_days) is not int or not 0 <= grace_days <= 14:
-        raise ValueError("graceDays must be an integer between 0 and 14")
-    one_time_minimum = _decimal(payload.get("oneTimeMinimum", 30))
-    if one_time_minimum is None or one_time_minimum <= 0:
-        raise ValueError("oneTimeMinimum must be a positive number")
+    collective_maximum = _decimal(payload.get("collectiveOneTimeMaximum", 10))
+    if collective_maximum is None or collective_maximum <= 0:
+        raise ValueError("collectiveOneTimeMaximum must be a positive number")
 
     raw_plan_tiers = payload.get("planTiers", {})
     if not isinstance(raw_plan_tiers, dict):
@@ -126,8 +126,7 @@ def load_config(path: Path = CONFIG_PATH) -> SyncConfig:
                 raise ValueError(f"profile {name!r}.{field} must be a non-empty string")
 
     return SyncConfig(
-        grace_days=grace_days,
-        one_time_minimum=one_time_minimum,
+        collective_one_time_maximum=collective_maximum,
         plan_tiers=plan_tiers,
         profiles=profiles,
     )
@@ -321,7 +320,7 @@ def _summarize_love_orders(
         record = records_by_user.get(account)
         if record is None:
             category = skipped_by_user.get(account, "missing_from_sponsor_api")
-        elif record["tier"] == LOVE_TIER:
+        elif record["acknowledgement"] == "collective":
             category = "in_love_list"
         else:
             category = "in_other_lists"
@@ -334,29 +333,14 @@ def _summarize_love_orders(
         "custom_paid_ten_yuan_accounts": len(custom_accounts),
         "other_plan_paid_ten_yuan_orders": other_plan_orders,
         "published_love_accounts": sum(
-            record["tier"] == LOVE_TIER for record in records_by_user.values()
+            record["acknowledgement"] == "collective" and record["kind"] == "monthly"
+            for record in records_by_user.values()
+        ),
+        "published_collective_accounts": sum(
+            record["acknowledgement"] == "collective" for record in records_by_user.values()
         ),
         "published_love_accounts_recovered_from_orders": love_order_fallback_count,
     }
-
-
-def _profile_fields(
-    original_name: str,
-    config: SyncConfig,
-    *,
-    featured: bool,
-) -> tuple[str, dict[str, object]] | None:
-    profile = config.profiles.get(original_name, {})
-    if profile.get("hidden") is True:
-        return None
-    display_name = _non_empty_string(profile.get("displayName")) or original_name
-    fields: dict[str, object] = {}
-    if featured:
-        for field in ("url", "image", "imageAlt"):
-            value = _non_empty_string(profile.get(field))
-            if value:
-                fields[field] = value
-    return display_name, fields
 
 
 def build_sponsor_source(
@@ -365,166 +349,207 @@ def build_sponsor_source(
     config: SyncConfig,
     *,
     now: datetime,
+    identity_secret: str,
+    previous_state: object | None = None,
     one_time_public_user_ids: frozenset[str] = frozenset(),
     hidden_user_ids: frozenset[str] = frozenset(),
+    visible_user_ids: frozenset[str] = frozenset(),
     diagnose_love: bool = False,
 ) -> SyncResult:
     if now.tzinfo is None:
         raise ValueError("now must be timezone-aware")
+    if not identity_secret:
+        raise ValueError("A stable sponsor identity secret is required")
     now = now.astimezone(SHANGHAI)
-    qualifying_one_time_users: set[str] = set()
+    previous_accounts = (
+        verify_state(previous_state, identity_secret) if previous_state is not None else None
+    )
+    previous_by_key = {item["key"]: item for item in previous_accounts or []}
+    rows_by_user: dict[str, list[dict[str, object]]] = {}
+    plan_tiers = dict(config.plan_tiers)
+    unknown_plan_ids: set[str] = set()
+    for row in sponsor_rows:
+        user = row.get("user")
+        user_id = _non_empty_string(user.get("user_id")) if isinstance(user, dict) else None
+        if user_id is None:
+            continue
+        rows_by_user.setdefault(user_id, []).append(row)
+        plans = row.get("sponsor_plans")
+        for plan in [*(plans if isinstance(plans, list) else []), row.get("current_plan")]:
+            tier, _ = _tier_for_plan(plan, config, unknown_plan_ids)
+            if tier is not None and isinstance(plan, dict):
+                plan_id = _non_empty_string(plan.get("plan_id"))
+                if plan_id:
+                    plan_tiers[plan_id] = tier
+
+    orders_by_user: dict[str, list[dict[str, object]]] = {}
     love_orders_by_user: Counter[str] = Counter()
     for order in order_rows:
         user_id = _non_empty_string(order.get("user_id"))
-        if user_id is None or not _valid_order(order):
-            continue
-        plan_id = _non_empty_string(order.get("plan_id"))
-        product_type = _int(order.get("product_type"))
-        if product_type == 0 and plan_id and config.plan_tiers.get(plan_id) == LOVE_TIER:
-            love_orders_by_user[user_id] += 1
-        elif (
-            user_id in one_time_public_user_ids
-            and not plan_id
-            and (product_type or 0) == 0
-            and (_decimal(order.get("total_amount")) or Decimal(0))
-            >= config.one_time_minimum
+        if (
+            user_id is None or not _valid_order(order)
+            or _int(order.get("product_type")) != 0
         ):
-            qualifying_one_time_users.add(user_id)
+            continue
+        orders_by_user.setdefault(user_id, []).append(order)
+        plan_id = _non_empty_string(order.get("plan_id"))
+        if plan_id and plan_id not in plan_tiers:
+            unknown_plan_ids.add(plan_id)
+        if plan_id and plan_tiers.get(plan_id) == LOVE_TIER:
+            love_orders_by_user[user_id] += 1
+        # Some API responses include an account object only on an order. Use
+        # that account nickname, never an order remark, if the sponsor row is absent.
+        user = order.get("user")
+        if user_id not in rows_by_user and isinstance(user, dict):
+            if _non_empty_string(user.get("user_id")) == user_id:
+                rows_by_user[user_id] = [{"user": user}]
 
     records_by_user: dict[str, dict[str, object]] = {}
     skipped_by_user: dict[str, str] = {}
-    unknown_plan_ids: set[str] = set()
+    revealed_keys = {account_key(user_id, identity_secret) for user_id in visible_user_ids}
+    revoked_keys = (
+        set(previous_state["hiddenAccountKeys"]) - revealed_keys
+        if previous_state is not None else set()
+    ) | {account_key(user_id, identity_secret) for user_id in hidden_user_ids}
+    remembered_accounts = dict(previous_by_key)
     skipped_without_name = 0
     love_order_fallback_count = 0
-    for sponsor in sponsor_rows:
-        user = sponsor.get("user")
-        if not isinstance(user, dict):
-            continue
-        user_id = _non_empty_string(user.get("user_id"))
-        if user_id is None or user_id in records_by_user:
-            continue
-        if user_id in hidden_user_ids:
-            skipped_by_user[user_id] = "hidden"
-            continue
-
-        plans = sponsor.get("sponsor_plans")
-        if not isinstance(plans, list):
-            plans = []
-        current_plan = sponsor.get("current_plan")
-        current_tier, current_amount = _tier_for_plan(
-            current_plan, config, unknown_plan_ids
-        )
-        current_expire = (
-            _int(current_plan.get("expire_time"))
-            if isinstance(current_plan, dict)
-            else None
-        )
-
+    for user_id, account_rows in rows_by_user.items():
+        key = account_key(user_id, identity_secret)
+        previous = previous_by_key.get(key)
         recognized_plans: list[tuple[int, int | None]] = []
-        for plan in [*plans, current_plan]:
-            tier, _ = _tier_for_plan(plan, config, unknown_plan_ids)
-            if tier is not None and isinstance(plan, dict):
-                recognized_plans.append((tier, _int(plan.get("expire_time"))))
-
-        has_one_time_acknowledgement = user_id in qualifying_one_time_users
-        has_love_order = user_id in love_orders_by_user
-        if not (recognized_plans or has_one_time_acknowledgement or has_love_order):
+        for row in account_rows:
+            plans = row.get("sponsor_plans")
+            for plan in [*(plans if isinstance(plans, list) else []), row.get("current_plan")]:
+                tier, _ = _tier_for_plan(plan, config, unknown_plan_ids)
+                if tier is not None and isinstance(plan, dict):
+                    recognized_plans.append((tier, _int(plan.get("expire_time"))))
+        successful_orders = orders_by_user.get(user_id, [])
+        ordered_tiers = {
+            plan_tiers[plan_id]
+            for order in successful_orders
+            if (plan_id := _non_empty_string(order.get("plan_id"))) in plan_tiers
+        }
+        monthly_tiers = {tier for tier, _ in recognized_plans} | ordered_tiers
+        consented = bool(monthly_tiers or previous or user_id in one_time_public_user_ids)
+        one_time_amounts = [
+            amount for order in successful_orders
+            if not _non_empty_string(order.get("plan_id"))
+            and (amount := _decimal(order.get("total_amount"))) is not None
+            and amount > 0 and consented
+        ]
+        if not (monthly_tiers or one_time_amounts or previous):
             skipped_by_user[user_id] = "no_recognized_plan"
             continue
 
-        higher_plans = [plan for plan in recognized_plans if plan[0] != LOVE_TIER]
-        # Keep the existing acknowledgement when a higher-tier sponsor switches
-        # to the ¥10 tier. Publish only one record per Afdian account.
-        historical_plans = higher_plans or (
-            [] if has_one_time_acknowledgement else recognized_plans
+        # Combine all rows by account, including historical plans. A later small
+        # contribution never replaces earned individual or bold acknowledgement.
+        individual = (
+            any(tier > LOVE_TIER for tier in monthly_tiers)
+            or any(amount > config.collective_one_time_maximum for amount in one_time_amounts)
+            or (previous is not None and previous["acknowledgement"] == "individual")
         )
-        active = (
-            current_tier is not None
-            and (
-                current_tier != LOVE_TIER
-                or not (higher_plans or has_one_time_acknowledgement)
-            )
-            and current_expire is not None
-            and datetime.fromtimestamp(current_expire, SHANGHAI)
-            + timedelta(days=config.grace_days)
-            >= now
+        bold = (
+            any(tier >= 80 for tier in monthly_tiers)
+            or (previous is not None and previous["emphasis"] == "bold")
         )
-
+        active_tiers = {
+            tier for tier, expire in recognized_plans
+            if expire is not None and expire > now.timestamp()
+        }
+        active = bool(active_tiers)
+        pinned = 200 in active_tiers
+        sponsor = max(
+            enumerate(account_rows),
+            key=lambda pair: (
+                _int(pair[1].get("update_time")) or _int(pair[1].get("last_pay_time")) or 0,
+                pair[0],
+            ),
+        )[1]
+        user = sponsor["user"]
         original_name = _account_nickname(user.get("name"))
-        if original_name is None:
+        if config.profiles.get(original_name, {}).get("hidden") is True:
+            revoked_keys.add(key)
+        hidden = key in revoked_keys
+        if original_name is None and not hidden:
             skipped_without_name += 1
             skipped_by_user[user_id] = "no_valid_nickname"
             continue
 
-        started_at = (
-            _timestamp_date(sponsor.get("first_pay_time"))
-            or _timestamp_date(sponsor.get("create_time"))
-            or _timestamp_date(sponsor.get("last_pay_time"))
+        starts = [
+            timestamp for row in account_rows
+            if (timestamp := _int(row.get("first_pay_time"))) is not None and timestamp > 0
+        ]
+        starts.extend(
+            timestamp for order in successful_orders
+            if (timestamp := (_int(order.get("pay_time")) or _int(order.get("create_time")))) is not None and timestamp > 0
         )
-        if started_at is None:
+        if previous is not None:
+            starts.append(previous["firstSupportedAt"])
+        if not starts:
+            # Account/relationship creation is only a fallback; it must never
+            # replace a known first payment when ordering acknowledgements.
+            starts = [
+                timestamp for row in account_rows
+                for field in ("create_time", "last_pay_time")
+                if (timestamp := _int(row.get(field))) is not None and timestamp > 0
+            ]
+        if not starts:
             skipped_by_user[user_id] = "missing_dates"
             continue
-
-        profile_result = _profile_fields(
-            original_name, config, featured=active and current_tier == 200
-        )
-        if profile_result is None:
+        # Promotion images, links and manual nickname substitutions are no longer
+        # part of acknowledgements. Public names always follow the account.
+        record = {
+            "accountKey": key,
+            "name": original_name,
+            "acknowledgement": "individual" if individual else "collective",
+            "emphasis": "bold" if bold else "normal",
+            "placement": "pinned" if pinned else "regular",
+            "status": "active" if active else "historical",
+            "kind": "monthly" if monthly_tiers or (previous and previous["kind"] == "monthly") else "oneTime",
+            "firstSupportedAt": min(starts),
+        }
+        remembered_accounts[key] = {"key": key, **{
+            field: record[field] for field in (
+                "name", "acknowledgement", "emphasis", "firstSupportedAt", "kind"
+            )
+        }}
+        if hidden:
             skipped_by_user[user_id] = "hidden"
             continue
-        name, profile_fields = profile_result
-
-        if active:
-            tier = current_tier
-            assert tier is not None
-            amount = current_amount or Decimal(tier)
-            monthly_amount = max(tier, int(amount))
-            record: dict[str, object] = {
-                "name": name,
-                "tier": tier,
-                "status": "active",
-                "kind": "monthly",
-                "startedAt": started_at,
-                "monthlyAmount": monthly_amount,
-                **profile_fields,
-            }
-        elif historical_plans or (has_love_order and not has_one_time_acknowledgement):
-            tier = max((plan[0] for plan in historical_plans), default=LOVE_TIER)
-            expire_times = [expire for _, expire in historical_plans if expire]
-            ended_at = None
-            if historical_plans:
-                ended_at = _timestamp_date(
-                    max(expire_times) if expire_times else sponsor.get("last_pay_time")
-                )
-            if ended_at is None and not (tier == LOVE_TIER and has_love_order):
-                skipped_by_user[user_id] = "missing_dates"
-                continue
-            record = {
-                "name": name,
-                "tier": tier,
-                "status": "historical",
-                "kind": "monthly",
-                "startedAt": started_at,
-                "monthlyAmount": tier,
-            }
-            if ended_at is None:
-                love_order_fallback_count += 1
-            else:
-                record["endedAt"] = ended_at
-        else:
-            record = {
-                "name": name,
-                "tier": 30,
-                "status": "historical",
-                "kind": "oneTime",
-                "startedAt": started_at,
-            }
         records_by_user[user_id] = record
+        if not recognized_plans and user_id in love_orders_by_user and not individual:
+            love_order_fallback_count += 1
 
     records = sorted(
         records_by_user.values(),
-        key=lambda record: (str(record["startedAt"]), str(record["name"]).casefold()),
+        key=lambda record: (record["firstSupportedAt"], record["accountKey"]),
     )
-    payload: dict[str, object] = {"schemaVersion": 1, "sponsors": records}
+    published_keys = {record["accountKey"] for record in records}
+    if any(
+        key in revealed_keys and key not in revoked_keys
+        and account["name"] is None and key not in published_keys
+        for key, account in previous_by_key.items()
+    ):
+        raise ValueError("Cannot restore a hidden account without a current API nickname; synchronization stopped")
+    accounts = [
+        {"key": record["accountKey"], **{
+            field: record[field] for field in (
+                "name", "acknowledgement", "emphasis", "firstSupportedAt", "kind"
+            )
+        }} for record in records
+    ]
+    accounts.extend(
+        {**account, "name": None} for key, account in remembered_accounts.items()
+        if key in revoked_keys
+    )
+    payload: dict[str, object] = {
+        "schemaVersion": 2,
+        "sponsors": records,
+        "identityState": sign_state(accounts, identity_secret, hidden_keys=revoked_keys),
+        "baselineAccounts": previous_accounts,
+        "revokedAccountKeys": sorted(revoked_keys),
+    }
     return SyncResult(
         payload=payload,
         sponsor_count=len(sponsor_rows),
@@ -536,7 +561,7 @@ def build_sponsor_source(
         love_diagnostics=(
             _summarize_love_orders(
                 order_rows,
-                config.plan_tiers,
+                plan_tiers,
                 love_orders_by_user,
                 records_by_user,
                 skipped_by_user,
@@ -552,6 +577,22 @@ def _env_user_ids(name: str) -> frozenset[str]:
     return frozenset(
         value.strip() for value in os.environ.get(name, "").split(",") if value.strip()
     )
+
+
+def _read_previous_state() -> object | None:
+    request = Request(
+        f"{SITE_URL}{STATE_FILENAME}?v={time.time_ns()}",
+        headers={"Cache-Control": "no-cache", "Accept": "application/json"},
+    )
+    try:
+        with urlopen(request, timeout=20) as response:
+            return json.loads(response.read().decode("utf-8"))
+    except HTTPError as error:
+        error.close()
+        if error.code == 404:
+            # The first deployment migrates the existing nickname baseline.
+            return None
+        raise
 
 
 def main() -> None:
@@ -578,10 +619,12 @@ def main() -> None:
     token = os.environ.get("AFDIAN_API_TOKEN", "").strip()
     if not user_id or not token:
         raise SystemExit("AFDIAN_USER_ID and AFDIAN_API_TOKEN are required")
+    identity_secret = os.environ.get("AFDIAN_IDENTITY_SECRET", "").strip() or token
 
     config = load_config()
     one_time_public_user_ids = _env_user_ids("AFDIAN_ONE_TIME_PUBLIC_USER_IDS")
     hidden_user_ids = _env_user_ids("AFDIAN_HIDDEN_USER_IDS")
+    visible_user_ids = _env_user_ids("AFDIAN_VISIBLE_USER_IDS")
     now = datetime.fromisoformat(args.as_of) if args.as_of else datetime.now(SHANGHAI)
     if now.tzinfo is None:
         now = now.replace(tzinfo=SHANGHAI)
@@ -589,24 +632,27 @@ def main() -> None:
     client = AfdianClient(user_id, token)
     client.ping()
     sponsor_rows = client.query_all("query-sponsor")
-    has_love_plan = LOVE_TIER in config.plan_tiers.values()
-    order_rows = (
-        client.query_all("query-order")
-        if has_love_plan or one_time_public_user_ids or args.diagnose_love
-        else []
-    )
+    order_rows = client.query_all("query-order")
+    previous_envelope = None if args.diagnose_love else _read_previous_state()
     result = build_sponsor_source(
         sponsor_rows,
         order_rows,
         config,
         now=now,
+        identity_secret=identity_secret,
+        previous_state=None if previous_envelope is None else open_state(previous_envelope, identity_secret),
         one_time_public_user_ids=one_time_public_user_ids,
         hidden_user_ids=hidden_user_ids,
+        visible_user_ids=visible_user_ids,
         diagnose_love=args.diagnose_love,
     )
     if args.diagnose_love:
         print("Love tier reconciliation: " + json.dumps(result.love_diagnostics))
         return
+
+    result.payload["publishedIdentityState"] = seal_state(
+        result.payload["identityState"], identity_secret, previous_envelope=previous_envelope,
+    )
 
     args.output.write_text(
         json.dumps(result.payload, ensure_ascii=False, indent=2) + "\n",

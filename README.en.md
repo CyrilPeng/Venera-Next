@@ -404,7 +404,7 @@ Network reading uses extensions compatible with the JavaScript API. Users are re
 
 VeneraNext is free and open source, and voluntary donations support ongoing maintenance.
 
-[Sponsor list](https://cyrilpeng.github.io/Venera-Next/sponsors/) · [Sponsorship tiers and display policy](SPONSORS.md) (in Chinese)
+[Individual and collective thanks](https://cyrilpeng.github.io/Venera-Next/sponsors/) · [Acknowledgement policy](SPONSORS.md) (in Chinese)
 
 ---
 
