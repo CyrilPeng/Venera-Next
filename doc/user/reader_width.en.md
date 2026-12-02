@@ -23,10 +23,8 @@ In Continuous or Waterfall reading, right-clicking the blank side margins of a v
 
 ## Crop white side borders
 
-In vertical Continuous or Waterfall mode, open **Crop white side borders** in the reader settings and choose **Off**, **Auto**, or **Manual** for the current comic. The crop switch in the app settings sets the default for automatic cropping. A comic's own choice takes priority.
+In vertical Continuous or Waterfall mode, open **Crop white side borders** in the reader settings and choose **Manual** or **Off** for the current comic. Upgrading turns off any automatic cropping from earlier versions.
 
 In **Manual**, drag either edge on the original page preview or adjust its slider. Use the page arrows to check nearby images in the current chapter, then save the crop for this comic. Each page uses the saved percentages of its original width, up to 45% per side. **Restore full page** resets both edges. **Off** also displays the full page.
-
-**Auto** displays each image first, then checks whole near-white columns in the background and leaves a buffer at the crop edge. Edge text, faint artwork, JPEG artifacts, and scan marks can limit the crop. Tiny margins and margins wider than a quarter of the original width on either side stay visible. Blank pages, animated images, and images above the detection memory limit retain the full display.
 
 **Split dual pages** uses the spread's original midpoint and displays both halves at the same scale. The right page goes first by default. The reading settings can swap the order. Cropping works with side margins and the width limit. Downloads, saved images, and exports use the full original.

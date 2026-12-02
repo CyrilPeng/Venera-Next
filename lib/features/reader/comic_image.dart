@@ -7,12 +7,10 @@ import 'package:flutter/scheduler.dart';
 import 'package:venera_next/features/reader/reader_tap_scope.dart';
 import 'package:venera_next/features/reader/image_position.dart';
 import 'package:venera_next/foundation/context.dart';
-import 'package:venera_next/foundation/image_provider/base_image_provider.dart';
 import 'package:venera_next/foundation/reader_border_crop.dart';
 import 'package:venera_next/foundation/translations.dart';
 import 'image_dimensions.dart';
 import 'auto_reading.dart';
-import 'white_border_crop.dart';
 
 Size _stackedSize(Rect source, double center) => Size(
   math.max(center - source.left, source.right - center),
@@ -43,9 +41,7 @@ class ComicImage extends StatefulWidget {
     this.splitWideImage = false,
     this.splitWideImageInvert = false,
     this.showImageDimensions = false,
-    this.whiteBorderCrop,
     this.manualBorderCrop,
-    this.cropIdentity,
     Map<String, String>? headers,
     int? cacheWidth,
     int? cacheHeight,
@@ -91,9 +87,7 @@ class ComicImage extends StatefulWidget {
 
   final bool splitWideImageInvert;
   final bool showImageDimensions;
-  final ReaderWhiteBorderCrop? whiteBorderCrop;
   final ReaderBorderCrop? manualBorderCrop;
-  final Object? cropIdentity;
 
   final void Function(State<ComicImage> state)? onInit;
 
@@ -142,9 +136,6 @@ class ComicImageState extends State<ComicImage> with WidgetsBindingObserver {
   late DisposableBuildContext<State<ComicImage>> _scrollAwareContext;
   Object? _lastException;
   ImageStreamCompleterHandle? _completerHandle;
-  ui.Rect? _cropRect;
-  int _cropGeneration = 0;
-  bool _cropPending = false;
 
   AutoReadingImageState get autoReadingImageState => _lastException != null
       ? AutoReadingImageState.failed
@@ -177,7 +168,6 @@ class ComicImageState extends State<ComicImage> with WidgetsBindingObserver {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     _scrollAwareContext = DisposableBuildContext<State<ComicImage>>(this);
-    widget.whiteBorderCrop?.addListener(_requestCrop);
     widget.onInit?.call(this);
   }
 
@@ -189,8 +179,6 @@ class ComicImageState extends State<ComicImage> with WidgetsBindingObserver {
     _stopListeningToStream();
     _completerHandle?.dispose();
     _scrollAwareContext.dispose();
-    widget.whiteBorderCrop?.removeListener(_requestCrop);
-    _cropGeneration++;
     _replaceImage(info: null);
     widget.onDispose?.call(this);
     super.dispose();
@@ -215,15 +203,6 @@ class ComicImageState extends State<ComicImage> with WidgetsBindingObserver {
     super.didUpdateWidget(oldWidget);
     if (widget.image != oldWidget.image) {
       _resolveImage();
-    }
-    if (widget.whiteBorderCrop != oldWidget.whiteBorderCrop ||
-        widget.cropIdentity != oldWidget.cropIdentity) {
-      oldWidget.whiteBorderCrop?.removeListener(_requestCrop);
-      widget.whiteBorderCrop?.addListener(_requestCrop);
-      _cropGeneration++;
-      _cropPending = false;
-      _cropRect = null;
-      _requestCrop();
     }
   }
 
@@ -300,52 +279,6 @@ class ComicImageState extends State<ComicImage> with WidgetsBindingObserver {
       _frameNumber = _frameNumber == null ? 0 : _frameNumber! + 1;
       _wasSynchronouslyLoaded = _wasSynchronouslyLoaded | synchronousCall;
     });
-    _requestCrop();
-  }
-
-  void _requestCrop() {
-    final crop = widget.whiteBorderCrop;
-    final image = _imageInfo?.image;
-    final completer = _imageStream?.completer;
-    final decoded = completer is ImageDecodeInfo
-        ? completer as ImageDecodeInfo
-        : null;
-    final decodeIdentity = decoded?.decodeIdentity;
-    // Animated images retain their complete frames and stable geometry.
-    if (!mounted ||
-        crop == null ||
-        image == null ||
-        _cropPending ||
-        _cropRect != null ||
-        decoded?.frameCount != 1 ||
-        decodeIdentity == null) {
-      return;
-    }
-    final generation = ++_cropGeneration;
-    final retryRevision = crop.retryRevision;
-    _cropPending = true;
-    // A new decode after eviction/retry can contain different pixels even when
-    // the provider key and dimensions match. Cache only that decode's bounds.
-    final result = crop.detect(image, (
-      widget.cropIdentity ?? widget.image,
-      decodeIdentity,
-    ));
-    // Cached detections may complete synchronously during widget updates.
-    Future<ui.Rect?>.value(result).then((rect) {
-      if (!mounted ||
-          generation != _cropGeneration ||
-          widget.whiteBorderCrop != crop ||
-          _imageInfo?.image != image) {
-        return;
-      }
-      setState(() {
-        _cropPending = false;
-        _cropRect = rect;
-      });
-      if (rect == null && retryRevision != crop.retryRevision) {
-        _requestCrop();
-      }
-    });
   }
 
   void _handleImageChunk(ImageChunkEvent event) {
@@ -372,17 +305,10 @@ class ComicImageState extends State<ComicImage> with WidgetsBindingObserver {
 
   void _replaceImage({required ImageInfo? info}) {
     final ImageInfo? oldImageInfo = _imageInfo;
-    final samePixels =
-        info != null &&
-        oldImageInfo != null &&
-        info.image.isCloneOf(oldImageInfo.image);
     SchedulerBinding.instance.addPostFrameCallback(
       (_) => oldImageInfo?.dispose(),
     );
     _imageInfo = info;
-    _cropGeneration++;
-    _cropPending = false;
-    if (!samePixels) _cropRect = null;
   }
 
   // Updates _imageStream to newStream, and moves the stream listener
@@ -461,19 +387,7 @@ class ComicImageState extends State<ComicImage> with WidgetsBindingObserver {
         imageSize.height,
       );
     }
-    final crop = _cropRect;
-    if (crop == null) return Offset.zero & imageSize;
-    if (widget.splitWideImage && shouldSplitWideImage(imageSize)) {
-      // Preserve the original spread's center when the two margins differ.
-      final margin = math.min(crop.left, imageSize.width - crop.right);
-      return Rect.fromLTRB(
-        margin,
-        0,
-        imageSize.width - margin,
-        imageSize.height,
-      );
-    }
-    return crop;
+    return Offset.zero & imageSize;
   }
 
   @override

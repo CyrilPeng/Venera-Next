@@ -130,7 +130,6 @@ class _ReaderSettingsState extends SettingsSaveState<ReaderSettings> {
 
   String _cropLabel(ReaderBorderCropMode mode) => switch (mode) {
     ReaderBorderCropMode.off => 'Off'.tl,
-    ReaderBorderCropMode.automatic => 'Auto'.tl,
     ReaderBorderCropMode.manual => 'Manual'.tl,
   };
 
@@ -160,8 +159,7 @@ class _ReaderSettingsState extends SettingsSaveState<ReaderSettings> {
             (draft) =>
                 draft.setComicReaderBorderCrop(comicId, sourceKey, edited),
           ),
-          onSaved: () =>
-              widget.onChanged?.call(ReaderPreferences.cropWhiteBorders.key),
+          onSaved: () => widget.onChanged?.call(ReaderBorderCrop.overrideKey),
           isCurrent: isCurrent,
         );
       },
@@ -627,25 +625,13 @@ class _ReaderSettingsState extends SettingsSaveState<ReaderSettings> {
               useDeviceSettings: useDeviceSpecificSettings,
             ),
           ),
-          SliverAnimatedVisibility(
-            visible: _isVerticalFlowMode,
-            child:
-                comicId != null &&
-                    sourceKey != null &&
-                    widget.editManualCrop != null
-                ? _comicCropSetting(comicId, sourceKey)
-                : SwitchSetting.reader(
-                    title: 'Crop white side borders'.tl,
-                    subtitle:
-                        'Only changes Continuous and Waterfall display. Original images are kept.'
-                            .tl,
-                    preference: ReaderPreferences.cropWhiteBorders,
-                    onChanged: () => widget.onChanged?.call('cropWhiteBorders'),
-                    comicId: isEnabledSpecificSettings ? comicId : null,
-                    comicSource: isEnabledSpecificSettings ? sourceKey : null,
-                    useDeviceSettings: useDeviceSpecificSettings,
-                  ),
-          ),
+          if (comicId != null &&
+              sourceKey != null &&
+              widget.editManualCrop != null)
+            SliverAnimatedVisibility(
+              visible: _isVerticalFlowMode,
+              child: _comicCropSetting(comicId, sourceKey),
+            ),
           SliverAnimatedVisibility(
             visible: _isVerticalFlowMode,
             child: SwitchSetting.reader(

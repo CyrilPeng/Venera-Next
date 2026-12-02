@@ -117,7 +117,7 @@ void main() {
   );
 
   testWidgets(
-    'manual crop previews adjacent original pages and saves per book before switching to auto',
+    'manual crop previews adjacent pages and applies saved insets to every page of the book',
     (tester) async {
       tester.view.physicalSize = const Size(400, 600);
       tester.view.devicePixelRatio = 1;
@@ -155,7 +155,6 @@ void main() {
         ))!;
         appdata.settings['readerMode'] = ReaderMode.waterfallTopToBottom.key;
         appdata.settings['readerSideMargin'] = 0;
-        appdata.settings['cropWhiteBorders'] = false;
         await fixture.mount(
           tester,
           pushed: false,
@@ -186,6 +185,12 @@ void main() {
         Future<void> choose(ReaderBorderCropMode mode) async {
           await tester.tap(cropSetting);
           await tester.pumpAndSettle();
+          expect(
+            find.byWidgetPredicate(
+              (widget) => widget is PopupMenuItem<ReaderBorderCropMode>,
+            ),
+            findsNWidgets(2),
+          );
           await tester.tap(
             find.byWidgetPredicate(
               (widget) =>
@@ -240,7 +245,6 @@ void main() {
         await pumpReaderUntil(tester, () => saved(ReaderBorderCropMode.manual));
         expect(reader.preferences.borderCrop.left, 0.1);
         expect(reader.preferences.borderCrop.right, 0.05);
-        expect(appdata.settings['cropWhiteBorders'], isFalse);
         expect(reader.page, initialPage);
         expect(
           appdata.settings
@@ -262,11 +266,6 @@ void main() {
         expect(reader.preferences.borderCrop.left, 0.1);
         expect(reader.preferences.borderCrop.right, 0.05);
 
-        await choose(ReaderBorderCropMode.automatic);
-        await pumpReaderUntil(
-          tester,
-          () => saved(ReaderBorderCropMode.automatic),
-        );
         Navigator.of(tester.element(cropSetting)).pop();
         await pumpReaderUntil(
           tester,
@@ -292,7 +291,7 @@ void main() {
           await tester.scrollUntilVisible(image, 250, scrollable: scrollable);
           await pumpReaderUntil(tester, () {
             final size = tester.getSize(image);
-            return (size.height / size.width - 160 / 82).abs() < 0.001;
+            return (size.height / size.width - 160 / 85).abs() < 0.001;
           });
         }
         expect(tester.takeException(), isNull);

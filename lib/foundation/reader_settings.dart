@@ -65,9 +65,7 @@ class ReaderSettings {
     }
     final borderCrop =
         ReaderBorderCrop.fromStorage(comic?[ReaderBorderCrop.overrideKey]) ??
-        (values[ReaderPreferences.cropWhiteBorders.key] == true
-            ? ReaderBorderCrop.automatic
-            : ReaderBorderCrop.off);
+        ReaderBorderCrop.off;
     return ReaderSettings._(values, borderCrop);
   }
 
@@ -142,7 +140,5 @@ class ReaderSettings {
   bool get showChapterCommentsAtEnd =>
       _values['showChapterCommentsAtEnd'] as bool;
   bool get splitDualPage => _values['splitDualPage'] as bool;
-  bool get cropWhiteBorders =>
-      borderCrop.mode == ReaderBorderCropMode.automatic;
   bool get splitDualPageInvert => _values['splitDualPageInvert'] as bool;
 }
