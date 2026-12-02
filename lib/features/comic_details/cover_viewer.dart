@@ -22,6 +22,7 @@ class ComicCoverViewer extends StatefulWidget {
     this.sourceKey,
     this.id,
     this.cover,
+    this.useListCover = false,
   });
 
   final ImageProvider imageProvider;
@@ -30,6 +31,7 @@ class ComicCoverViewer extends StatefulWidget {
   final String? sourceKey;
   final String? id;
   final String? cover;
+  final bool useListCover;
 
   @override
   State<ComicCoverViewer> createState() => _ComicCoverViewerState();
@@ -73,6 +75,7 @@ class _ComicCoverViewerState extends State<ComicCoverViewer> {
                         id: widget.id!,
                         url: widget.cover!,
                         image: widget.imageProvider,
+                        useListCover: widget.useListCover,
                         builder: _buildPhoto,
                       ),
               ),

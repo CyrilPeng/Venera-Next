@@ -71,6 +71,7 @@ class ComicPage extends StatefulWidget {
     required this.id,
     required this.sourceKey,
     this.cover,
+    this.useListCover = false,
     this.title,
     this.heroID,
   });
@@ -80,6 +81,8 @@ class ComicPage extends StatefulWidget {
   final String sourceKey;
 
   final String? cover;
+
+  final bool useListCover;
 
   final String? title;
 
@@ -131,12 +134,13 @@ class _ComicPageState extends LoadingState<ComicPage, ComicDetails>
       return;
     }
     final target = comic;
+    final identity = _coverIdentity;
     final scope = _coverRefreshScope = RequestScope();
     setState(() {});
     try {
       await manager.refresh(
-        ComicCoverIdentity(widget.sourceKey, widget.id),
-        target.cover,
+        identity,
+        identity.listUrl ?? target.cover,
         parent: scope,
       );
       if (actionContext.mounted && isComicActive(target)) {
@@ -429,6 +433,7 @@ class _ComicPageState extends LoadingState<ComicPage, ComicDetails>
                         id: widget.id,
                         url: _cover!,
                         image: _coverProvider!,
+                        useListCover: _coverIdentity.listUrl != null,
                         builder: (image) => AnimatedImage(
                           image: image,
                           width: double.infinity,
@@ -899,6 +904,7 @@ class _ComicPageState extends LoadingState<ComicPage, ComicDetails>
         sourceKey: widget.sourceKey,
         id: widget.id,
         cover: cover,
+        useListCover: _coverIdentity.listUrl != null,
       ),
     );
   }
@@ -907,7 +913,7 @@ class _ComicPageState extends LoadingState<ComicPage, ComicDetails>
     final cover = _cover;
     if (cover == null) return;
     final manager = ComicCoverManager.instance;
-    final identity = ComicCoverIdentity(widget.sourceKey, widget.id);
+    final identity = _coverIdentity;
     final provider =
         validatedComicCoverProvider(
           manager,
@@ -923,8 +929,22 @@ class _ComicPageState extends LoadingState<ComicPage, ComicDetails>
     );
   }
 
+  ComicCoverIdentity get _coverIdentity {
+    final url = widget.cover;
+    final useListCover =
+        widget.useListCover &&
+        url != null &&
+        url.trim().isNotEmpty &&
+        !url.startsWith('file://');
+    return ComicCoverIdentity(
+      widget.sourceKey,
+      widget.id,
+      listUrl: useListCover ? url : null,
+    );
+  }
+
   String? get _cover {
-    // The existing cover stays usable until the refresh publishes a version.
+    // Keep a supplied cover while its image is being validated.
     final previous = widget.cover;
     if (previous != null && previous.trim().isNotEmpty) return previous;
     final historyCover = history?.cover;

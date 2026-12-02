@@ -44,6 +44,39 @@ void main() {
   );
 
   test(
+    'list validation uses its own URL even when a detail record already exists',
+    () async {
+      final f = CoverCacheFixture();
+      await f.manager.refresh(_id, f.url);
+      final detail = f.manager.snapshotFor(_id)!;
+      const listing = ComicCoverIdentity(
+        'source',
+        'comic',
+        listUrl: 'https://fixture.invalid/list-cover.png',
+      );
+      f.bytes = coverPng(210);
+      final lease = f.manager.acquire(listing, listing.listUrl!);
+      try {
+        expect(lease.snapshot.url, listing.listUrl);
+        expect(lease.snapshot.cacheKey, isNull);
+        await coverChanged(lease, (snapshot) => snapshot.cacheKey != null);
+        expect(lease.snapshot.url, listing.listUrl);
+        expect(lease.snapshot.cacheKey, isNot(detail.cacheKey));
+        expect(f.manager.snapshotFor(_id)!.cacheKey, detail.cacheKey);
+        expect(
+          (await f.cache.readCoverRecord(listing.storageKey))!.url,
+          listing.listUrl,
+        );
+        expect(f.metadataCalls, 1);
+        expect(f.imageCalls, 2);
+        expect(f.publications, [(_id, detail.url)]);
+      } finally {
+        lease.release();
+      }
+    },
+  );
+
+  test(
     'new bytes at the same URL have a different immutable Flutter/disk identity',
     () async {
       final f = CoverCacheFixture();
