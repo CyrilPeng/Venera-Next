@@ -23,6 +23,7 @@ import 'package:venera_next/features/reader/reader_mode_labels.dart';
 import 'package:venera_next/features/reader/reading_session.dart';
 import 'package:venera_next/features/reader/reader_session.dart';
 import 'package:venera_next/foundation/image_work.dart';
+import 'package:venera_next/foundation/image_provider/reader_image.dart';
 import 'package:venera_next/foundation/reader_diagnostics.dart';
 import 'package:venera_next/foundation/global_preference_store.dart';
 import 'package:venera_next/foundation/application_preferences.dart';
@@ -40,6 +41,7 @@ import 'chapter_request.dart';
 import 'package:venera_next/features/reader/image_favorite_controller.dart';
 import 'package:venera_next/features/reader/image_export.dart';
 import 'package:venera_next/features/reader/settings_effects.dart';
+import 'display_image_provider.dart';
 import 'package:venera_next/features/reader/comments_controller.dart';
 import 'package:venera_next/features/reader/chapter_navigation.dart';
 
@@ -577,6 +579,30 @@ class ReaderState extends State<Reader>
       currentMode: () => mode.key,
       isDetectingLayout: () => isDetectingLayout,
       detectLayout: () => detectLayout(force: true),
+      cropPreview: () {
+        final content = controller.content;
+        final images = content.images;
+        if (content.isLoading || images == null || images.isEmpty) return null;
+        final keys = List<String>.unmodifiable(images);
+        final chapterId = eid;
+        final work = imageWork;
+        return (
+          page: page.clamp(1, keys.length),
+          pageCount: keys.length,
+          image: (number) => ReaderDisplayImageProvider(
+            ReaderImageProvider(
+              keys[number - 1],
+              source?.key,
+              comic,
+              chapterId,
+              number,
+              enableResize: true,
+              diagnostics: work.diagnostics,
+            ),
+            work,
+          ),
+        );
+      },
       applyReaderEffect: (effect) {
         switch (effect) {
           case ReaderSettingEffect.applyMode:

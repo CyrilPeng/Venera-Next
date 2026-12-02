@@ -1,3 +1,5 @@
+import 'package:venera_next/foundation/reader_border_crop.dart';
+
 /// Settings and comic identity captured for one continuous-view build.
 /// Active chapter/content remain in the injected navigation controller.
 class ReaderContinuousData {
@@ -19,7 +21,7 @@ class ReaderContinuousData {
     required this.sourceKey,
     required this.comicId,
     this.showImageDimensions = false,
-    this.cropWhiteBorders = false,
+    this.borderCrop = ReaderBorderCrop.off,
     this.decodePixelBudget,
   });
 
@@ -40,6 +42,6 @@ class ReaderContinuousData {
   final String? sourceKey;
   final String comicId;
   final bool showImageDimensions;
-  final bool cropWhiteBorders;
+  final ReaderBorderCrop borderCrop;
   final int? decodePixelBudget;
 }

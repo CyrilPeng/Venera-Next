@@ -1,14 +1,16 @@
 import 'package:venera_next/foundation/preferences.dart';
 import 'comic_layout.dart';
+import 'reader_border_crop.dart';
 import 'reader_preferences.dart';
 
 /// Immutable, validated effective settings. Storage keys remain compatible with
 /// existing JSON; UI and reading policies consume named, typed properties.
 class ReaderSettings {
-  ReaderSettings._(Map<String, Object?> values)
+  ReaderSettings._(Map<String, Object?> values, this.borderCrop)
     : _values = Map.unmodifiable(values);
 
   final Map<String, Object?> _values;
+  final ReaderBorderCrop borderCrop;
 
   factory ReaderSettings.resolve({
     required Map global,
@@ -61,7 +63,10 @@ class ReaderSettings {
       values['readerScreenPicNumberForPortrait'] = 1;
       values['preloadImageCount'] = 1;
     }
-    return ReaderSettings._(values);
+    final borderCrop =
+        ReaderBorderCrop.fromStorage(comic?[ReaderBorderCrop.overrideKey]) ??
+        ReaderBorderCrop.off;
+    return ReaderSettings._(values, borderCrop);
   }
 
   static String? _legacyAction(Map? values) {
@@ -135,6 +140,5 @@ class ReaderSettings {
   bool get showChapterCommentsAtEnd =>
       _values['showChapterCommentsAtEnd'] as bool;
   bool get splitDualPage => _values['splitDualPage'] as bool;
-  bool get cropWhiteBorders => _values['cropWhiteBorders'] as bool;
   bool get splitDualPageInvert => _values['splitDualPageInvert'] as bool;
 }

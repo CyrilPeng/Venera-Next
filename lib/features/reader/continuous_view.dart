@@ -17,6 +17,7 @@ import 'package:venera_next/features/reader/auto_reading.dart';
 import 'package:venera_next/features/reader/waterfall_flow.dart';
 import 'package:venera_next/foundation/context.dart';
 import 'package:venera_next/foundation/image_provider/reader_image.dart';
+import 'package:venera_next/foundation/reader_border_crop.dart';
 import 'package:venera_next/foundation/translations.dart';
 import 'package:venera_next/foundation/widget_utils.dart';
 import 'package:venera_next/features/reader/waterfall_controller.dart';
@@ -26,7 +27,6 @@ import 'continuous_scroll.dart';
 import 'current_image.dart';
 import 'image_read.dart';
 import 'display_image_provider.dart';
-import 'white_border_crop.dart';
 import 'reader_controller.dart';
 import 'reader_viewport.dart';
 import 'package:venera_next/network/request_scope.dart';
@@ -88,7 +88,6 @@ class ContinuousModeState extends State<ReaderContinuousView>
         AutoReadingViewport,
         AutoReadingImageViewport {
   late var _imageDownloads = ReaderImageDownloads(work: widget.imageWork);
-  late var _whiteBorderCrop = ReaderWhiteBorderCrop(widget.imageWork);
 
   @override
   (int, int)? get currentImageRange => (currentPage - 1, currentPage);
@@ -454,12 +453,6 @@ class ContinuousModeState extends State<ReaderContinuousView>
   void didUpdateWidget(covariant ReaderContinuousView oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (!identical(oldWidget.imageWork, widget.imageWork) ||
-        oldWidget.data.comicId != data.comicId ||
-        oldWidget.data.sourceKey != data.sourceKey) {
-      _whiteBorderCrop.dispose();
-      _whiteBorderCrop = ReaderWhiteBorderCrop(widget.imageWork);
-    }
-    if (!identical(oldWidget.imageWork, widget.imageWork) ||
         !identical(oldWidget.navigation, widget.navigation) ||
         oldWidget.data.comicId != data.comicId ||
         oldWidget.data.sourceKey != data.sourceKey ||
@@ -484,7 +477,6 @@ class ContinuousModeState extends State<ReaderContinuousView>
   @override
   void dispose() {
     _disposed = true;
-    _whiteBorderCrop.dispose();
     _smoothGeneration++;
     _smoothPosition = null;
     _initialCacheTimer?.cancel();
@@ -1086,10 +1078,10 @@ class ContinuousModeState extends State<ReaderContinuousView>
         splitWideImage: _splitWideImages,
         splitWideImageInvert: _splitWideImagesInvert,
         showImageDimensions: data.showImageDimensions,
-        whiteBorderCrop: data.vertical && data.cropWhiteBorders
-            ? _whiteBorderCrop
+        manualBorderCrop:
+            data.vertical && data.borderCrop.mode == ReaderBorderCropMode.manual
+            ? data.borderCrop.insetsForPage(imageRef.position.imageNumber)
             : null,
-        cropIdentity: image.key,
         onInit: (state) => imageStates.add(state),
         onDispose: (state) => imageStates.remove(state),
       ),

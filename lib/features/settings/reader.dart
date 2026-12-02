@@ -3,6 +3,7 @@ import 'package:venera_next/foundation/application_preferences.dart';
 import 'package:venera_next/foundation/preferences.dart';
 import 'package:venera_next/foundation/reader_preferences.dart';
 import 'package:venera_next/foundation/reader_preference_store.dart';
+import 'package:venera_next/foundation/reader_border_crop.dart';
 import 'package:flutter/material.dart';
 import 'package:venera_next/components/appbar.dart';
 import 'package:venera_next/components/code.dart';
@@ -32,6 +33,8 @@ class ReaderSettings extends StatefulWidget {
     this.isDetectingLayout,
     this.onDetectLayout,
     this.brightnessPreview,
+    this.editManualCrop,
+    this.isCropTargetCurrent,
   });
 
   final void Function(String key)? onChanged;
@@ -41,6 +44,9 @@ class ReaderSettings extends StatefulWidget {
   final bool Function()? isDetectingLayout;
   final Future<void> Function()? onDetectLayout;
   final ReaderBrightnessPreview? brightnessPreview;
+  final Future<ReaderBorderCrop?> Function(BuildContext, ReaderBorderCrop)?
+  editManualCrop;
+  final bool Function()? isCropTargetCurrent;
 
   @override
   State<ReaderSettings> createState() => _ReaderSettingsState();
@@ -119,6 +125,49 @@ class _ReaderSettingsState extends SettingsSaveState<ReaderSettings> {
       () => appdata.updateSettings(edit),
       onSaved: () => widget.onChanged?.call('readerMode'),
       isCurrent: () => target == (widget.comicId, widget.comicSource),
+    );
+  }
+
+  String _cropLabel(ReaderBorderCropMode mode) => switch (mode) {
+    ReaderBorderCropMode.off => 'Off'.tl,
+    ReaderBorderCropMode.manual => 'Manual'.tl,
+  };
+
+  Widget _comicCropSetting(String comicId, String sourceKey) {
+    final crop = appdata.settings.readerSettings(comicId, sourceKey).borderCrop;
+    bool isCurrent() =>
+        mounted &&
+        widget.comicId == comicId &&
+        widget.comicSource == sourceKey &&
+        (widget.isCropTargetCurrent?.call() ?? true);
+    return PopupMenuButton<ReaderBorderCropMode>(
+      enabled: !savingSettings && acceptsSettingsChanges && isCurrent(),
+      initialValue: crop.mode,
+      itemBuilder: (_) => [
+        for (final mode in ReaderBorderCropMode.values)
+          PopupMenuItem(value: mode, child: Text(_cropLabel(mode))),
+      ],
+      onSelected: (mode) async {
+        if (!isCurrent()) return;
+        final edited = mode == ReaderBorderCropMode.manual
+            ? await widget.editManualCrop!(context, crop)
+            : crop.withMode(mode);
+        if (edited == null || !isCurrent()) return;
+        await saveSetting(
+          (comicId, sourceKey, ReaderBorderCrop.overrideKey),
+          () => appdata.updateSettings(
+            (draft) =>
+                draft.setComicReaderBorderCrop(comicId, sourceKey, edited),
+          ),
+          onSaved: () => widget.onChanged?.call(ReaderBorderCrop.overrideKey),
+          isCurrent: isCurrent,
+        );
+      },
+      child: ListTile(
+        title: Text('Crop white side borders'.tl),
+        subtitle: Text(_cropLabel(crop.mode)),
+        trailing: const Icon(Icons.arrow_drop_down),
+      ),
     );
   }
 
@@ -576,22 +625,13 @@ class _ReaderSettingsState extends SettingsSaveState<ReaderSettings> {
               useDeviceSettings: useDeviceSpecificSettings,
             ),
           ),
-          SliverAnimatedVisibility(
-            visible: _isVerticalFlowMode,
-            child: SwitchSetting.reader(
-              title: 'Crop white side borders'.tl,
-              subtitle:
-                  'Only changes Continuous and Waterfall display. Original images are kept.'
-                      .tl,
-              preference: ReaderPreferences.cropWhiteBorders,
-              onChanged: () => widget.onChanged?.call('cropWhiteBorders'),
-              comicId: isEnabledSpecificSettings ? widget.comicId : null,
-              comicSource: isEnabledSpecificSettings
-                  ? widget.comicSource
-                  : null,
-              useDeviceSettings: useDeviceSpecificSettings,
+          if (comicId != null &&
+              sourceKey != null &&
+              widget.editManualCrop != null)
+            SliverAnimatedVisibility(
+              visible: _isVerticalFlowMode,
+              child: _comicCropSetting(comicId, sourceKey),
             ),
-          ),
           SliverAnimatedVisibility(
             visible: _isVerticalFlowMode,
             child: SwitchSetting.reader(
