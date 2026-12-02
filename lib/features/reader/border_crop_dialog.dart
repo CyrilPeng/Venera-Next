@@ -35,13 +35,17 @@ class _ReaderBorderCropDialog extends StatefulWidget {
 class _ReaderBorderCropDialogState extends State<_ReaderBorderCropDialog> {
   late int _page = widget.preview.page;
   late ImageProvider _image = widget.preview.image(_page);
-  late double _left = widget.crop.left;
-  late double _right = widget.crop.right;
+  late ReaderBorderInsets _insets = widget.crop.insetsForPage(_page);
+  late bool _swapAlternatePages =
+      widget.crop.swapSidesOn != ReaderBorderCropAlternation.none;
 
   String _percent(double value) => '${(value * 100).toStringAsFixed(1)}%';
 
   void _showPage(int page) {
     setState(() {
+      if (_swapAlternatePages && _page.isOdd != page.isOdd) {
+        _insets = (left: _insets.right, right: _insets.left);
+      }
       _page = page;
       _image = widget.preview.image(page);
     });
@@ -50,17 +54,15 @@ class _ReaderBorderCropDialogState extends State<_ReaderBorderCropDialog> {
   void _setInset(bool left, double value) {
     final inset = value.clamp(0.0, ReaderBorderCrop.maxInset);
     setState(() {
-      if (left) {
-        _left = inset;
-      } else {
-        _right = inset;
-      }
+      _insets = left
+          ? (left: inset, right: _insets.right)
+          : (left: _insets.left, right: inset);
     });
   }
 
   Widget _slider(bool left) {
     final label = (left ? 'Crop left' : 'Crop right').tl;
-    final value = left ? _left : _right;
+    final value = left ? _insets.left : _insets.right;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -118,8 +120,8 @@ class _ReaderBorderCropDialogState extends State<_ReaderBorderCropDialog> {
             if (width <= 0 || constraints.maxHeight <= 0) {
               return const SizedBox.shrink();
             }
-            final leftEdge = gutter + width * _left;
-            final rightEdge = gutter + width * (1 - _right);
+            final leftEdge = gutter + width * _insets.left;
+            final rightEdge = gutter + width * (1 - _insets.right);
             final colors = context.colorScheme;
             return Stack(
               fit: StackFit.expand,
@@ -207,7 +209,10 @@ class _ReaderBorderCropDialogState extends State<_ReaderBorderCropDialog> {
           excludeFromSemantics: true,
           onHorizontalDragUpdate: (details) {
             final delta = details.delta.dx / width;
-            _setInset(left, left ? _left + delta : _right - delta);
+            _setInset(
+              left,
+              left ? _insets.left + delta : _insets.right - delta,
+            );
           },
           child: Center(
             child: DecoratedBox(
@@ -232,10 +237,20 @@ class _ReaderBorderCropDialogState extends State<_ReaderBorderCropDialog> {
 
   @override
   Widget build(BuildContext context) {
-    final sliders = SingleChildScrollView(
+    final controls = SingleChildScrollView(
       primary: false,
       padding: const EdgeInsets.symmetric(vertical: 8),
-      child: Column(children: [_slider(true), _slider(false)]),
+      child: Column(
+        children: [
+          SwitchListTile(
+            title: Text('Swap crop sides every other page'.tl),
+            value: _swapAlternatePages,
+            onChanged: (value) => setState(() => _swapAlternatePages = value),
+          ),
+          _slider(true),
+          _slider(false),
+        ],
+      ),
     );
     return Dialog(
       insetPadding: const EdgeInsets.all(12),
@@ -270,13 +285,13 @@ class _ReaderBorderCropDialogState extends State<_ReaderBorderCropDialog> {
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
                           Expanded(child: _preview()),
-                          SizedBox(width: 232, child: sliders),
+                          SizedBox(width: 232, child: controls),
                         ],
                       )
                     : Column(
                         children: [
                           Expanded(flex: 3, child: _preview()),
-                          Flexible(flex: 2, child: sliders),
+                          Flexible(flex: 2, child: controls),
                         ],
                       ),
               ),
@@ -288,18 +303,32 @@ class _ReaderBorderCropDialogState extends State<_ReaderBorderCropDialog> {
                 spacing: 8,
                 children: [
                   TextButton(
-                    onPressed: _left == 0 && _right == 0
+                    onPressed: _insets.left == 0 && _insets.right == 0
                         ? null
                         : () => setState(() {
-                            _left = 0;
-                            _right = 0;
+                            _insets = (left: 0, right: 0);
                           }),
                     child: Text('Restore full page'.tl),
                   ),
                   FilledButton(
-                    onPressed: () => Navigator.of(
-                      context,
-                    ).pop(ReaderBorderCrop.manual(_left, _right)),
+                    onPressed: () {
+                      // The current preview page keeps the insets being edited.
+                      final swapSidesOn = switch ((
+                        _swapAlternatePages,
+                        _page.isOdd,
+                      )) {
+                        (false, _) => ReaderBorderCropAlternation.none,
+                        (true, true) => ReaderBorderCropAlternation.even,
+                        (true, false) => ReaderBorderCropAlternation.odd,
+                      };
+                      Navigator.of(context).pop(
+                        ReaderBorderCrop.manual(
+                          _insets.left,
+                          _insets.right,
+                          swapSidesOn: swapSidesOn,
+                        ),
+                      );
+                    },
                     child: Text('Save'.tl),
                   ),
                 ],

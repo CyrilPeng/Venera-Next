@@ -117,9 +117,9 @@ void main() {
   );
 
   testWidgets(
-    'manual crop previews adjacent pages and applies saved insets to every page of the book',
+    'manual crop alternates from the calibrated preview page throughout reading',
     (tester) async {
-      tester.view.physicalSize = const Size(400, 600);
+      tester.view.physicalSize = const Size(375, 667);
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.resetPhysicalSize);
       addTearDown(tester.view.resetDevicePixelRatio);
@@ -231,6 +231,16 @@ void main() {
           of: dialog,
           matching: find.byType(Slider),
         );
+        final swap = find.widgetWithText(
+          SwitchListTile,
+          'Swap crop sides every other page',
+        );
+        List<double> cropWidths() => tester
+            .widgetList<Slider>(sliders)
+            .map((slider) => slider.value)
+            .toList();
+        expect(tester.widget<SwitchListTile>(swap).value, isFalse);
+        expect(tester.getSize(swap).height, greaterThanOrEqualTo(48));
         await tester.drag(
           find.byKey(const ValueKey('crop-left-handle')),
           const Offset(44, 0),
@@ -241,10 +251,22 @@ void main() {
         tester.widget<Slider>(sliders.first).onChanged!(0.1);
         tester.widget<Slider>(sliders.last).onChanged!(0.05);
         await tester.pump();
+        await tester.tap(swap);
+        await tester.pumpAndSettle();
+        expect(cropWidths(), [0.1, 0.05]);
+        await tester.tap(find.byTooltip('Previous page'));
+        await tester.pumpAndSettle();
+        expect(cropWidths(), [0.05, 0.1]);
+        tester.widget<Slider>(sliders.last).onChanged!(0.12);
+        await tester.tap(find.byTooltip('Next page'));
+        await tester.pumpAndSettle();
+        expect(cropWidths(), [0.12, 0.05]);
         await tester.tap(find.widgetWithText(FilledButton, 'Save'));
         await pumpReaderUntil(tester, () => saved(ReaderBorderCropMode.manual));
-        expect(reader.preferences.borderCrop.left, 0.1);
-        expect(reader.preferences.borderCrop.right, 0.05);
+        expect(reader.preferences.borderCrop.insetsForPage(initialPage), (
+          left: 0.05,
+          right: 0.12,
+        ));
         expect(reader.page, initialPage);
         expect(
           appdata.settings
@@ -255,16 +277,17 @@ void main() {
         );
 
         await choose(ReaderBorderCropMode.manual);
-        expect(tester.widget<Slider>(sliders.first).value, 0.1);
-        expect(tester.widget<Slider>(sliders.last).value, 0.05);
+        expect(tester.widget<SwitchListTile>(swap).value, isTrue);
+        expect(cropWidths(), [0.05, 0.12]);
         await tester.tap(find.text('Restore full page'));
         await tester.pump();
-        expect(tester.widget<Slider>(sliders.first).value, 0);
-        expect(tester.widget<Slider>(sliders.last).value, 0);
+        expect(cropWidths(), [0, 0]);
         await tester.tap(find.byTooltip('Cancel'));
         await tester.pumpAndSettle();
-        expect(reader.preferences.borderCrop.left, 0.1);
-        expect(reader.preferences.borderCrop.right, 0.05);
+        expect(reader.preferences.borderCrop.insetsForPage(initialPage), (
+          left: 0.05,
+          right: 0.12,
+        ));
 
         Navigator.of(tester.element(cropSetting)).pop();
         await pumpReaderUntil(
@@ -291,8 +314,14 @@ void main() {
           await tester.scrollUntilVisible(image, 250, scrollable: scrollable);
           await pumpReaderUntil(tester, () {
             final size = tester.getSize(image);
-            return (size.height / size.width - 160 / 85).abs() < 0.001;
+            return (size.height / size.width - 160 / 83).abs() < 0.001;
           });
+          expect(
+            tester.widget<ComicImage>(image).manualBorderCrop,
+            i.isOdd == initialPage.isOdd
+                ? (left: 0.05, right: 0.12)
+                : (left: 0.12, right: 0.05),
+          );
         }
         expect(tester.takeException(), isNull);
       } finally {

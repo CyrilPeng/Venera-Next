@@ -1080,7 +1080,7 @@ class ContinuousModeState extends State<ReaderContinuousView>
         showImageDimensions: data.showImageDimensions,
         manualBorderCrop:
             data.vertical && data.borderCrop.mode == ReaderBorderCropMode.manual
-            ? data.borderCrop
+            ? data.borderCrop.insetsForPage(imageRef.position.imageNumber)
             : null,
         onInit: (state) => imageStates.add(state),
         onDispose: (state) => imageStates.remove(state),

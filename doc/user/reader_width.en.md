@@ -27,4 +27,6 @@ In vertical Continuous or Waterfall mode, open **Crop white side borders** in th
 
 In **Manual**, drag either edge on the original page preview or adjust its slider. Use the page arrows to check nearby images in the current chapter, then save the crop for this comic. Each page uses the saved percentages of its original width, up to 45% per side. **Restore full page** resets both edges. **Off** also displays the full page.
 
+When the wider binding margin alternates between left and right, turn on **Swap crop sides every other page**. Adjust both sides on the current preview and check the next or previous original page before saving. The count starts at the first original image of each chapter. A split spread counts as one image.
+
 **Split dual pages** uses the spread's original midpoint and displays both halves at the same scale. The right page goes first by default. The reading settings can swap the order. Cropping works with side margins and the width limit. Downloads, saved images, and exports use the full original.

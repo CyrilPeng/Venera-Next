@@ -81,7 +81,7 @@ Widget _view(
   bool split = false,
   bool invert = false,
   bool dimensions = false,
-  ReaderBorderCrop? manual,
+  ReaderBorderInsets? manual,
 }) => MaterialApp(
   home: Center(
     child: SizedBox(
@@ -136,12 +136,29 @@ void main() {
       expect(restored.mode, ReaderBorderCropMode.manual);
       expect(restored.left, 0.08);
       expect(restored.right, 0.19);
+      expect(restored.insetsForPage(2), restored.insetsForPage(1));
       final retired = resolve({...manual.toStorage(), 'mode': 'automatic'});
       expect(retired.mode, ReaderBorderCropMode.off);
       expect(retired.left, 0.08);
       expect(retired.right, 0.19);
     },
   );
+
+  test('alternate crop persists the selected page parity when disabled', () {
+    final manual = ReaderBorderCrop.manual(
+      0.08,
+      0.02,
+      swapSidesOn: ReaderBorderCropAlternation.odd,
+    );
+    final off = manual.withMode(ReaderBorderCropMode.off);
+    final restored = ReaderBorderCrop.fromStorage(off.toStorage())!;
+    expect(restored.mode, ReaderBorderCropMode.off);
+    final again = restored.withMode(ReaderBorderCropMode.manual);
+    expect(again.insetsForPage(1), (left: 0.02, right: 0.08));
+    expect(again.insetsForPage(2), (left: 0.08, right: 0.02));
+    expect(again.insetsForPage(3), (left: 0.02, right: 0.08));
+    expect(again.insetsForPage(4), (left: 0.08, right: 0.02));
+  });
 
   testWidgets(
     'large-text landscape crop preview can reset and save both edges',
@@ -183,6 +200,11 @@ void main() {
       await tester.tap(find.text('Open preview'));
       await tester.pumpAndSettle();
       expect(find.byType(Slider), findsNWidgets(2));
+      final swap = find.widgetWithText(
+        SwitchListTile,
+        'Swap crop sides every other page',
+      );
+      expect(tester.getSize(swap).height, greaterThanOrEqualTo(48));
       expect(find.text('Page 1 / 2'), findsOneWidget);
       await tester.tap(find.text('Restore full page'));
       await tester.pump();
@@ -207,7 +229,7 @@ void main() {
       final source = _Provider(_page());
       final original = Uint8List.fromList(source.bytes);
       final work = ImageWork();
-      final crop = ReaderBorderCrop.manual(0.08, 0.10);
+      final crop = ReaderBorderCrop.manual(0.08, 0.10).insetsForPage(1);
       final display = ReaderDisplayImageProvider(source, work);
       final repaint = GlobalKey();
       _cleanup(tester, work);
@@ -267,7 +289,11 @@ void main() {
       );
       final source = _Provider(page);
       final work = ImageWork();
-      final crop = ReaderBorderCrop.manual(0.1, 0.2);
+      final crop = ReaderBorderCrop.manual(
+        0.2,
+        0.1,
+        swapSidesOn: ReaderBorderCropAlternation.even,
+      ).insetsForPage(2);
       final display = ReaderDisplayImageProvider(source, work);
       final repaint = GlobalKey();
       _cleanup(tester, work);

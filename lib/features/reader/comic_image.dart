@@ -87,7 +87,7 @@ class ComicImage extends StatefulWidget {
 
   final bool splitWideImageInvert;
   final bool showImageDimensions;
-  final ReaderBorderCrop? manualBorderCrop;
+  final ReaderBorderInsets? manualBorderCrop;
 
   final void Function(State<ComicImage> state)? onInit;
 
