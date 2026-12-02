@@ -8,10 +8,16 @@ import 'package:venera_next/features/reader/reader_tap_scope.dart';
 import 'package:venera_next/features/reader/image_position.dart';
 import 'package:venera_next/foundation/context.dart';
 import 'package:venera_next/foundation/image_provider/base_image_provider.dart';
+import 'package:venera_next/foundation/reader_border_crop.dart';
 import 'package:venera_next/foundation/translations.dart';
 import 'image_dimensions.dart';
 import 'auto_reading.dart';
 import 'white_border_crop.dart';
+
+Size _stackedSize(Rect source, double center) => Size(
+  math.max(center - source.left, source.right - center),
+  source.height * 2,
+);
 
 class ComicImage extends StatefulWidget {
   /// Modified from flutter Image
@@ -38,6 +44,7 @@ class ComicImage extends StatefulWidget {
     this.splitWideImageInvert = false,
     this.showImageDimensions = false,
     this.whiteBorderCrop,
+    this.manualBorderCrop,
     this.cropIdentity,
     Map<String, String>? headers,
     int? cacheWidth,
@@ -85,6 +92,7 @@ class ComicImage extends StatefulWidget {
   final bool splitWideImageInvert;
   final bool showImageDimensions;
   final ReaderWhiteBorderCrop? whiteBorderCrop;
+  final ReaderBorderCrop? manualBorderCrop;
   final Object? cropIdentity;
 
   final void Function(State<ComicImage> state)? onInit;
@@ -445,6 +453,14 @@ class ComicImageState extends State<ComicImage> with WidgetsBindingObserver {
   }
 
   Rect _sourceRect(Size imageSize) {
+    if (widget.manualBorderCrop case final manual?) {
+      return Rect.fromLTRB(
+        imageSize.width * manual.left,
+        0,
+        imageSize.width * (1 - manual.right),
+        imageSize.height,
+      );
+    }
     final crop = _cropRect;
     if (crop == null) return Offset.zero & imageSize;
     if (widget.splitWideImage && shouldSplitWideImage(imageSize)) {
@@ -525,11 +541,11 @@ class ComicImageState extends State<ComicImage> with WidgetsBindingObserver {
 
         Size? cacheSize = _cache[widget.image.hashCode];
         if (cacheSize != null) {
-          final sourceSize = _sourceRect(cacheSize).size;
+          final source = _sourceRect(cacheSize);
           final displaySize =
               widget.splitWideImage && shouldSplitWideImage(cacheSize)
-              ? Size(sourceSize.width / 2, sourceSize.height * 2)
-              : sourceSize;
+              ? _stackedSize(source, cacheSize.width / 2)
+              : source.size;
           if (width == double.infinity) {
             width = constrains.maxWidth;
             height = width * displaySize.height / displaySize.width;
@@ -714,10 +730,13 @@ class _SplitWideImage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final displaySize = split
+        ? _stackedSize(sourceRect, image.width / 2)
+        : sourceRect.size;
     Widget result = CustomPaint(
       size: Size(
-        width ?? sourceRect.width / scale / (split ? 2 : 1),
-        height ?? sourceRect.height / scale * (split ? 2 : 1),
+        width ?? displaySize.width / scale,
+        height ?? displaySize.height / scale,
       ),
       painter: _SplitWideImagePainter(
         image: image,
@@ -790,10 +809,11 @@ class _SplitWideImagePainter extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     if (size.isEmpty) return;
 
-    final imageSize = sourceRect.size;
-    final displaySize =
-        (split ? Size(imageSize.width / 2, imageSize.height * 2) : imageSize) /
-        scale;
+    final center = image.width / 2;
+    final sourceSize = split
+        ? _stackedSize(sourceRect, center)
+        : sourceRect.size;
+    final displaySize = sourceSize / scale;
     final fitted = applyBoxFit(fit ?? BoxFit.scaleDown, displaySize, size);
     final destination = alignment.inscribe(
       fitted.destination,
@@ -827,16 +847,20 @@ class _SplitWideImagePainter extends CustomPainter {
           splitInvert ^
           (matchTextDirection && textDirection == TextDirection.rtl),
     )) {
-      final source = Rect.fromLTWH(
-        sourceRect.left + imageSize.width * slice.sourceLeft,
+      final rightHalf = slice.sourceLeft > 0;
+      final source = Rect.fromLTRB(
+        rightHalf ? center : sourceRect.left,
         sourceRect.top,
-        imageSize.width * slice.sourceWidth,
-        imageSize.height,
+        rightHalf ? sourceRect.right : center,
+        sourceRect.bottom,
       );
+      // Scale both halves alike even when the reader crops the outer margins
+      // differently. The seam still uses the original page's midpoint.
+      final width = destination.width * source.width / sourceSize.width;
       final target = Rect.fromLTWH(
-        destination.left,
+        destination.center.dx - width / 2,
         destination.top + destination.height * slice.displayTop,
-        destination.width,
+        width,
         destination.height * slice.displayHeight,
       );
       canvas.drawImageRect(image, source, target, paint);

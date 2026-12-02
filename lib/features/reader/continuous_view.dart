@@ -17,6 +17,7 @@ import 'package:venera_next/features/reader/auto_reading.dart';
 import 'package:venera_next/features/reader/waterfall_flow.dart';
 import 'package:venera_next/foundation/context.dart';
 import 'package:venera_next/foundation/image_provider/reader_image.dart';
+import 'package:venera_next/foundation/reader_border_crop.dart';
 import 'package:venera_next/foundation/translations.dart';
 import 'package:venera_next/foundation/widget_utils.dart';
 import 'package:venera_next/features/reader/waterfall_controller.dart';
@@ -1086,8 +1087,14 @@ class ContinuousModeState extends State<ReaderContinuousView>
         splitWideImage: _splitWideImages,
         splitWideImageInvert: _splitWideImagesInvert,
         showImageDimensions: data.showImageDimensions,
-        whiteBorderCrop: data.vertical && data.cropWhiteBorders
+        whiteBorderCrop:
+            data.vertical &&
+                data.borderCrop.mode == ReaderBorderCropMode.automatic
             ? _whiteBorderCrop
+            : null,
+        manualBorderCrop:
+            data.vertical && data.borderCrop.mode == ReaderBorderCropMode.manual
+            ? data.borderCrop
             : null,
         cropIdentity: image.key,
         onInit: (state) => imageStates.add(state),

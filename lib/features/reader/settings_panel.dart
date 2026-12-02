@@ -4,6 +4,7 @@ import 'package:venera_next/foundation/image_work.dart';
 import 'package:venera_next/routing/settings.dart';
 
 import 'brightness.dart';
+import 'border_crop_dialog.dart';
 import 'settings_effects.dart';
 
 /// Presentation adapter; the request owns target checks and effect ordering.
@@ -35,6 +36,9 @@ class ReaderSettingsPanel extends StatelessWidget {
           isCurrent() ? request.detectLayout() : Future.value(),
       onChanged: onChanged,
       brightnessPreview: brightnessPreview,
+      isCropTargetCurrent: isCurrent,
+      editManualCrop: (context, crop) =>
+          showReaderBorderCropDialog(context, crop, request.cropPreview),
     ),
   );
 }

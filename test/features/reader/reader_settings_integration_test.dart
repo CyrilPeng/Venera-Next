@@ -12,7 +12,6 @@ import 'package:venera_next/features/reader/brightness.dart';
 import 'package:venera_next/features/reader/comic_image.dart';
 import 'package:venera_next/features/reader/continuous_view.dart';
 import 'package:venera_next/features/reader/display_image_provider.dart';
-import 'package:venera_next/features/settings/setting_components.dart';
 import 'package:venera_next/foundation/selection_operation.dart';
 import 'package:venera_next/features/comic_source/models.dart';
 import 'package:venera_next/features/reader/reader_page.dart';
@@ -22,6 +21,7 @@ import 'package:venera_next/features/reader/settings_panel.dart';
 import 'package:venera_next/routing/settings.dart' show ReaderSettings;
 import 'package:venera_next/foundation/appdata.dart';
 import 'package:venera_next/foundation/app_data_operations.dart';
+import 'package:venera_next/foundation/reader_border_crop.dart';
 
 import 'support/reader_integration_fixture.dart';
 
@@ -117,7 +117,7 @@ void main() {
   );
 
   testWidgets(
-    'enabling crop in an imported ZIP waterfall applies to every page',
+    'manual crop previews adjacent original pages and saves per book before switching to auto',
     (tester) async {
       tester.view.physicalSize = const Size(400, 600);
       tester.view.devicePixelRatio = 1;
@@ -166,12 +166,12 @@ void main() {
         final shell = tester.state<ReaderScaffoldState>(
           find.byType(ReaderScaffold),
         );
+        final reader = fixture.readerKey.currentState!;
+        final initialPage = reader.page;
         shell.openSetting();
         await tester.pumpAndSettle();
         final cropSetting = find.byWidgetPredicate(
-          (widget) =>
-              widget is SwitchSetting &&
-              widget.settingKey == 'cropWhiteBorders',
+          (widget) => widget is PopupMenuButton<ReaderBorderCropMode>,
         );
         await tester.scrollUntilVisible(
           cropSetting,
@@ -183,16 +183,89 @@ void main() {
               )
               .first,
         );
-        await tester.tap(
-          find.descendant(of: cropSetting, matching: find.byType(Switch)),
+        Future<void> choose(ReaderBorderCropMode mode) async {
+          await tester.tap(cropSetting);
+          await tester.pumpAndSettle();
+          await tester.tap(
+            find.byWidgetPredicate(
+              (widget) =>
+                  widget is PopupMenuItem<ReaderBorderCropMode> &&
+                  widget.value == mode,
+            ),
+          );
+          await tester.pump();
+          await tester.pump(const Duration(milliseconds: 350));
+        }
+
+        bool saved(ReaderBorderCropMode mode) =>
+            reader.preferences.borderCrop.mode == mode &&
+            !tester
+                .state<SettingsSaveState<ReaderSettings>>(
+                  find.byType(ReaderSettings),
+                )
+                .savingSettings;
+
+        await choose(ReaderBorderCropMode.manual);
+        final dialog = find.byType(Dialog);
+        final previewImage = find.descendant(
+          of: dialog,
+          matching: find.byType(Image),
         );
+        String previewKey() =>
+            (tester.widget<Image>(previewImage).image
+                    as ReaderDisplayImageProvider)
+                .imageKey
+                .replaceAll('\\', '/');
+        expect(previewKey(), endsWith('/$initialPage.png'));
+        await tester.tap(find.byTooltip('Next page'));
+        await tester.pumpAndSettle();
+        expect(previewKey(), endsWith('/${initialPage + 1}.png'));
+        expect(reader.page, initialPage);
+
+        final sliders = find.descendant(
+          of: dialog,
+          matching: find.byType(Slider),
+        );
+        await tester.drag(
+          find.byKey(const ValueKey('crop-left-handle')),
+          const Offset(44, 0),
+        );
+        await tester.pump();
+        expect(tester.widget<Slider>(sliders.first).value, greaterThan(0));
+        expect(tester.widget<Slider>(sliders.last).value, 0);
+        tester.widget<Slider>(sliders.first).onChanged!(0.1);
+        tester.widget<Slider>(sliders.last).onChanged!(0.05);
+        await tester.pump();
+        await tester.tap(find.widgetWithText(FilledButton, 'Save'));
+        await pumpReaderUntil(tester, () => saved(ReaderBorderCropMode.manual));
+        expect(reader.preferences.borderCrop.left, 0.1);
+        expect(reader.preferences.borderCrop.right, 0.05);
+        expect(appdata.settings['cropWhiteBorders'], isFalse);
+        expect(reader.page, initialPage);
+        expect(
+          appdata.settings
+              .readerSettings('other-book', 'local')
+              .borderCrop
+              .mode,
+          ReaderBorderCropMode.off,
+        );
+
+        await choose(ReaderBorderCropMode.manual);
+        expect(tester.widget<Slider>(sliders.first).value, 0.1);
+        expect(tester.widget<Slider>(sliders.last).value, 0.05);
+        await tester.tap(find.text('Restore full page'));
+        await tester.pump();
+        expect(tester.widget<Slider>(sliders.first).value, 0);
+        expect(tester.widget<Slider>(sliders.last).value, 0);
+        await tester.tap(find.byTooltip('Cancel'));
+        await tester.pumpAndSettle();
+        expect(reader.preferences.borderCrop.left, 0.1);
+        expect(reader.preferences.borderCrop.right, 0.05);
+
+        await choose(ReaderBorderCropMode.automatic);
         await pumpReaderUntil(
           tester,
-          () =>
-              fixture.readerKey.currentState!.preferences.cropWhiteBorders &&
-              !tester
-                  .state<SettingsSaveState<SwitchSetting>>(cropSetting)
-                  .savingSettings,
+          () => saved(ReaderBorderCropMode.automatic),
         );
         Navigator.of(tester.element(cropSetting)).pop();
         await pumpReaderUntil(

@@ -7,12 +7,14 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:image/image.dart' as img;
+import 'package:venera_next/features/reader/border_crop_dialog.dart';
 import 'package:venera_next/features/reader/comic_image.dart';
 import 'package:venera_next/features/reader/display_image_provider.dart';
 import 'package:venera_next/features/reader/image_precache.dart';
 import 'package:venera_next/features/reader/white_border_crop.dart';
 import 'package:venera_next/foundation/image_provider/reader_image.dart';
 import 'package:venera_next/foundation/image_work.dart';
+import 'package:venera_next/foundation/reader_border_crop.dart';
 import 'package:venera_next/foundation/reader_settings.dart';
 
 img.Image _page({
@@ -166,6 +168,7 @@ Widget _view(
   bool split = false,
   bool invert = false,
   bool dimensions = false,
+  ReaderBorderCrop? manual,
   BoxFit? fit = BoxFit.contain,
   double? height,
 }) => MaterialApp(
@@ -180,6 +183,7 @@ Widget _view(
           width: double.infinity,
           height: height,
           whiteBorderCrop: crop,
+          manualBorderCrop: manual,
           splitWideImage: split,
           splitWideImageInvert: invert,
           showImageDimensions: dimensions,
@@ -520,6 +524,21 @@ void main() {
         ).cropWhiteBorders,
         isTrue,
       );
+      final manual = ReaderBorderCrop.manual(0.08, 0.19);
+      ReaderSettings resolve(Object saved) => ReaderSettings.resolve(
+        global: {'cropWhiteBorders': true},
+        comic: {'enabled': false, ReaderBorderCrop.overrideKey: saved},
+      );
+      expect(resolve(manual.toStorage()).borderCrop.left, 0.08);
+      expect(resolve(manual.toStorage()).borderCrop.right, 0.19);
+      expect(resolve(manual.toStorage()).cropWhiteBorders, isFalse);
+      expect(
+        resolve(
+          manual.withMode(ReaderBorderCropMode.off).toStorage(),
+        ).borderCrop.mode,
+        ReaderBorderCropMode.off,
+      );
+      expect(resolve({'mode': 'unknown'}).cropWhiteBorders, isTrue);
       expect(
         ReaderSettings.resolve(
           global: {'cropWhiteBorders': true},
@@ -535,6 +554,64 @@ void main() {
         ).cropWhiteBorders,
         isTrue,
       );
+    },
+  );
+
+  testWidgets(
+    'large-text landscape crop preview can reset and save both edges',
+    (tester) async {
+      tester.view.physicalSize = const Size(760, 380);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      final image = MemoryImage(img.encodePng(_page()));
+      ReaderBorderCrop? saved;
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: ThemeData.dark(),
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(context).copyWith(
+              disableAnimations: true,
+              textScaler: const TextScaler.linear(2),
+            ),
+            child: child!,
+          ),
+          home: Builder(
+            builder: (context) => Scaffold(
+              body: TextButton(
+                onPressed: () async {
+                  saved = await showReaderBorderCropDialog(
+                    context,
+                    ReaderBorderCrop.manual(0.1, 0.2),
+                    (page: 1, pageCount: 2, image: (_) => image),
+                  );
+                },
+                child: const Text('Open preview'),
+              ),
+            ),
+          ),
+        ),
+      );
+
+      await tester.tap(find.text('Open preview'));
+      await tester.pumpAndSettle();
+      expect(find.byType(Slider), findsNWidgets(2));
+      expect(find.text('Page 1 / 2'), findsOneWidget);
+      await tester.tap(find.text('Restore full page'));
+      await tester.pump();
+      expect(
+        tester
+            .widgetList<Slider>(find.byType(Slider))
+            .map((slider) => slider.value),
+        [0, 0],
+      );
+      await tester.tap(find.widgetWithText(FilledButton, 'Save'));
+      await tester.pumpAndSettle();
+      expect(saved?.mode, ReaderBorderCropMode.manual);
+      expect(saved?.left, 0);
+      expect(saved?.right, 0);
+      expect(tester.takeException(), isNull);
     },
   );
 
@@ -624,6 +701,22 @@ void main() {
       );
       expect(inverted.getPixel(82, 80).r, 220);
       expect(inverted.getPixel(82, 240).b, 220);
+
+      await tester.pumpWidget(
+        _view(
+          display,
+          null,
+          repaint,
+          split: true,
+          manual: ReaderBorderCrop.manual(0.1, 0.2),
+        ),
+      );
+      expect(tester.getSize(find.byKey(repaint)).height, closeTo(328, 0.01));
+      final manual = await _snapshot(tester, repaint, 'manual-border-split');
+      expect(manual.getPixel(21, 80).b, 220);
+      expect(manual.getPixel(21, 80).r, 0);
+      expect(manual.getPixel(3, 240).r, 220);
+      expect(manual.getPixel(3, 240).b, 0);
     },
   );
 

@@ -1,4 +1,11 @@
+import 'package:flutter/painting.dart';
 import 'package:venera_next/foundation/reader_preferences.dart';
+
+typedef ReaderCropPreview = ({
+  int page,
+  int pageCount,
+  ImageProvider Function(int page) image,
+});
 
 /// Ordered effects of the settings form's legacy string-key notification.
 /// Resolution is UI-free; the reader host applies effects to its current state.
@@ -24,11 +31,13 @@ class ReaderSettingsRequest {
     required bool Function() isDetectingLayout,
     required Future<void> Function() detectLayout,
     required void Function(ReaderSettingEffect) applyReaderEffect,
+    ReaderCropPreview? Function()? cropPreview,
   }) : _currentMode = currentMode,
        _initialMode = currentMode(),
        _isDetectingLayout = isDetectingLayout,
        _detectLayout = detectLayout,
-       _applyReaderEffect = applyReaderEffect;
+       _applyReaderEffect = applyReaderEffect,
+       _cropPreview = cropPreview;
 
   final String comicId;
   final String sourceKey;
@@ -38,10 +47,13 @@ class ReaderSettingsRequest {
   final bool Function() _isDetectingLayout;
   final Future<void> Function() _detectLayout;
   final void Function(ReaderSettingEffect) _applyReaderEffect;
+  final ReaderCropPreview? Function()? _cropPreview;
 
   String get currentMode => isCurrent() ? _currentMode() : _initialMode;
   bool get isDetectingLayout => isCurrent() && _isDetectingLayout();
   Future<void> detectLayout() => isCurrent() ? _detectLayout() : Future.value();
+  ReaderCropPreview? get cropPreview =>
+      isCurrent() ? _cropPreview?.call() : null;
 
   void apply(
     String key, {

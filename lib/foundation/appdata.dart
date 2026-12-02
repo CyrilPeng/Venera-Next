@@ -12,6 +12,7 @@ import 'package:venera_next/foundation/app_data_operations.dart';
 import 'package:venera_next/foundation/app_data_sync_fields.dart';
 import 'package:venera_next/foundation/comic_layout.dart';
 import 'package:venera_next/foundation/reader_settings.dart';
+import 'package:venera_next/foundation/reader_border_crop.dart';
 import 'package:venera_next/foundation/reader_preferences.dart';
 import 'package:venera_next/foundation/reader_preference_settings.dart';
 import 'package:venera_next/foundation/file_system.dart';
@@ -771,6 +772,19 @@ class Settings with ChangeNotifier implements ReaderPreferenceSettings {
       sourceKey,
       'readerModeOverride',
       mode ?? 'default',
+    );
+  }
+
+  void setComicReaderBorderCrop(
+    String comicId,
+    String sourceKey,
+    ReaderBorderCrop crop,
+  ) {
+    setReaderSetting(
+      comicId,
+      sourceKey,
+      ReaderBorderCrop.overrideKey,
+      crop.toStorage(),
     );
   }
 
