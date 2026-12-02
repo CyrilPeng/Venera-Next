@@ -358,6 +358,13 @@
             "android/app/src/main/kotlin/com/github/cyrilpeng/veneranext/VolumeKeySubscriptions.kt"
           ],
           "main": "com.github.cyrilpeng.veneranext.Volume_key_subscriptions_testKt"
+        },
+        {
+          "test": "test/native/application_update_package_checks_test.kt",
+          "sources": [
+            "android/app/src/main/kotlin/com/github/cyrilpeng/veneranext/ApplicationUpdatePackageChecks.kt"
+          ],
+          "main": "com.github.cyrilpeng.veneranext.Application_update_package_checks_testKt"
         }
       ]
     },

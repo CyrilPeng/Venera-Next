@@ -34,19 +34,25 @@ class StartupUpdateCheck {
 
   Future<void> _run() async {
     try {
-      _scope.check();
-      // Already admitted persistence must actually finish before stores close.
-      final reserved = await reserveCheck();
-      _scope.check();
-      if (!reserved) return;
-      await _scope.run(checkSources);
-      _scope.check();
-      if (applicationCheckEnabled()) {
-        await checkApplication(_scope);
-      }
+      await Future.wait<void>([_checkSources(), _checkApplication()]);
     } on RequestCancelled {
       // Closing this consumer is not a failed or successful update check.
     }
+  }
+
+  Future<void> _checkSources() async {
+    _scope.check();
+    // Already admitted persistence must actually finish before stores close.
+    final reserved = await reserveCheck();
+    _scope.check();
+    if (reserved) await _scope.run(checkSources);
+  }
+
+  Future<void> _checkApplication() async {
+    // Let a synchronous close retire this mount before admitting new HTTP work.
+    await Future<void>.value();
+    _scope.check();
+    if (applicationCheckEnabled()) await checkApplication(_scope);
   }
 
   void cancel() => _scope.cancel();

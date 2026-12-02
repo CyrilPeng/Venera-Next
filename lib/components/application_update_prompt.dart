@@ -1,8 +1,11 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:url_launcher/url_launcher_string.dart';
 import 'package:venera_next/foundation/application_update_service.dart';
+import 'package:venera_next/foundation/application_release.dart';
+import 'package:venera_next/foundation/application_update_reminder.dart';
+
+import 'application_update_dialog.dart';
 import 'package:venera_next/foundation/context.dart';
 import 'package:venera_next/foundation/log.dart';
 import 'package:venera_next/foundation/navigation_admission.dart';
@@ -51,7 +54,11 @@ class ApplicationUpdatePrompt {
   final WindowFrameController? _window;
   final RequestScope _scope;
   final bool Function()? _isActive;
-  DialogRoute<void>? _dialog;
+  DialogRoute<ApplicationUpdateInstallRequest>? _dialog;
+  Future<void> Function()? _dialogCloseTask;
+  ApplicationUpdateReminderLease? _reminderLease;
+  Future<void>? _shownWrite;
+  ApplicationUpdateInstallRequest? _installRequest;
   Future<void>? _dialogRemoval;
   Future<void>? _checking;
 
@@ -77,11 +84,15 @@ class ApplicationUpdatePrompt {
     _window?.addExitTask(closeAndWait);
     _window?.trackExitTask(done.future);
     if (_window?.isClosing == true) cancel();
-    _check(
-      silent: silent,
-      delay: delay,
-      onChecked: onChecked,
-    ).then(done.complete, onError: done.completeError);
+    _check(silent: silent, delay: delay, onChecked: onChecked).then((_) {
+      done.complete();
+      final request = _installRequest;
+      if (request != null) {
+        // Retire the check first: shutdown itself waits for this check and its
+        // accepted dialog/download/date writes, so it cannot be part of them.
+        scheduleMicrotask(() => unawaited(_openWindowsInstaller(request)));
+      }
+    }, onError: done.completeError);
     return done.future;
   }
 
@@ -93,11 +104,11 @@ class ApplicationUpdatePrompt {
     final context = _context;
     try {
       if (!context.mounted || !_active) return;
-      final version = await service
-          .check(scope: _scope)
+      final release = await service
+          .checkRelease(scope: _scope)
           .whenComplete(() => onChecked?.call());
       if (!context.mounted || !_active) return;
-      if (version == null) {
+      if (release == null) {
         if (!silent) {
           context.showMessage(message: 'No new version available'.tl);
         }
@@ -105,55 +116,40 @@ class ApplicationUpdatePrompt {
       }
       if (delay > Duration.zero) await _scope.wait(delay);
       if (!context.mounted || !_active) return;
-      final dialog = DialogRoute<void>(
+      var packages = <ApplicationUpdatePackage>[];
+      final platform = service.installation;
+      if (platform != null) {
+        try {
+          packages = selectApplicationUpdatePackages(
+            release,
+            await platform.target(),
+          );
+        } catch (error, stack) {
+          Log.error('Select application update package', error, stack);
+        }
+      }
+      if (!context.mounted || !_active) return;
+      if (silent && service.reminder != null) {
+        _reminderLease = service.reminder!.reserve();
+        if (_reminderLease == null) return;
+      }
+      final dialog = DialogRoute<ApplicationUpdateInstallRequest>(
         context: context,
-        builder: (context) => AlertDialog(
-          scrollable: service.forHarmonyOS,
-          title: Text('New version available'.tl),
-          content: Text(
-            service.forHarmonyOS
-                ? 'HarmonyOS beta @v is available. Open the release page, choose the unsigned HAP, and sign it with your existing key to upgrade.'
-                      .tlParams({'v': version})
-                : service.forAndroidTv
-                ? 'TV version @v is available. Open the release page and choose an android-tv APK.'
-                      .tlParams({'v': version})
-                : 'A new version @v is available. Do you want to update now?'
-                      .tlParams({'v': version}),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () {
-                if (!_scope.isCancelled &&
-                    _dialog?.isCurrent == true &&
-                    NavigationAdmission.allows(context)) {
-                  Navigator.of(context).pop();
-                }
-              },
-              child: Text('Cancel'.tl),
-            ),
-            TextButton(
-              onPressed: () async {
-                if (_scope.isCancelled ||
-                    _dialog?.isCurrent != true ||
-                    !NavigationAdmission.allows(context)) {
-                  return;
-                }
-                Navigator.of(context).pop();
-                try {
-                  await launchUrlString(
-                    'https://github.com/CyrilPeng/venera-next/releases/tag/v${Uri.encodeComponent(version)}',
-                  );
-                } catch (error, stack) {
-                  Log.error('Open application release', error, stack);
-                }
-              },
-              child: Text('Update'.tl),
-            ),
-          ],
+        builder: (context) => ApplicationUpdateDialog(
+          release: release,
+          service: service,
+          packages: packages,
+          scope: _scope,
+          onShown: _markShown,
+          onCloseTask: (task) => _dialogCloseTask = task,
         ),
       );
       _dialog = dialog;
-      await Future.any<void>([_navigator.push(dialog), _scope.whenCancelled]);
+      final request = await Future.any<ApplicationUpdateInstallRequest?>([
+        _navigator.push(dialog),
+        _scope.whenCancelled.then((_) => null),
+      ]);
+      if (!_scope.isCancelled) _installRequest = request;
     } on RequestCancelled {
       // Cancellation never presents a successful "no update" message.
     } catch (error, stack) {
@@ -185,10 +181,60 @@ class ApplicationUpdatePrompt {
     } finally {
       try {
         await _removeDialog();
+        await _dialogCloseTask?.call();
+        await _shownWrite;
       } finally {
+        _reminderLease?.release();
         _window?.removeCloseStartListener(cancel);
         _window?.removeExitTask(closeAndWait);
         _scope.dispose();
+      }
+    }
+  }
+
+  void _markShown() {
+    if (_scope.isCancelled ||
+        _dialog?.isCurrent != true ||
+        _window?.isClosing == true) {
+      return;
+    }
+    final write = _reminderLease?.markShown ?? service.reminder?.markShown;
+    if (write == null) return;
+    _shownWrite = Future<void>.sync(write).catchError((
+      Object error,
+      StackTrace stack,
+    ) {
+      Log.error('Save application update reminder date', error, stack);
+    });
+  }
+
+  Future<void> _openWindowsInstaller(
+    ApplicationUpdateInstallRequest request,
+  ) async {
+    if (!_active) return;
+    final platform = service.installation;
+    final window = _window;
+    if (platform == null || window == null) return;
+    try {
+      final closed = await window.closeForUpdate(() async {
+        final installationScope = RequestScope();
+        try {
+          await platform.install(
+            request.package,
+            request.file,
+            scope: installationScope,
+          );
+        } finally {
+          installationScope.dispose();
+        }
+      });
+      if (!closed && _context.mounted && !window.isClosing) {
+        _context.showMessage(message: 'Unable to close. Please try again.'.tl);
+      }
+    } catch (error, stack) {
+      Log.error('Open application update installer', error, stack);
+      if (_context.mounted && _active) {
+        _context.showMessage(message: applicationUpdateOperationMessage(error));
       }
     }
   }
