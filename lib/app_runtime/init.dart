@@ -30,12 +30,14 @@ Future<void> init(CoreBootstrap core) async {
           required String id,
           required String sourceKey,
           String? cover,
+          required bool useListCover,
           String? title,
           int? heroID,
         }) => ComicPage(
           id: id,
           sourceKey: sourceKey,
           cover: cover,
+          useListCover: useListCover,
           title: title,
           heroID: heroID,
         ),
@@ -47,8 +49,14 @@ Future<void> init(CoreBootstrap core) async {
     ),
     tileStateResolver: _resolveComicTileState,
     tileImageProviderResolver: _resolveComicTileImageProvider,
-    coverRefreshResolver: (comic) =>
-        comic is! LocalComic && comic.sourceKey != 'local',
+    coverRefreshResolver: (comic) {
+      if (comic is LocalComic || comic.sourceKey == 'local') {
+        return ComicTileCoverRefresh.disabled;
+      }
+      return comic is FavoriteItem || comic is History
+          ? ComicTileCoverRefresh.metadata
+          : ComicTileCoverRefresh.list;
+    },
     addStateListener: (listener) {
       HistoryManager().addListener(listener);
       LocalFavoritesManager().addListener(listener);
