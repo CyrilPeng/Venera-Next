@@ -103,7 +103,13 @@ jobs:
       - name: 准备实际归档格式的脚本回归工具
         run: |
           sudo apt-get update -y
-          sudo apt-get install -y libarchive-tools fonts-noto-cjk
+          sudo apt-get install -y libarchive-tools fonts-noto-cjk python3-venv
+      - name: 准备账号状态加密的脚本环境
+        run: |
+          python3 -m venv "$RUNNER_TEMP/sponsor-tools"
+          "$RUNNER_TEMP/sponsor-tools/bin/python" -m pip install \
+            --disable-pip-version-check --no-cache-dir -r .github/requirements-sponsors.txt
+          echo "$RUNNER_TEMP/sponsor-tools/bin" >> "$GITHUB_PATH"
       - run: python3 -m unittest discover -s .github/scripts/tests -p "test_*.py"
       - name: 保存测试清单
         if: ${{ always() }}

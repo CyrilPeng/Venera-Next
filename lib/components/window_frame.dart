@@ -45,6 +45,9 @@ class WindowFrameController extends InheritedWidget {
       removeCloseFailureListener;
   final VoidCallback forceExit;
 
+  /// Runs an update launcher only after the normal shutdown and final save.
+  final Future<bool> Function(Future<void> Function() launch) closeForUpdate;
+
   const WindowFrameController._create({
     required bool Function() isClosing,
     required this.isWindowFrameHidden,
@@ -59,6 +62,7 @@ class WindowFrameController extends InheritedWidget {
     required this.addCloseFailureListener,
     required this.removeCloseFailureListener,
     required this.forceExit,
+    required this.closeForUpdate,
     required super.child,
   }) : _isClosing = isClosing;
 
@@ -108,6 +112,7 @@ class _WindowFrameState extends State<WindowFrame> with WindowListener {
   final _pendingExitTasks = <Future<void>>{};
   final _closeStartListeners = <VoidCallback>[];
   final _closeFailureListeners = <VoidCallback>[];
+  final _afterCloseTasks = <Future<void> Function()>[];
   final _activePointers = <int>{};
   final _contentFocus = FocusScopeNode(debugLabel: 'window content');
   final _shutdownFocus = FocusScopeNode(
@@ -138,7 +143,7 @@ class _WindowFrameState extends State<WindowFrame> with WindowListener {
   }
 
   @override
-  void onWindowClose() => _onClose();
+  void onWindowClose() => unawaited(_onClose());
 
   @override
   void dispose() {
@@ -173,6 +178,23 @@ class _WindowFrameState extends State<WindowFrame> with WindowListener {
     if (!mounted || _exited) return;
     setState(() => _exited = true);
     (widget.onExit ?? () => exit(0))();
+  }
+
+  Future<bool> _closeForUpdate(Future<void> Function() launch) async {
+    if (_closing || _exited || _finalizing) return false;
+    _afterCloseTasks.add(launch);
+    await _onClose();
+    // A reversible guard/save failure must not launch a forgotten installer
+    // when the user later closes normally. Finalization retries retain it.
+    if (!_exited && !_finalizing) _afterCloseTasks.remove(launch);
+    return _exited;
+  }
+
+  Future<void> _runAfterCloseTasks() async {
+    for (final task in _afterCloseTasks.toList()) {
+      await task();
+      _afterCloseTasks.remove(task);
+    }
   }
 
   void _trackExitTask(Future<void> task) {
@@ -215,7 +237,7 @@ class _WindowFrameState extends State<WindowFrame> with WindowListener {
     );
   }
 
-  void _onClose() async {
+  Future<void> _onClose() async {
     if (_exited) return;
     if (_finalizing) {
       await _finishFinalClose();
@@ -272,6 +294,7 @@ class _WindowFrameState extends State<WindowFrame> with WindowListener {
         _finalize = widget.finalize;
         await _finishFinalClose();
       } else {
+        await _runAfterCloseTasks();
         _forceExit();
       }
     } catch (error, stack) {
@@ -336,6 +359,7 @@ class _WindowFrameState extends State<WindowFrame> with WindowListener {
       if (finalize == null) throw StateError('Missing application finalizer');
       await finalize(_drainPendingExitTasks);
       await _drainPendingExitTasks();
+      await _runAfterCloseTasks();
       if (mounted && !_exited) _forceExit();
     } catch (error, stack) {
       // Core resources may already be closed. Keep all admissions frozen and
@@ -458,6 +482,7 @@ class _WindowFrameState extends State<WindowFrame> with WindowListener {
       addCloseFailureListener: _closeFailureListeners.add,
       removeCloseFailureListener: _closeFailureListeners.remove,
       forceExit: _forceExit,
+      closeForUpdate: _closeForUpdate,
       child: Listener(
         onPointerDown: (event) => _activePointers.add(event.pointer),
         onPointerUp: (event) => _activePointers.remove(event.pointer),

@@ -403,7 +403,7 @@ Linux 安装包基于 Ubuntu 22.04 构建，要求 glibc 2.35 或更新版本。
 
 VeneraNext 免费开源，靠自愿赞助维持更新。
 
-[在线赞助者名单](https://cyrilpeng.github.io/Venera-Next/sponsors/) · [赞助档位与展示规则](SPONSORS.md)
+[单独鸣谢与集体鸣谢](https://cyrilpeng.github.io/Venera-Next/sponsors/) · [鸣谢展示规则](SPONSORS.md)
 
 ---
 

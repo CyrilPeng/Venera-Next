@@ -404,7 +404,7 @@ Online-Lesen nutzt Erweiterungen, die mit der JavaScript-API kompatibel sind. Be
 
 VeneraNext ist kostenlos und quelloffen. Freiwillige Spenden unterstützen die weitere Pflege.
 
-[Sponsorenliste](https://cyrilpeng.github.io/Venera-Next/sponsors/) · [Förderstufen und Anzeigeregeln](SPONSORS.md) (auf Chinesisch)
+[Individueller und gemeinsamer Dank](https://cyrilpeng.github.io/Venera-Next/sponsors/) · [Regeln zur Würdigung](SPONSORS.md) (auf Chinesisch)
 
 ---
 

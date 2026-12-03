@@ -948,44 +948,73 @@ summary::-webkit-details-marker { display: none; }
   color: var(--on-selected);
 }
 .sponsor-intro .manual-link { font-size: 14px; }
-.sponsor-ledger section, .sponsor-ledger details { border-bottom: 1px solid var(--rule); padding: 20px 0; }
-.sponsor-ledger section:first-child { padding-top: 0; }
-.sponsor-ledger h2, .sponsor-ledger summary {
+.sponsor-ledger section { border-bottom: 1px solid var(--rule); padding: 24px 0; }
+.sponsor-ledger h2 {
   margin: 0 0 8px;
   font-size: 19px;
   line-height: 1.5;
   font-weight: 600;
 }
-.sponsor-ledger summary {
+.sponsor-tabs {
   display: flex;
-  align-items: center;
-  justify-content: space-between;
-  min-height: 44px;
-  margin: -8px 0;
+  flex-wrap: wrap;
+  gap: 8px 20px;
+  border-bottom: 1px solid var(--rule);
 }
-.sponsor-ledger summary::after { content: "+"; font-weight: 400; }
-.sponsor-ledger [open] > summary::after { content: "−"; }
+.sponsor-tabs button {
+  min-height: 48px;
+  padding: 10px 2px;
+  margin-bottom: -1px;
+  font: inherit;
+  color: var(--muted);
+  background: none;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  cursor: pointer;
+}
+.sponsor-tabs button[aria-selected="true"] { color: var(--text); border-bottom-color: var(--text); }
+.sponsor-tabs button:focus-visible, .sponsor-more:focus-visible, .sponsor-search-field:focus-within {
+  outline: 2px solid var(--text);
+  outline-offset: 4px;
+}
 .sponsor-ledger p { color: var(--muted); }
-.sponsor-ledger ul {
+.sponsor-ledger .sponsor-names {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 11em), 1fr));
+  gap: 8px;
   list-style: none;
   margin: 10px 0 0;
   padding: 0;
 }
-.sponsor-ledger li {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 6px;
-  padding: 5px 0;
+.sponsor-names li {
+  min-width: 0;
+  padding: 10px 12px;
+  border: 1px solid var(--rule);
+  border-radius: 8px;
+  font-size: 15px;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
 }
-.sponsor-ledger small {
-  color: var(--muted);
-  font-size: 13px;
-  font-weight: 400;
+.sponsor-names strong { font-weight: 700; }
+.sponsor-search { margin-top: 24px; }
+.sponsor-search label { display: block; margin-bottom: 8px; font-size: 14px; }
+.sponsor-search-field { display: flex; align-items: center; gap: 10px; padding-inline: 12px; border: 1px solid var(--muted); border-radius: 8px; }
+.sponsor-search-field input { min-width: 0; width: 100%; min-height: 48px; font: inherit; color: var(--text); background: none; border: 0; outline: none; }
+.sponsor-search-field input::-webkit-search-cancel-button { display: none; }
+.sponsor-search-field button { min-width: 44px; min-height: 44px; background: none; border: 0; color: var(--text); cursor: pointer; }
+.sponsor-search-status { margin: 12px 0; font-size: 14px; }
+.sponsor-more {
+  min-height: 48px;
+  margin-top: 16px;
+  padding: 10px 16px;
+  font: inherit;
+  color: var(--text);
+  background: none;
+  border: 1px solid var(--muted);
+  border-radius: 8px;
+  cursor: pointer;
 }
-.sponsor-ledger a { text-decoration: underline; text-underline-offset: 3px; }
-.sponsor-ledger img { width: auto; max-height: 64px; }
+.sponsor-ledger [hidden] { display: none !important; }
 .sponsor-page .site-footer { padding-block: 6px; }
 .sponsor-page .footer-row { border: 0; padding-block: 12px; }
 

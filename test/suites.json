@@ -50,6 +50,7 @@
         "test/components/select_layout_test.dart",
         "test/foundation/application_update_service_test.dart",
         "test/foundation/harmonyos_test.dart",
+        "test/features/settings/sponsors_test.dart",
         "test/foundation/directory_selection_test.dart",
         "test/foundation/selection_operation_test.dart",
         "test/foundation/file_selection_test.dart",
@@ -358,6 +359,13 @@
             "android/app/src/main/kotlin/com/github/cyrilpeng/veneranext/VolumeKeySubscriptions.kt"
           ],
           "main": "com.github.cyrilpeng.veneranext.Volume_key_subscriptions_testKt"
+        },
+        {
+          "test": "test/native/application_update_package_checks_test.kt",
+          "sources": [
+            "android/app/src/main/kotlin/com/github/cyrilpeng/veneranext/ApplicationUpdatePackageChecks.kt"
+          ],
+          "main": "com.github.cyrilpeng.veneranext.Application_update_package_checks_testKt"
         }
       ]
     },

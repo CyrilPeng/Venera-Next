@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:venera_next/network/app_dio.dart'
     show Dio, DioException, DioExceptionType, Options, RHttpAdapter;
@@ -7,6 +8,10 @@ import 'package:venera_next/network/request_scope.dart';
 
 import 'operation_failure.dart';
 import 'release_version.dart';
+import 'application_release.dart';
+import 'application_update_download.dart';
+import 'application_update_installation.dart';
+import 'application_update_reminder.dart';
 
 /// Owns actual HTTP completion independently of the page showing its result.
 class ApplicationUpdateService {
@@ -16,25 +21,89 @@ class ApplicationUpdateService {
     this.forAndroidTv = false,
     this.forHarmonyOS = false,
     this.requestTimeout = const Duration(seconds: 30),
+    this.attemptTimeout = const Duration(seconds: 7),
+    this.installation,
+    this.reminder,
+    ApplicationUpdateDownloader? downloader,
   }) : _createClient = createClient,
-       _currentVersion = currentVersion;
+       _currentVersion = currentVersion,
+       _downloader =
+           downloader ??
+           ApplicationUpdateDownloader(createClient: createClient);
 
   final Dio Function() _createClient;
   final String Function() _currentVersion;
   final bool forAndroidTv;
   final bool forHarmonyOS;
   final Duration requestTimeout;
+  final Duration attemptTimeout;
+  final ApplicationUpdateInstallation? installation;
+  final ApplicationUpdateReminder? reminder;
+  final ApplicationUpdateDownloader _downloader;
   final _pending = <RequestScope, Future<void>>{};
   final _cleanupFailures = <ApplicationUpdateCleanupFailure>[];
   bool _closed = false;
   Future<void>? _closing;
+  bool _downloading = false;
 
-  Future<String?> check({RequestScope? scope}) {
+  Future<String?> check({RequestScope? scope}) =>
+      checkRelease(scope: scope).then((release) => release?.version);
+
+  Future<ApplicationRelease?> checkRelease({RequestScope? scope}) =>
+      _own(scope, _check);
+
+  Future<File> download(
+    ApplicationReleaseAsset asset, {
+    RequestScope? scope,
+    void Function(ApplicationUpdateDownloadProgress)? onProgress,
+  }) {
+    if (_downloading) {
+      return Future.error(StateError('An update is already downloading'));
+    }
+    final platform = installation;
+    if (platform == null) {
+      return Future.error(StateError('Update installation is unavailable'));
+    }
+    _downloading = true;
+    return _own(
+      scope,
+      (owned) => _downloader.download(
+        asset,
+        directory: platform.cacheDirectory,
+        scope: owned,
+        onProgress: onProgress,
+      ),
+    ).whenComplete(() => _downloading = false);
+  }
+
+  Future<void> verifyPackage(
+    File file,
+    ApplicationReleaseAsset asset, {
+    RequestScope? scope,
+  }) => _own(scope, (owned) => _downloader.verify(file, asset, owned));
+
+  Future<void> installPackage(
+    ApplicationUpdatePackage package,
+    File file, {
+    RequestScope? scope,
+  }) => _own(scope, (owned) async {
+    owned.check();
+    final platform = installation;
+    if (platform == null || package.requiresExit) {
+      throw StateError('This installation requires the platform shutdown flow');
+    }
+    await platform.install(package, file, scope: owned);
+  });
+
+  Future<T> _own<T>(
+    RequestScope? scope,
+    Future<T> Function(RequestScope) action,
+  ) {
     if (_closed) {
       return Future.error(StateError('Application updates are closed'));
     }
     final owned = RequestScope(parent: scope);
-    final completion = Completer<String?>();
+    final completion = Completer<T>();
     final settled = completion.future
         .then<void>((_) {}, onError: (Object _, StackTrace _) {})
         .whenComplete(() {
@@ -43,11 +112,32 @@ class ApplicationUpdateService {
         });
     // Registration precedes injected callbacks, which may reenter close.
     _pending[owned] = settled;
-    _check(owned).then(completion.complete, onError: completion.completeError);
+    Future<T>.sync(() => action(owned)).then(
+      (value) {
+        try {
+          owned.check();
+          completion.complete(value);
+        } catch (error, stack) {
+          completion.completeError(error, stack);
+        }
+      },
+      onError: (Object error, StackTrace stack) {
+        if (error is ApplicationUpdateDownloadCleanupFailure) {
+          _cleanupFailures.add(
+            ApplicationUpdateCleanupFailure(
+              error.failures,
+              cause: error,
+              stackTrace: stack,
+            ),
+          );
+        }
+        completion.completeError(error, stack);
+      },
+    );
     return completion.future;
   }
 
-  Future<String?> _check(RequestScope scope) async {
+  Future<ApplicationRelease?> _check(RequestScope scope) async {
     scope.check();
     final version = _currentVersion();
     scope.check();
@@ -55,13 +145,14 @@ class ApplicationUpdateService {
     final adapter = dio.httpClientAdapter;
     Object? cause;
     StackTrace? causeStack;
-    String? available;
+    ApplicationRelease? available;
     Timer? deadline;
     var timedOut = false;
     final includePrerelease = allowsPrereleaseUpdates(version);
-    final requestUrl = includePrerelease
-        ? 'https://api.github.com/repos/CyrilPeng/venera-next/releases?per_page=20'
-        : 'https://api.github.com/repos/CyrilPeng/venera-next/releases/latest';
+    final githubUrl = includePrerelease
+        ? 'https://api.github.com/repos/$applicationReleaseRepository/releases?per_page=20'
+        : 'https://api.github.com/repos/$applicationReleaseRepository/releases/latest';
+    var requestUrl = githubUrl;
     try {
       scope.check();
       // Cancel the actual request on expiry, then join native cleanup below.
@@ -72,42 +163,99 @@ class ApplicationUpdateService {
           scope.cancel();
         }
       });
-      final response = await dio.get<Object?>(
-        requestUrl,
-        cancelToken: scope.cancelToken,
-        options: Options(headers: {'Accept': 'application/vnd.github+json'}),
-      );
-      scope.check();
-      if (response.statusCode != 200) {
-        throw FormatException(
-          'Unexpected release status: ${response.statusCode}',
-        );
-      }
-      final data = response.data is String
-          ? jsonDecode(response.data as String)
-          : response.data;
-      if (data is! Map && data is! List) {
-        throw const FormatException('Invalid release response');
-      }
-      final releases = data is List ? data : [data];
-      for (final release in releases) {
-        if (release is! Map ||
-            release['tag_name'] is! String ||
-            (release['tag_name'] as String).trim().isEmpty) {
-          throw const FormatException('Invalid release metadata');
+      Object? lastError;
+      // Package digests must come from an official origin. The download
+      // mirrors only transport bytes that are checked against these digests.
+      for (final url in [githubUrl, applicationReleaseIndexUrl]) {
+        scope.check();
+        requestUrl = url;
+        final attempt = RequestScope(parent: scope, timeout: attemptTimeout);
+        try {
+          final response = await dio.get<Object?>(
+            requestUrl,
+            cancelToken: attempt.cancelToken,
+            options: Options(
+              followRedirects: false,
+              headers: {
+                'Accept': url == githubUrl
+                    ? 'application/vnd.github+json'
+                    : 'application/json',
+                'Cache-Control': 'no-cache',
+              },
+            ),
+          );
+          scope.check();
+          attempt.check();
+          if (response.statusCode != 200) {
+            throw FormatException(
+              'Unexpected release status: ${response.statusCode}',
+            );
+          }
+          var data = response.data is String
+              ? jsonDecode(response.data as String)
+              : response.data;
+          if (url == applicationReleaseIndexUrl) {
+            if (data is! Map ||
+                data['schemaVersion'] != 1 ||
+                data['latest'] is! Map ||
+                data['releases'] is! List) {
+              throw const FormatException('Invalid official release index');
+            }
+            data = includePrerelease ? data['releases'] : data['latest'];
+          }
+          if (data is! Map && data is! List) {
+            throw const FormatException('Invalid release response');
+          }
+          final releases = data is List ? data : [data];
+          for (final release in releases) {
+            if (release is! Map ||
+                release['tag_name'] is! String ||
+                !RegExp(
+                  r'^[vV]?\d+\.\d+\.\d+(?:-[A-Za-z0-9.\-]+)?(?:\+[A-Za-z0-9.\-]+)?$',
+                ).hasMatch(release['tag_name'] as String)) {
+              throw const FormatException('Invalid release metadata');
+            }
+          }
+          final candidates = forHarmonyOS
+              ? releases.where(_hasHarmonyPackage).toList()
+              : forAndroidTv
+              ? releases.where(_hasTvPackage).toList()
+              : releases;
+          final latest = selectPublishedReleaseVersion(
+            candidates,
+            includePrerelease: includePrerelease,
+          );
+          if (latest != null && shouldNotifyRelease(latest, version)) {
+            final selected = candidates.whereType<Map>().firstWhere(
+              (release) =>
+                  release['draft'] != true &&
+                  (includePrerelease || release['prerelease'] != true) &&
+                  (release['tag_name'] as String).replaceFirst(
+                        RegExp(r'^[vV]'),
+                        '',
+                      ) ==
+                      latest,
+            );
+            available = ApplicationRelease.fromJson(selected);
+          }
+          lastError = null;
+          break;
+        } catch (error) {
+          scope.check();
+          if (attempt.isCancelled) {
+            try {
+              attempt.check();
+            } catch (reason) {
+              lastError = reason;
+            }
+          } else {
+            lastError = error;
+          }
+        } finally {
+          attempt.dispose();
         }
       }
-      final latest = selectPublishedReleaseVersion(
-        forHarmonyOS
-            ? releases.where(_hasHarmonyPackage).toList()
-            : forAndroidTv
-            ? releases.where(_hasTvPackage).toList()
-            : data,
-        includePrerelease: includePrerelease,
-      );
-      available = latest != null && shouldNotifyRelease(latest, version)
-          ? latest
-          : null;
+      if (lastError != null) throw lastError;
     } catch (error, stack) {
       cause = timedOut
           ? TimeoutException(
@@ -158,8 +306,7 @@ class ApplicationUpdateService {
       RegExp(r'^[vV]'),
       '',
     );
-    // Updates open the release page, never download a guessed mobile APK.
-    // Require the universal TV package so the offered release is installable.
+    // Require the published TV fallback; actual ABI selection happens later.
     return (release['assets'] as List).whereType<Map>().any(
       (asset) =>
           asset['name'] == 'VeneraNext-$version-android-tv.apk' &&

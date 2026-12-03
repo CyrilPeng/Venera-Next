@@ -1,19 +1,10 @@
-"""Build the project homepage, sponsor page, and public sponsor catalog.
+"""Build the site, an amount-free acknowledgement feed, and a legacy feed.
 
-The normalized export uses the following fields:
-
-- name: public display name
-- tier: earned display tier (10, 30, 80, or 200)
-- status: active or historical
-- kind: monthly or oneTime
-- startedAt: first sponsorship date (YYYY-MM-DD)
-- endedAt: required for historical monthly sponsors outside the CNY 10 tier
-- monthlyAmount: required for monthly sponsors; used to order featured sponsors
-- url/image/imageAlt: optional promotion for active tier-200 sponsors only
-
-The CNY 10 monthly tier has a separate section for current and past sponsors.
-One-time sponsors that should be acknowledged use the 30 tier and are placed in
-the historical section.
+The synchronization script owns payment classification and lifetime rights.
+Version 2 source records contain acknowledgement/emphasis/placement attributes;
+this renderer never ranks contributions by amount. Version 1 source input is
+accepted for migration and offline fixtures. Old apps keep reading sponsors.json
+while new apps use sponsors-v3.json, with only names and display attributes.
 """
 
 from __future__ import annotations
@@ -21,16 +12,19 @@ from __future__ import annotations
 import argparse
 import html
 import json
+import os
 import posixpath
 import time
 from collections import Counter
 from dataclasses import dataclass
-from datetime import date
+from datetime import date, datetime, timezone
 from pathlib import Path
 from string import Template
 from urllib.error import HTTPError
 from urllib.parse import urlparse
 from urllib.request import Request, urlopen
+
+from sponsor_identity_state import STATE_FILENAME, open_state, validate_accounts, validate_keys
 
 ROOT = Path(__file__).resolve().parents[2]
 SITE_URL = "https://cyrilpeng.github.io/Venera-Next/"
@@ -49,6 +43,7 @@ STATIC_SITE_FILES = {
         "site.css",
         "home.js",
         "language.js",
+        "sponsors.js",
         "sampler.js",
         "trial-reader.js",
         "sampler.css",
@@ -74,10 +69,10 @@ STATIC_SITE_FILES = {
     )
 } | {"assets/icon.svg": ROOT / "assets" / "Venera-Next.svg"}
 README_LABELS = {
-    ROOT / "README.md": "置顶赞助",
-    ROOT / "README.en.md": "Featured sponsors",
-    ROOT / "README.de.md": "Hervorgehobene Sponsoren",
-    ROOT / "README.ja.md": "注目のスポンサー",
+    ROOT / "README.md": "单独鸣谢",
+    ROOT / "README.en.md": "Individual thanks",
+    ROOT / "README.de.md": "Individueller Dank",
+    ROOT / "README.ja.md": "個別の謝辞",
 }
 
 README_START = "<!-- featured-sponsors:start -->"
@@ -105,6 +100,10 @@ ALLOWED_FIELDS = {
     "image",
     "imageAlt",
 }
+DISPLAY_SOURCE_FIELDS = {
+    "accountKey", "name", "acknowledgement", "emphasis", "placement",
+    "status", "kind", "firstSupportedAt",
+}
 
 
 @dataclass(frozen=True)
@@ -120,14 +119,26 @@ class Sponsor:
     image: str | None
     image_alt: str | None
     source_index: int
+    acknowledgement: str
+    emphasis: str
+    placement: str
+    account_key: str | None = None
+    first_supported_at: int | None = None
 
 
 @dataclass(frozen=True)
 class SponsorSections:
-    featured: tuple[Sponsor, ...]
     current: tuple[Sponsor, ...]
-    love: tuple[Sponsor, ...]
+    collective: tuple[Sponsor, ...]
     historical: tuple[Sponsor, ...]
+
+    @property
+    def featured(self) -> tuple[Sponsor, ...]:
+        return tuple(sponsor for sponsor in self.current if sponsor.placement == "pinned")
+
+    @property
+    def love(self) -> tuple[Sponsor, ...]:
+        return self.collective
 
 
 def _read_text(path: Path) -> str:
@@ -180,8 +191,10 @@ def _validate_image(value: str | None, index: int) -> None:
 def parse_source(payload: object) -> list[Sponsor]:
     if not isinstance(payload, dict):
         raise ValueError("sponsor source must be a JSON object")
+    if payload.get("schemaVersion") == 2:
+        return _parse_display_source(payload.get("sponsors"))
     if payload.get("schemaVersion") != 1:
-        raise ValueError("sponsor source schemaVersion must be 1")
+        raise ValueError("sponsor source schemaVersion must be 1 or 2")
     raw_sponsors = payload.get("sponsors")
     if not isinstance(raw_sponsors, list):
         raise ValueError("sponsor source sponsors must be a list")
@@ -265,43 +278,88 @@ def parse_source(payload: object) -> list[Sponsor]:
                 image=image,
                 image_alt=image_alt,
                 source_index=index,
+                acknowledgement="collective" if tier == LOVE_TIER else "individual",
+                emphasis="bold" if kind == "monthly" and tier >= 80 else "normal",
+                placement="pinned" if is_featured else "regular",
             )
         )
     return sponsors
 
 
+def _parse_display_source(raw_sponsors: object) -> list[Sponsor]:
+    if not isinstance(raw_sponsors, list):
+        raise ValueError("sponsor source sponsors must be a list")
+    accounts = []
+    sponsors = []
+    for index, raw in enumerate(raw_sponsors):
+        if not isinstance(raw, dict) or set(raw) != DISPLAY_SOURCE_FIELDS:
+            raise ValueError(f"sponsors[{index}] has invalid display source fields")
+        _required_string(raw, "name", index)
+        accounts.append({"key": raw["accountKey"], **{
+            field: raw[field] for field in (
+                "name", "acknowledgement", "emphasis", "firstSupportedAt", "kind"
+            )
+        }})
+        if raw["status"] not in VALID_STATUSES or raw["placement"] not in {"regular", "pinned"}:
+            raise ValueError(f"sponsors[{index}] has invalid status or placement")
+        pinned = raw["placement"] == "pinned"
+        if pinned and (
+            raw["status"] != "active" or raw["emphasis"] != "bold"
+            or raw["acknowledgement"] != "individual" or raw["kind"] != "monthly"
+        ):
+            raise ValueError(f"sponsors[{index}] pinned acknowledgement must be current monthly and bold")
+        if raw["kind"] == "oneTime" and raw["status"] != "historical":
+            raise ValueError(f"sponsors[{index}] one-time acknowledgement must be historical")
+        timestamp = raw["firstSupportedAt"]
+        if type(timestamp) is not int or timestamp <= 0:
+            raise ValueError(f"sponsors[{index}] requires a valid first sponsorship time")
+        try:
+            started_at = datetime.fromtimestamp(timestamp, timezone.utc).date()
+        except (OverflowError, OSError, ValueError) as error:
+            raise ValueError(f"sponsors[{index}] has invalid first sponsorship time") from error
+        # Only this compatibility adapter emits the old strict tier vocabulary.
+        tier = (
+            LOVE_TIER if raw["acknowledgement"] == "collective"
+            else 200 if pinned else 80 if raw["emphasis"] == "bold" else 30
+        )
+        sponsors.append(Sponsor(
+            name=raw["name"], tier=tier, status=raw["status"], kind=raw["kind"],
+            started_at=started_at, ended_at=None, monthly_amount=None,
+            url=None, image=None, image_alt=None, source_index=index,
+            acknowledgement=raw["acknowledgement"], emphasis=raw["emphasis"],
+            placement=raw["placement"], account_key=raw["accountKey"],
+            first_supported_at=timestamp,
+        ))
+    validate_accounts(accounts)
+    return sponsors
+
+
+def _chronological_order(sponsor: Sponsor) -> tuple[int, str | int]:
+    return (
+        sponsor.first_supported_at or sponsor.started_at.toordinal() * 86400,
+        sponsor.account_key if sponsor.account_key is not None else sponsor.source_index,
+    )
+
+
 def build_sections(sponsors: list[Sponsor]) -> SponsorSections:
-    featured = [
-        sponsor
-        for sponsor in sponsors
-        if sponsor.status == "active" and sponsor.tier == 200
-    ]
     current = [
         sponsor
         for sponsor in sponsors
-        if sponsor.status == "active" and sponsor.tier in {30, 80}
+        if sponsor.status == "active" and sponsor.acknowledgement == "individual"
     ]
-    love = [sponsor for sponsor in sponsors if sponsor.tier == LOVE_TIER]
+    collective = [sponsor for sponsor in sponsors if sponsor.acknowledgement == "collective"]
     historical = [
         sponsor
         for sponsor in sponsors
-        if sponsor.status == "historical" and sponsor.tier != LOVE_TIER
+        if sponsor.status == "historical" and sponsor.acknowledgement == "individual"
     ]
 
-    featured.sort(
-        key=lambda sponsor: (
-            -(sponsor.monthly_amount or 0),
-            sponsor.started_at,
-            sponsor.source_index,
-        )
-    )
-    current.sort(key=lambda sponsor: (sponsor.started_at, sponsor.source_index))
-    love.sort(key=lambda sponsor: (sponsor.started_at, sponsor.source_index))
-    historical.sort(key=lambda sponsor: (sponsor.started_at, sponsor.source_index))
+    current.sort(key=lambda sponsor: (sponsor.placement != "pinned", *_chronological_order(sponsor)))
+    collective.sort(key=_chronological_order)
+    historical.sort(key=_chronological_order)
     return SponsorSections(
-        featured=tuple(featured),
         current=tuple(current),
-        love=tuple(love),
+        collective=tuple(collective),
         historical=tuple(historical),
     )
 
@@ -315,18 +373,19 @@ def _public_sponsor(sponsor: Sponsor) -> dict[str, object]:
 
 
 def render_public_json(sections: SponsorSections) -> str:
+    current = tuple(sponsor for sponsor in sections.current if sponsor.placement != "pinned")
     payload = {
         "schemaVersion": 2,
         # Older clients reject tier 10. Keep it out of all legacy lists.
         "sponsors": [
             _public_sponsor(sponsor)
-            for sponsor in sections.featured + sections.current + sections.historical
+            for sponsor in sections.featured + current + sections.historical
         ],
         "sections": {
             "featured": [
                 _public_sponsor(sponsor) for sponsor in sections.featured
             ],
-            "current": [_public_sponsor(sponsor) for sponsor in sections.current],
+            "current": [_public_sponsor(sponsor) for sponsor in current],
             "love": [_public_sponsor(sponsor) for sponsor in sections.love],
             "historical": [
                 _public_sponsor(sponsor) for sponsor in sections.historical
@@ -336,35 +395,36 @@ def render_public_json(sections: SponsorSections) -> str:
     return json.dumps(payload, ensure_ascii=False, indent=2) + "\n"
 
 
+def render_display_json(sections: SponsorSections) -> str:
+    def records(sponsors: tuple[Sponsor, ...]) -> list[dict[str, str]]:
+        return [{"name": sponsor.name, "emphasis": sponsor.emphasis,
+                 "placement": sponsor.placement} for sponsor in sponsors]
+
+    return json.dumps({
+        "schemaVersion": 3,
+        "sections": {
+            "current": records(sections.current),
+            "historical": records(sections.historical),
+            "collective": records(sections.collective),
+        },
+    }, ensure_ascii=False, indent=2) + "\n"
+
+
 def _featured_html(sponsor: Sponsor) -> str:
     name = html.escape(sponsor.name)
-    url = html.escape(sponsor.url, quote=True) if sponsor.url else None
-    if sponsor.image:
-        image = html.escape(sponsor.image, quote=True)
-        image_alt = html.escape(sponsor.image_alt or sponsor.name, quote=True)
-        content = f'<img src="{image}" alt="{image_alt}" height="64" />'
-    else:
-        content = f"<strong>👑 {name}</strong>"
-    if url:
-        return f'<a href="{url}">{content}</a>'
-    return content
+    return f"<strong>{name}</strong>"
 
 
 def _html_section(sponsors: tuple[Sponsor, ...], messages: dict[str, str]) -> str:
     if not sponsors:
-        return f"<p>{messages['empty']}</p>"
+        return f'<p class="sponsor-empty">{messages["empty"]}</p>'
     entries = []
     for sponsor in sponsors:
         name = html.escape(sponsor.name)
-        if sponsor.tier >= 80:
+        if sponsor.emphasis == "bold":
             name = f"<strong>{name}</strong>"
-        if sponsor.url:
-            name = f'<a href="{html.escape(sponsor.url, quote=True)}">{name}</a>'
-        if sponsor.tier == 200:
-            name = f"👑 {name}"
-        label = messages["one_time"] if sponsor.kind == "oneTime" else messages["tier"].format(amount=sponsor.tier)
-        entries.append(f"<li>{name} <small>{label}</small></li>")
-    return "<ul>\n" + "\n".join(entries) + "\n</ul>"
+        entries.append(f"<li>{name}</li>")
+    return '<ul class="sponsor-names">\n' + "\n".join(entries) + "\n</ul>"
 
 
 def _page_context(lang: str, subpage: str) -> dict[str, str]:
@@ -433,17 +493,18 @@ def render_sponsors_html(sections: SponsorSections, lang: str = "zh-Hans") -> st
     template = Template(_read_text(SITE_SOURCE / "sponsors.template.html"))
     return template.substitute(
         messages,
-        featured=_html_section(sections.featured, messages),
         current=_html_section(sections.current, messages),
-        love_heading=messages["love_title"].format(count=len(sections.love)),
-        love=_html_section(sections.love, messages),
+        collective_data=json.dumps(
+            [sponsor.name for sponsor in sections.collective], ensure_ascii=False
+        ).replace("<", "\\u003c").replace(">", "\\u003e").replace("&", "\\u0026"),
+        collective_fallback=_html_section(sections.collective, messages),
         historical=_html_section(sections.historical, messages),
     )
 
 
 def render_readme_featured(
     sections: SponsorSections,
-    label: str = "置顶赞助",
+    label: str = "单独鸣谢",
 ) -> str:
     if not sections.featured:
         return ""
@@ -525,6 +586,7 @@ def main(argv: list[str] | None = None) -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--source", type=Path, required=True)
     parser.add_argument("--site-dir", type=Path, required=True)
+    parser.add_argument("--update-index", type=Path)
     parser.add_argument("--repo-updates-dir", type=Path, required=True)
     parser.add_argument("--github-output", type=Path)
     parser.add_argument("--preview-baseline", type=Path)
@@ -533,7 +595,9 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument("--refresh-compatibility", action="store_true")
     args = parser.parse_args(argv)
 
-    sections = build_sections(parse_source(json.loads(_read_text(args.source))))
+    source = json.loads(_read_text(args.source))
+    parsed = parse_source(source)
+    sections = build_sections(parsed)
     catalog_json = render_public_json(sections)
     catalog = json.loads(catalog_json)
     legacy_json = _read_text(LEGACY_PATH)
@@ -541,11 +605,41 @@ def main(argv: list[str] | None = None) -> None:
     baseline_json = legacy_json if published_json is None else published_json.decode("utf-8")
     baseline = json.loads(baseline_json)
     current_names = public_names(catalog)
-    removed = public_names(baseline) - current_names
+    baseline_names = public_names(baseline)
+    baseline_accounts = source.get("baselineAccounts")
+    approved_removed_names: Counter[str] = Counter()
+    renamed_names: Counter[str] = Counter()
+    if baseline_accounts is not None:
+        baseline_accounts = validate_accounts(baseline_accounts)
+        if Counter(item["name"] for item in baseline_accounts if item["name"] is not None) != baseline_names:
+            raise ValueError("Published sponsor catalog and signed identity baseline disagree")
+        current_by_key = {sponsor.account_key: sponsor for sponsor in parsed}
+        revoked = set(source.get("revokedAccountKeys", []))
+        removed = Counter()
+        for account in baseline_accounts:
+            if account["name"] is None:
+                continue
+            current = current_by_key.get(account["key"])
+            if current is None:
+                if account["key"] in revoked:
+                    approved_removed_names[account["name"]] += 1
+                else:
+                    removed[account["name"]] += 1
+            elif current.name != account["name"]:
+                renamed_names[account["name"]] += 1
+    else:
+        # Before account identities are migrated, retain the existing conservative
+        # nickname/count check. Later renames are checked by account, not nickname.
+        removed = baseline_names - current_names
 
-    refresh_legacy = args.refresh_compatibility or args.allow_removal
-    if refresh_legacy:
-        removed |= public_names(json.loads(legacy_json)) - current_names
+    refresh_legacy = args.refresh_compatibility or args.allow_removal or bool(approved_removed_names)
+    if refresh_legacy and baseline_accounts is None:
+        # The authoritative Pages identity baseline already protects membership.
+        # Older snapshots can contain aliases from several renames.
+        removed |= (
+            public_names(json.loads(legacy_json)) - current_names
+            - approved_removed_names - renamed_names
+        )
     if removed and not (args.preview_baseline or args.allow_removal):
         raise ValueError(
             f"Sync would remove or replace {removed.total()} existing public "
@@ -560,6 +654,37 @@ def main(argv: list[str] | None = None) -> None:
     for lang, (prefix, _) in LANGUAGES.items():
         site_files[prefix + "index.html"] = render_home_html(lang).encode("utf-8")
         site_files[prefix + "sponsors/index.html"] = render_sponsors_html(sections, lang).encode("utf-8")
+    site_files["sponsors-v3.json"] = render_display_json(sections).encode("utf-8")
+    if source.get("schemaVersion") == 2:
+        state = source.get("identityState")
+        if (
+            not isinstance(state, dict)
+            or set(state) != {"schemaVersion", "accounts", "hiddenAccountKeys", "signature"}
+            or state["schemaVersion"] != 1
+            or not isinstance(state["signature"], str) or len(state["signature"]) != 64
+        ):
+            raise ValueError("Version 2 source requires a signed identity state")
+        state_accounts = validate_accounts(state["accounts"])
+        hidden = set(validate_keys(state["hiddenAccountKeys"]))
+        if any((item["name"] is None) != (item["key"] in hidden) for item in state_accounts):
+            raise ValueError("Hidden sponsor state must omit the nickname")
+        expected_accounts = [{
+            "key": sponsor.account_key, "name": sponsor.name,
+            "acknowledgement": sponsor.acknowledgement, "emphasis": sponsor.emphasis,
+            "firstSupportedAt": sponsor.first_supported_at, "kind": sponsor.kind,
+        } for sponsor in parsed]
+        public_state_accounts = [item for item in state_accounts if item["name"] is not None]
+        if sorted(public_state_accounts, key=lambda item: item["key"]) != sorted(expected_accounts, key=lambda item: item["key"]):
+            raise ValueError("Signed identity state does not match the sponsor source")
+        envelope = source.get("publishedIdentityState")
+        secret = os.environ.get("AFDIAN_IDENTITY_SECRET", "").strip() or os.environ.get("AFDIAN_API_TOKEN", "").strip()
+        if open_state(envelope, secret) != state:
+            raise ValueError("Encrypted identity state does not match the sponsor source")
+        site_files[STATE_FILENAME] = (json.dumps(
+            envelope, ensure_ascii=False, indent=2
+        ) + "\n").encode("utf-8")
+    if args.update_index is not None:
+        site_files["update-releases.json"] = args.update_index.read_bytes()
     changed = published_json is None or baseline != catalog or any(
         _read_published_file(name, allow_missing=True) != content
         for name, content in site_files.items()
@@ -578,6 +703,8 @@ def main(argv: list[str] | None = None) -> None:
 
     print(f"Baseline: {'legacy GitHub snapshot' if published_json is None else 'GitHub Pages'}")
     print(f"Public entries removed or replaced: {removed.total()}")
+    print(f"Account nicknames updated: {renamed_names.total()}")
+    print(f"Confirmed display withdrawals: {approved_removed_names.total()}")
     print(f"Pages deployment needed: {changed}")
     print(f"Compatibility files changed: {', '.join(repo_updates) or 'none'}")
     if args.github_output:
