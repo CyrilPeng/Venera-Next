@@ -184,8 +184,14 @@ Future<void> addFavorite(
   BuildContext context,
   List<Comic> comics, {
   bool Function()? isCurrent,
+  VoidCallback? onAdded,
 }) {
-  final result = _addFavorite(context, comics, isCurrent: isCurrent);
+  final result = _addFavorite(
+    context,
+    comics,
+    isCurrent: isCurrent,
+    onAdded: onAdded,
+  );
   unawaited(
     result.then<void>(
       (_) {},
@@ -201,6 +207,7 @@ Future<void> _addFavorite(
   BuildContext context,
   List<Comic> comics, {
   bool Function()? isCurrent,
+  VoidCallback? onAdded,
 }) async {
   if (!context.mounted || isCurrent?.call() == false) return;
   final owner = WindowSelectionTask(context);
@@ -234,6 +241,7 @@ Future<void> _addFavorite(
     appdata.settings,
   ).read(FavoritePreferences.quickFavorite);
   if (!folders.contains(selectedFolder)) selectedFolder = null;
+  var added = false;
   await showAsyncConfirmDialog(
     context: context,
     title: 'Select a folder'.tl,
@@ -269,13 +277,18 @@ Future<void> _addFavorite(
         throw const SelectionCancelled();
       }
       await AppDataOperations.instance.access(() async {
-        if (!currentDatabase() || !manager.existsFolder(folder)) {
+        if (!owner.active ||
+            isCurrent?.call() == false ||
+            !currentDatabase() ||
+            !manager.existsFolder(folder)) {
           throw const SelectionCancelled();
         }
         await manager.addComics(folder, items);
+        added = true;
       });
     },
   );
+  if (added && context.mounted) onAdded?.call();
 }
 
 Future<void> importNetworkFolder(
