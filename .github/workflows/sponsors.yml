@@ -1,6 +1,23 @@
 name: 同步赞助者名单
 
 on:
+  workflow_call:
+    inputs:
+      dry_run:
+        type: boolean
+        default: false
+      allow_removal:
+        type: boolean
+        default: false
+      diagnose_love:
+        type: boolean
+        default: false
+      bootstrap_pages:
+        type: boolean
+        default: false
+      refresh_compatibility:
+        type: boolean
+        default: false
   push:
     branches: [main]
     paths:
@@ -15,9 +32,6 @@ on:
       - ".github/workflows/sponsors.yml"
   release:
     types: [published, edited, unpublished, deleted]
-  workflow_run:
-    workflows: ["完整构建", "复用原包完成发布"]
-    types: [completed]
   schedule:
     # 北京时间每天 00:15，同步延迟不会影响应用核心功能。
     - cron: "15 16 * * *"
@@ -55,13 +69,6 @@ permissions:
 
 jobs:
   sync:
-    if: >-
-      github.event_name != 'workflow_run' ||
-      (github.event.workflow_run.conclusion == 'success' &&
-      github.event.workflow_run.head_repository.full_name == github.repository &&
-      ((github.event.workflow_run.path == '.github/workflows/main.yml' && github.event.workflow_run.event == 'push') ||
-      (github.event.workflow_run.path == '.github/workflows/resume-release.yml' &&
-      github.event.workflow_run.event == 'workflow_dispatch' && github.event.workflow_run.head_branch == 'main')))
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     outputs:
@@ -188,6 +195,8 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         if: needs.sync.outputs.repo_changed == 'true'
+        with:
+          ref: main
       - uses: actions/download-artifact@v8
         if: needs.sync.outputs.repo_changed == 'true'
         with:

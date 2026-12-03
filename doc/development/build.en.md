@@ -194,7 +194,9 @@ Android release workflows require these repository Secrets:
 - `ANDROID_KEYSTORE`: Base64 content of the keystore file
 - `ANDROID_KEY_PROPERTIES`: text content of `key.properties`
 
-After a stable release, the AltStore workflow reuses the fixed `automation/update-altstore` branch and creates a pull request. Configure `ALTSTORE_PR_TOKEN` with permission to push a branch and create pull requests in this repository; when it is not configured, the workflow falls back to `WINGET_PKGS_TOKEN`. A missing token or failed PR creation now fails the job instead of reporting success with only an orphan branch.
+After package verification, normal and recovered releases start the shared channel workflow on `main`, wait for the website, AltStore and WinGet results, and include their links in the release summary. Retry a channel failure with `发布后渠道同步`, using the published tag. See the [channel synchronization procedure](release_readiness.md#发布后渠道同步).
+
+AltStore reuses the fixed `automation/update-altstore` branch and its existing PR. Configure `ALTSTORE_PR_TOKEN` with permission to push a branch and create PRs, or use the existing `WINGET_PKGS_TOKEN` fallback. WinGet uses `WINGET_PKGS_TOKEN` to submit stable manifests automatically. Reports distinguish pending PRs from manifests already merged upstream.
 
 Issue classification and format checks run by default without an AI API. `.github/scripts/issue_policy.py` validates structured reports, category-specific evidence and classification/missing-information labels. New/edit/reopen and comment changes trigger rechecks; the same bot comment is updated. Bot events, PRs, closed Issues and historical formats are skipped. Required labels are created when absent; existing label colors and descriptions are preserved. See the [reporting guide](../user/issue_reporting.en.md).
 

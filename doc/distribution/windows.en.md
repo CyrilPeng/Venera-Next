@@ -25,14 +25,14 @@ Portable zip installations are not registered as winget-managed applications and
 
 ## Generate Winget Manifest
 
-When a stable release tag is published, the main release workflow generates the `winget_manifest` artifact. You can also manually run the `准备 Winget Manifest` workflow and input an existing stable tag.
+For a stable tag, the main release workflow generates the `winget_manifest` artifact. Normal and recovered releases automatically submit the manifest through the shared channel workflow after verifying the public installer. You can also manually run `准备 Winget Manifest` for a published stable tag.
 
 The manual workflow only generates the manifest artifact by default. To also create a PR to `microsoft/winget-pkgs`:
 
 1. Configure `WINGET_PKGS_TOKEN` in repository secrets. The token needs enough permission to fork the repository and create a PR to `microsoft/winget-pkgs`.
 2. Enable `submit_pr` when running the `准备 Winget Manifest` workflow.
 
-The workflow uses `.github/scripts/submit_winget_manifest_pr.py` to update the manifest branch in the `CyrilPeng/winget-pkgs` fork through the GitHub API and create a PR, avoiding a full clone of the large `winget-pkgs` repository.
+The workflow uses `.github/scripts/submit_winget_manifest_pr.py` to create or reuse the version's PR through the GitHub API. Existing PRs retain manual corrections, and versions already merged upstream return their manifest directory. New manifests use the public release's installer, size, official SHA-256 and publication date, and include both user and machine installation scopes.
 
 Local generation command:
 
@@ -53,7 +53,7 @@ build/winget/manifests/c/CyrilPeng/VeneraNext/<version>/
 
 ## Submit To winget-pkgs
 
-The initial package submission has already been accepted. Each later stable release should create a PR with a new version directory. If `WINGET_PKGS_TOKEN` is configured, the `submit_pr` option of the `准备 Winget Manifest` workflow can do this directly.
+The initial package submission has already been accepted. Later stable releases submit their version directory through the shared channel workflow using `WINGET_PKGS_TOKEN`. Retry channel failures with `发布后渠道同步` and the original tag. See the [release procedure](../development/release_readiness.md#发布后渠道同步). The separate `准备 Winget Manifest` workflow also retains its `submit_pr` option.
 
 After the package is already accepted, WingetCreate can be used for updates:
 

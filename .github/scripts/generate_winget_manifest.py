@@ -113,7 +113,6 @@ def installer_manifest(
 PackageIdentifier: {PACKAGE_IDENTIFIER}
 PackageVersion: {version}
 InstallerType: inno
-Scope: machine
 UpgradeBehavior: install
 InstallModes:
 - interactive
@@ -133,9 +132,19 @@ AppsAndFeaturesEntries:
   InstallerType: inno
 Installers:
   - Architecture: x64
+    Scope: user
     InstallerUrl: {url}
     InstallerSha256: {sha256}
     ProductCode: "{APP_ID}"
+    InstallerSwitches:
+      Custom: /CURRENTUSER /NORESTART
+{release_date_block}  - Architecture: x64
+    Scope: machine
+    InstallerUrl: {url}
+    InstallerSha256: {sha256}
+    ProductCode: "{APP_ID}"
+    InstallerSwitches:
+      Custom: /ALLUSERS /NORESTART
 {release_date_block}ManifestType: installer
 ManifestVersion: {MANIFEST_VERSION}
 """

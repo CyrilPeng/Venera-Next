@@ -2,6 +2,7 @@ import argparse
 import json
 import subprocess
 from pathlib import Path
+from urllib.parse import urlencode
 
 
 class WingetPrError(RuntimeError):
@@ -139,6 +140,39 @@ def create_pr(
     return pr["html_url"]
 
 
+def submit_manifest(
+    fork_repo: str,
+    upstream_repo: str,
+    base_branch: str,
+    branch: str,
+    files: list[Path],
+    version: str,
+) -> dict:
+    fork_owner = fork_repo.split("/", 1)[0]
+    current = existing_pr(upstream_repo, f"{fork_owner}:{branch}")
+    if current is not None:
+        return {"state": "review_pending", "url": current["html_url"]}
+
+    package_path = "manifests/c/CyrilPeng/VeneraNext"
+    versions = gh_api(f"repos/{upstream_repo}/contents/{package_path}?ref={base_branch}")
+    if any(item.get("name") == version and item.get("type") == "dir" for item in versions):
+        return {"state": "merged",
+                "url": f"https://github.com/{upstream_repo}/tree/{base_branch}/{package_path}/{version}"}
+
+    query = urlencode({"q": f'repo:{upstream_repo} is:pr is:open in:title CyrilPeng.VeneraNext "{version}"'})
+    candidates = gh_api(f"search/issues?{query}")
+    prefix = f"{package_path}/{version}/"
+    for candidate in candidates.get("items", []):
+        changed = gh_api(f"repos/{upstream_repo}/pulls/{candidate['number']}/files?per_page=100")
+        if any(item.get("filename", "").startswith(prefix) and item.get("status") != "removed"
+               for item in changed):
+            return {"state": "review_pending", "url": candidate["html_url"]}
+
+    create_or_update_branch(fork_repo, base_branch, branch, files, version)
+    url = create_pr(upstream_repo, fork_owner, branch, base_branch, version)
+    return {"state": "review_pending", "url": url}
+
+
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--version", required=True)
@@ -147,27 +181,25 @@ def main() -> None:
     parser.add_argument("--upstream-repo", default="microsoft/winget-pkgs")
     parser.add_argument("--base-branch", default="master")
     parser.add_argument("--branch")
+    parser.add_argument("--github-output", type=Path)
     args = parser.parse_args()
 
     try:
         branch = args.branch or f"cyrilpeng-veneranext-{args.version}"
         files = manifest_files(args.manifest_root, args.version)
-        create_or_update_branch(
+        result = submit_manifest(
             args.fork_repo,
+            args.upstream_repo,
             args.base_branch,
             branch,
             files,
             args.version,
         )
-        fork_owner = args.fork_repo.split("/", 1)[0]
-        url = create_pr(
-            args.upstream_repo,
-            fork_owner,
-            branch,
-            args.base_branch,
-            args.version,
-        )
-        print(url)
+        print(result["url"])
+        if args.github_output is not None:
+            with args.github_output.open("a", encoding="utf-8") as output:
+                for key, value in result.items():
+                    output.write(f"{key}={value}\n")
     except WingetPrError as error:
         print(f"::error::{error}")
         raise SystemExit(1)

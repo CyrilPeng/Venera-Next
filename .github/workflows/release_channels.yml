@@ -1,0 +1,99 @@
+name: 发布后渠道同步
+run-name: 发布后渠道同步 ${{ inputs.tag }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 已公开的版本标签，可单独补跑渠道同步
+        required: true
+        type: string
+
+concurrency:
+  group: release-channels-${{ inputs.tag }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  metadata:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      stable: ${{ steps.release.outputs.stable }}
+    steps:
+      - name: 确认渠道流程运行在 main
+        run: |
+          if [[ "$GITHUB_REF" != refs/heads/main ]]; then
+            echo '::error::Pages 部署环境要求此渠道流程从 main 启动，请选择 main 后重试。'
+            exit 1
+          fi
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: 确认目标 Release 已公开
+        id: release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ inputs.tag }}
+        run: >-
+          python3 .github/scripts/release_channels.py metadata --tag "$RELEASE_TAG"
+          --release "$RUNNER_TEMP/channel-release.json" --github-output "$GITHUB_OUTPUT"
+
+  website:
+    needs: metadata
+    uses: ./.github/workflows/sponsors.yml
+    with:
+      dry_run: false
+    secrets: inherit
+    permissions:
+      contents: write
+      pages: write
+      id-token: write
+
+  altstore:
+    needs: metadata
+    if: needs.metadata.outputs.stable == 'true'
+    uses: ./.github/workflows/update_alt_store.yml
+    with:
+      tag: ${{ inputs.tag }}
+    secrets: inherit
+    permissions:
+      contents: write
+      pull-requests: write
+
+  winget:
+    needs: metadata
+    if: needs.metadata.outputs.stable == 'true'
+    uses: ./.github/workflows/winget.yml
+    with:
+      tag: ${{ inputs.tag }}
+      submit_pr: true
+    secrets: inherit
+
+  report:
+    needs: [metadata, website, altstore, winget]
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: 回读官网更新清单并报告各渠道状态
+        env:
+          RELEASE_TAG: ${{ inputs.tag }}
+          CHANNEL_RESULTS: ${{ toJSON(needs) }}
+        run: >-
+          python3 .github/scripts/release_channels.py report --tag "$RELEASE_TAG"
+          --output release-channel-report.json
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: release-channel-report
+          path: |
+            release-channel-report.json
+            release-channel-report.md
+          if-no-files-found: error
+          retention-days: 30

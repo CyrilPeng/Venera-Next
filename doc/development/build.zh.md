@@ -194,7 +194,9 @@ Android release 工作流需要以下仓库 Secrets：
 - `ANDROID_KEYSTORE`：keystore 文件的 Base64 内容
 - `ANDROID_KEY_PROPERTIES`：`key.properties` 文本内容
 
-发布后的 AltStore 更新会复用固定分支 `automation/update-altstore` 并创建 PR。仓库需要配置可向当前仓库推送分支并创建 PR 的 `ALTSTORE_PR_TOKEN`；未单独配置时会复用 `WINGET_PKGS_TOKEN`。令牌缺失或 PR 创建失败会使任务明确失败，不再产生只有分支、没有 PR 的成功记录。
+正常发布和原包恢复在资产复核后启动 `main` 上的统一渠道流程，等待官网、AltStore 和 WinGet 的同步结果，并在发布摘要中列出入口。渠道故障可用 `发布后渠道同步` 工作流按标签补跑。操作和验收见[发布后渠道同步](release_readiness.md#发布后渠道同步)。
+
+AltStore 更新复用固定分支 `automation/update-altstore` 和已有 PR。仓库需配置可推送分支并创建 PR 的 `ALTSTORE_PR_TOKEN`，未单独配置时沿用 `WINGET_PKGS_TOKEN`。WinGet 使用 `WINGET_PKGS_TOKEN` 自动提交正式版清单，报告区分待审核 PR 与已合并清单。
 
 Issue 分类与格式检查默认运行，不需要 AI API：`.github/scripts/issue_policy.py` 校验新表单、按类型要求诊断并维护分类／补充信息标签。新建、编辑、重新打开及评论变化会复查，同一提示评论更新；机器人事件、PR、已关闭和旧格式报告跳过。首次需要时自动创建分类标签，保留已有同名标签的颜色和说明。用户采集步骤见[Issue 提交说明](../user/issue_reporting.zh.md)。
 

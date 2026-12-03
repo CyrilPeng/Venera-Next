@@ -124,3 +124,52 @@ jobs:
           path: release-recovery.json
           if-no-files-found: error
           retention-days: 30
+
+  Channels:
+    needs: [source, resume]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      actions: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/release-channels
+        with:
+          tag: ${{ needs.source.outputs.tag }}
+
+  Summary:
+    needs: [source, Security, resume, Channels]
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: 报告原包恢复与渠道同步结果
+        env:
+          GATES: ${{ toJSON(needs) }}
+        run: |
+          python3 - <<'PY'
+          import json, os
+          gates = json.loads(os.environ['GATES'])
+          with open(os.environ['GITHUB_STEP_SUMMARY'], 'a', encoding='utf-8') as output:
+              output.write('## 恢复发布结果\n\n| 检查 | 结果 |\n| --- | --- |\n')
+              for name, value in gates.items():
+                  output.write(f"| {name} | {value['result']} |\n")
+          PY
+      - name: 读取本次渠道同步报告
+        if: needs.Channels.result != 'skipped'
+        continue-on-error: true
+        uses: actions/download-artifact@v8
+        with:
+          name: release-channel-report
+          path: channel-report
+      - name: 在发布收尾中列出渠道状态与入口
+        if: always() && needs.Channels.result != 'skipped'
+        run: |
+          if [[ -f channel-report/release-channel-report.md ]]; then
+            cat channel-report/release-channel-report.md >> "$GITHUB_STEP_SUMMARY"
+          else
+            printf '\n渠道同步报告生成失败，请查看 Channels 任务。\n' >> "$GITHUB_STEP_SUMMARY"
+          fi

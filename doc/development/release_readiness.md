@@ -1,13 +1,13 @@
-# 发布流程与当前验收
+# 发布流程
 
-本页维护发布规则和当前验收入口。逐版本的构建过程、失败重试及旧决策通过 Git 历史检索，不继续累积为日常发布步骤。平台环境见[构建指南](build.zh.md)，鸿蒙来源与设备政策见[鸿蒙发布指南](harmonyos_releases.zh.md)。
+本页维护发布规则和验收入口。版本变化见[更新日志](../../CHANGELOG.md)，实现和验证细节见[工程更新记录](../../ENGINEERING_CHANGELOG.md)。平台环境见[构建指南](build.zh.md)，鸿蒙来源与设备政策见[鸿蒙发布指南](harmonyos_releases.zh.md)。
 
-## 当前公开版本
+## 发布入口
 
-- 本轮正式版本为 [v1.18.5（1.18.5+254）](https://github.com/CyrilPeng/Venera-Next/releases/tag/v1.18.5)，汇总德语／日语、翻译修复、Windows 启动诊断及阅读图片保存定位，鸿蒙恢复随版发布；以该标签的[完整构建](https://github.com/CyrilPeng/Venera-Next/actions/workflows/main.yml)和公开资产核验结果确认交付，不能把分支测试包改名为正式包。
-- #178 的 Android 120 Hz 阅读及 #188 的目录切换已由原提出者确认；#129、#152 已有可安装修复且超过 72 小时未收到新失败反馈，按维护者约定接受。超时接受与真机明确确认分别记录。
-- #166 强 Cloudflare／TLS 兼容问题与 #186 原设备更新检查网络故障因证据不足暂缓，不声明已修复；白边裁剪的扫描痕迹／压缩灰点边界见[诊断指南](reader_diagnostics.md#设备复现与验收)。#159 长期目录见[实施条件](harmonyos_releases.zh.md#长期外部漫画目录)，#163、#81、#123 的新增功能继续暂缓。
-- 鸿蒙与其他平台从同一标签构建，并在[正式 Release](https://github.com/CyrilPeng/Venera-Next/releases/latest) 提供 HAP、manifest 和 SHA-256，取消 Beta 分类，应用内更新检查可识别新版本。仍为 ARM64／API 26 未签名包，`signed: false`、`runtime_verified: false`；设备签装、真实授权、冷启动或同密钥升级结果按实际反馈记录。历史发布和附件保留。
+- 当前正式版及安装包以[最新 Release](https://github.com/CyrilPeng/Venera-Next/releases/latest) 为准，来源和资产核验结果见对应标签的[完整构建](https://github.com/CyrilPeng/Venera-Next/actions/workflows/main.yml)。
+- 构建后的上传或公开阶段恢复使用[复用原包完成发布](https://github.com/CyrilPeng/Venera-Next/actions/workflows/resume-release.yml)。
+- 官网、AltStore 和 WinGet 的收尾及补跑使用[发布后渠道同步](https://github.com/CyrilPeng/Venera-Next/actions/workflows/release_channels.yml)。
+- Issue 验收和设备反馈保留在对应 Issue、PR 和构建记录中。设备采集方法见[诊断指南](reader_diagnostics.md#设备复现与验收)。
 
 ## 准备同一来源
 
@@ -39,7 +39,28 @@ python .github/scripts/test_suites.py --strict-imports
 
 完整构建的手动 `mode=build` 完成全部构建与包核验，仅保留 Actions 产物；`mode=rehearsal` 使用 `rehearsal-<run_id>-<attempt>` 命名的内部草稿验证真实上传、GitHub 文件名转换和下载回读，始终禁止公开与渠道同步。开启 `rehearsal_interrupt` 后，第一个附件上传完成即返回约定的中断状态，由第二个进程读取绑定原提交、清单摘要及资产 ID 的回执恢复上传，确认已有资产未替换。最终按准确草稿 ID 清理，已公开、来源不符或不属于本次运行的 Release 不能被演练清理。
 
-正式发布将 `release-verification.json` 随包上传，长期记录提交、版本、运行号、安全扫描和普通平台资产摘要；回执附件与配置推导的普通资产清单分别列出。缺失附件只能补传相同原构建文件，已有附件冲突立即停止。公开前及公开后都回读实际文件；已经公开但复核失败时只执行复核，不再次发布或替换资产。AltStore 从正式标签完整构建成功后推进，Winget 收录仍以微软审核为准。
+正式发布将 `release-verification.json` 随包上传，长期记录提交、版本、运行号、安全扫描和普通平台资产摘要；回执附件与配置推导的普通资产清单分别列出。缺失附件只能补传相同原构建文件，已有附件冲突立即停止。公开前及公开后都回读实际文件；已经公开但复核失败时只执行复核，不再次发布或替换资产。
+
+## 发布后渠道同步
+
+正常发布和原包恢复在公开资产复核成功后调用同一渠道动作，启动 `main` 上的 `release_channels.yml` 并等待结果。Pages 的现有部署环境允许 `main`，官网生成和 AltStore 数据也从 `main` 读取。同步首先确认指定标签已有公开 Release，随后并行处理三个渠道。
+
+| 渠道 | 同步内容 | 收尾核对 |
+| --- | --- | --- |
+| 官网 | 复用现有主页与赞助名单生成、Pages 部署流程，刷新 `update-releases.json` | 回读线上更新清单，确认包含目标版本或已有较新的正式版 |
+| AltStore | 读取目标正式版的 IPA 信息，更新源文件并创建或复用 PR | 报告源文件或 PR 链接，旧版补跑保留较新的源版本 |
+| WinGet | 下载公开的 Windows 安装器，核对大小及官方 SHA-256，生成用户和全机两种安装范围的清单 | 创建或复用已有版本 PR，已合并的版本沿用上游目录 |
+
+正式版自动启用 WinGet 提交。已有 PR 会被复用并保留人工修整，审核与公共源收录进度继续在微软 PR 中跟进。预发布的官网更新清单照常同步，稳定版渠道按预发布状态记录。
+
+正常发布和恢复发布的摘要都包含同一份 `release-channel-report`，列出 Release、官网、AltStore 和 WinGet 的状态与入口。某个渠道失败会使渠道任务失败，并在报告中保留已完成的结果。渠道失败后可直接补跑共享流程。
+
+```powershell
+$tag = "v1.2.3"
+gh workflow run release_channels.yml --ref main -f "tag=$tag"
+```
+
+正在执行的同标签同步会被复用。AltStore 使用 `ALTSTORE_PR_TOKEN`，未配置时沿用 `WINGET_PKGS_TOKEN`。WinGet 使用 `WINGET_PKGS_TOKEN`。执行动作需要 `actions: write`，具体生成及提交任务使用各自权限。渠道报告保留 30 天。
 
 ## 设备报告与稳定渠道
 
@@ -47,7 +68,7 @@ python .github/scripts/test_suites.py --strict-imports
 
 独立设备模板最初全部为 `not_run`，绑定源码、版本、构建号和未签名原 HAP SHA-256。启动、来源／阅读、归档与目录导入、下载、备份导出／导入、同密钥覆盖升级、冷重启及 UI／能力按真实结果填写。报告不含账号、设备标识或签名材料，由有权限的维护者核验并上传；后续重跑保留原构建资产，未签装或未执行的项目不能填为通过。
 
-稳定版在对应发布门禁和资产核验完成后推进更新渠道、AltStore 和 Winget；鸿蒙与其他平台从公开 Release 下载，应用内继续按稳定／预发布渠道检查匹配安装包。Winget 收录以 Microsoft 审核为准。修复提供可安装包后，72 小时无新失败反馈按约定接受；证据不足、没有可验收修复或有明确失败的问题不能套用超时通过。通知只对应本次实际交付，已有充分反馈不重复索取。
+鸿蒙与其他平台从公开 Release 下载，应用内按稳定／预发布渠道检查匹配安装包。修复提供可安装包后，72 小时无新失败反馈按约定接受；证据不足、没有可验收修复或有明确失败的问题不能套用超时通过。通知只对应本次实际交付，已有充分反馈不重复索取。
 
 ## 证据保留与恢复
 

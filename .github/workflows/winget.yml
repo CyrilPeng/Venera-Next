@@ -1,6 +1,19 @@
 name: 准备 Winget Manifest
 
 on:
+  workflow_call:
+    inputs:
+      tag:
+        required: true
+        type: string
+      submit_pr:
+        required: true
+        type: boolean
+    outputs:
+      state:
+        value: ${{ jobs.manifest.outputs.state }}
+      url:
+        value: ${{ jobs.manifest.outputs.url }}
   workflow_dispatch:
     inputs:
       tag:
@@ -24,38 +37,41 @@ jobs:
   manifest:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
+    outputs:
+      state: ${{ steps.submit.outputs.state }}
+      url: ${{ steps.submit.outputs.url }}
     steps:
       - uses: actions/checkout@v7
       - name: 解析发布元数据
         id: release
-        run: |
-          tag="${{ inputs.tag }}"
-          version="${tag#v}"
-          if [[ "$tag" != v* ]]; then
-            echo "::error::tag 必须以 v 开头，当前为 $tag"
-            exit 1
-          fi
-          if [[ "$version" == *-* ]]; then
-            echo "::error::Winget manifest 只应为稳定版发布准备"
-            exit 1
-          fi
-          echo "tag=$tag" >> "$GITHUB_OUTPUT"
-          echo "version=$version" >> "$GITHUB_OUTPUT"
-          echo "url=https://github.com/CyrilPeng/venera-next/releases/download/$tag/VeneraNext-$version-windows-installer.exe" >> "$GITHUB_OUTPUT"
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ inputs.tag }}
+        run: >-
+          python3 .github/scripts/release_channels.py metadata --tag "$RELEASE_TAG"
+          --release "$RUNNER_TEMP/winget-release.json" --github-output "$GITHUB_OUTPUT"
       - name: 下载 Windows 安装包
         env:
           GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ steps.release.outputs.tag }}
+          RELEASE_VERSION: ${{ steps.release.outputs.version }}
         run: |
           mkdir -p dist
-          gh release download "${{ steps.release.outputs.tag }}" \
-            --pattern "VeneraNext-${{ steps.release.outputs.version }}-windows-installer.exe" \
+          gh release download "$RELEASE_TAG" \
+            --pattern "VeneraNext-${RELEASE_VERSION}-windows-installer.exe" \
             --dir dist
+          python3 .github/scripts/release_channels.py verify-installer \
+            --release "$RUNNER_TEMP/winget-release.json" \
+            --installer "dist/VeneraNext-${RELEASE_VERSION}-windows-installer.exe"
       - name: 生成 Winget Manifest
+        env:
+          RELEASE_VERSION: ${{ steps.release.outputs.version }}
+          RELEASE_DATE: ${{ steps.release.outputs.release_date }}
         run: |
           python3 .github/scripts/generate_winget_manifest.py \
-            --version "${{ steps.release.outputs.version }}" \
-            --installer "dist/VeneraNext-${{ steps.release.outputs.version }}-windows-installer.exe" \
-            --release-date "$(date -u +%F)" \
+            --version "$RELEASE_VERSION" \
+            --installer "dist/VeneraNext-${RELEASE_VERSION}-windows-installer.exe" \
+            --release-date "$RELEASE_DATE" \
             --output build/winget \
             --print-path
       - uses: actions/upload-artifact@v7
@@ -65,9 +81,11 @@ jobs:
           if-no-files-found: error
           retention-days: 14
       - name: 提交 Winget PR
+        id: submit
         if: ${{ inputs.submit_pr }}
         env:
           GH_TOKEN: ${{ secrets.WINGET_PKGS_TOKEN }}
+          RELEASE_VERSION: ${{ steps.release.outputs.version }}
         run: |
           if [[ -z "${GH_TOKEN}" ]]; then
             echo "::error::启用 submit_pr 时必须配置 WINGET_PKGS_TOKEN secret"
@@ -75,22 +93,28 @@ jobs:
           fi
           gh repo fork microsoft/winget-pkgs --clone=false || true
           python3 .github/scripts/submit_winget_manifest_pr.py \
-            --version "${{ steps.release.outputs.version }}" \
-            --manifest-root build/winget/manifests
+            --version "$RELEASE_VERSION" \
+            --manifest-root build/winget/manifests --github-output "$GITHUB_OUTPUT"
       - name: 生成摘要
+        if: always()
+        env:
+          SUBMIT_PR: ${{ inputs.submit_pr }}
+          SUBMIT_OUTCOME: ${{ steps.submit.outcome }}
+          SUBMIT_STATE: ${{ steps.submit.outputs.state }}
+          SUBMIT_URL: ${{ steps.submit.outputs.url }}
         run: |
           {
             printf '## Winget Manifest\n\n'
-            printf '`winget_manifest` 构建产物包含以下命令需要的 manifest 文件：\n\n'
+            printf '`winget_manifest` 产物用于以下安装与更新命令。\n\n'
             printf '```powershell\n'
             printf 'winget install CyrilPeng.VeneraNext\n'
             printf 'winget upgrade CyrilPeng.VeneraNext\n'
             printf '```\n\n'
-            printf '可以把生成的 manifest 目录提交到 `microsoft/winget-pkgs`；已有 winget 条目后，也可以使用 WingetCreate 更新：\n\n'
-            printf '```powershell\n'
-            printf 'wingetcreate update CyrilPeng.VeneraNext -u "${{ steps.release.outputs.url }}" -v "${{ steps.release.outputs.version }}" -t <GitHub PAT> --submit\n'
-            printf '```\n'
-            if [[ "${{ inputs.submit_pr }}" == "true" ]]; then
-              printf '\n已启用 `submit_pr`；请在工作流日志中查看创建的 PR 链接。\n'
+            if [[ "$SUBMIT_PR" == "true" && "$SUBMIT_OUTCOME" == "success" ]]; then
+              printf '\n提交状态为 `%s`，可[查看对应 PR 或清单](%s)。\n' "$SUBMIT_STATE" "$SUBMIT_URL"
+            elif [[ "$SUBMIT_PR" == "true" ]]; then
+              printf '\nWinGet 提交失败，请查看提交任务。\n'
+            else
+              printf '\n本次为清单预览。正式发布由统一渠道流程提交 PR。\n'
             fi
           } >> "$GITHUB_STEP_SUMMARY"

@@ -1,0 +1,34 @@
+name: 同步发布渠道并保留报告
+description: 在 main 上运行统一渠道流程，并等待官网、AltStore 和 WinGet 的实际结果
+inputs:
+  tag:
+    description: 已公开的 Release 标签
+    required: true
+runs:
+  using: composite
+  steps:
+    - name: 启动或复用 main 上的渠道同步
+      id: sync
+      shell: bash
+      env:
+        GH_TOKEN: ${{ github.token }}
+        RELEASE_TAG: ${{ inputs.tag }}
+      run: >-
+        python3 "$GITHUB_ACTION_PATH/../../scripts/release_channels.py" dispatch
+        --tag "$RELEASE_TAG" --github-output "$GITHUB_OUTPUT"
+    - name: 读取渠道同步报告
+      if: always() && steps.sync.outputs.run_id != ''
+      uses: actions/download-artifact@v8
+      with:
+        name: release-channel-report
+        path: release-channel-report
+        run-id: ${{ steps.sync.outputs.run_id }}
+        github-token: ${{ github.token }}
+    - name: 保留渠道报告供发布摘要读取
+      if: always() && steps.sync.outputs.run_id != ''
+      uses: actions/upload-artifact@v7
+      with:
+        name: release-channel-report
+        path: release-channel-report/
+        if-no-files-found: error
+        retention-days: 30
