@@ -62,7 +62,11 @@ git diff --check
 
 新增依赖必须说明来源、版本或 commit、使用原因、许可证、上游状态和替代方案。不要提交 `any` 依赖或未固定的 Git 分支。具体规则见[依赖治理](doc/development/dependencies.zh.md)。
 
-提交应保持单一目的，提交信息使用 `<type>(<scope>): <中文描述>` 的 Conventional Commits 格式。提交前同步更新 `CHANGELOG.md`，说明本批已完成的用户行为或仓库维护变更。
+提交应保持单一目的，提交信息使用 `<type>(<scope>): <中文描述>` 的 Conventional Commits 格式。
+
+提交前更新对应的记录。功能、用户可感知的修复和升级提示写入[更新日志](CHANGELOG.md)。实现细节、依赖、构建和测试维护写入[工程更新记录](ENGINEERING_CHANGELOG.md)。
+
+两份记录都按版本使用二级标题，按「新增」「改进」「修复」等变更类型使用三级标题。发版前合并同一功能的重复条目，概括本版实际交付的变化。
 
 ## Pull Request
 

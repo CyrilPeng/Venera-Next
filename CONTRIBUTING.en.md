@@ -62,7 +62,11 @@ For changes limited to Issue forms, Python automation and related documentation,
 
 New dependencies must document their source, version or commit, rationale, license, upstream status, and alternatives. Do not add `any` dependencies or unfixed Git branches. See [Dependency Governance](doc/development/dependencies.en.md).
 
-Keep commits focused and use `<type>(<scope>): <Chinese description>` Conventional Commits messages. Update `CHANGELOG.md` before committing to describe the completed behavior or repository-maintenance changes in that batch.
+Keep commits focused and use `<type>(<scope>): <Chinese description>` Conventional Commits messages.
+
+Update the relevant record before committing. Describe features, user-visible fixes, and upgrade guidance in the [changelog](CHANGELOG.md). Record implementation details, dependencies, build changes, and test maintenance in the [engineering changelog](ENGINEERING_CHANGELOG.md).
+
+Use level-two version headings in both files, with level-three headings such as Added, Improved, and Fixed. Consolidate overlapping entries before release and summarize the changes the version delivers.
 
 ## Pull Requests
 
