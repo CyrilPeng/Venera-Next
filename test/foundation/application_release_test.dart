@@ -241,60 +241,101 @@ void main() {
     );
   }
 
+  for (final preview in [false, true]) {
+    test(
+      'official Pages provides the fallback metadata for preview=$preview',
+      () async {
+        final paths = <String>[];
+        final asset = updateTestAsset('VeneraNext-2.0.0-windows.zip');
+        var closes = 0;
+        final service = ApplicationUpdateService(
+          currentVersion: () => preview ? '1.18.6-rc.1' : '1.18.6',
+          createClient: () =>
+              Dio()
+                ..httpClientAdapter = UpdateTestAdapter((options) {
+                  paths.add(options.uri.toString());
+                  expect(options.followRedirects, isFalse);
+                  if (paths.length == 1) {
+                    throw DioException(
+                      requestOptions: options,
+                      type: DioExceptionType.connectionError,
+                    );
+                  }
+                  final stable = {
+                    'tag_name': 'v2.0.0',
+                    'body': '### Added\n- Target feature',
+                    'assets': [
+                      {
+                        'name': asset.name,
+                        'state': 'uploaded',
+                        'size': asset.size,
+                        'digest': 'sha256:${asset.sha256}',
+                        'browser_download_url': asset.downloadUrl,
+                      },
+                    ],
+                  };
+                  return ResponseBody.fromString(
+                    jsonEncode({
+                      'schemaVersion': 1,
+                      'latest': stable,
+                      'releases': [
+                        stable,
+                        {
+                          'tag_name': 'v2.1.0-rc.2',
+                          'prerelease': true,
+                          'body': '### Added\n- Preview feature',
+                        },
+                      ],
+                    }),
+                    200,
+                    headers: {
+                      Headers.contentTypeHeader: ['application/json'],
+                    },
+                  );
+                }, onClose: () => closes++),
+        );
+        final checked = await service.checkRelease();
+        expect(paths, [
+          'https://api.github.com/repos/CyrilPeng/Venera-Next/releases'
+              '${preview ? '?per_page=20' : '/latest'}',
+          applicationReleaseIndexUrl,
+        ]);
+        expect(checked!.version, preview ? '2.1.0-rc.2' : '2.0.0');
+        expect(
+          checked.notes,
+          '### Added\n- ${preview ? 'Preview' : 'Target'} feature',
+        );
+        if (!preview) expect(checked.assets.single.sha256, asset.sha256);
+        expect(closes, 1);
+        await service.closeAndWait();
+      },
+    );
+  }
+
   test(
-    'metadata falls back through GitHub, v4, v6 and main while retaining notes and assets',
+    'update verification cannot use a response redirected off an official origin',
     () async {
       final paths = <String>[];
-      final asset = updateTestAsset('VeneraNext-2.0.0-windows.zip');
-      var closes = 0;
       final service = ApplicationUpdateService(
         currentVersion: () => '1.18.6',
         createClient: () => Dio()
           ..httpClientAdapter = UpdateTestAdapter((options) {
             paths.add(options.uri.host);
-            if (paths.length == 1) {
-              throw DioException(
-                requestOptions: options,
-                type: DioExceptionType.connectionError,
-              );
-            }
-            if (paths.length == 2) {
-              return ResponseBody.fromString('{"message":"rate limit"}', 429);
-            }
-            if (paths.length == 3) {
-              return ResponseBody.fromString('<html>Error</html>', 200);
-            }
+            expect(options.followRedirects, isFalse);
             return ResponseBody.fromString(
-              jsonEncode({
-                'tag_name': 'v2.0.0',
-                'body': '### Added\n- Target feature',
-                'assets': [
-                  {
-                    'name': asset.name,
-                    'state': 'uploaded',
-                    'size': asset.size,
-                    'digest': 'sha256:${asset.sha256}',
-                    'browser_download_url': asset.downloadUrl,
-                  },
-                ],
-              }),
-              200,
+              '',
+              302,
               headers: {
-                Headers.contentTypeHeader: ['application/json'],
+                'location': ['https://example.invalid/update-releases.json'],
               },
             );
-          }, onClose: () => closes++),
+          }),
       );
-      final checked = await service.checkRelease();
-      expect(paths, [
-        'api.github.com',
-        'v4.gh-proxy.org',
-        'v6.gh-proxy.org',
-        'gh-proxy.org',
-      ]);
-      expect(checked!.notes, '### Added\n- Target feature');
-      expect(checked.assets.single.sha256, asset.sha256);
-      expect(closes, 1);
+      await expectLater(
+        service.checkRelease(),
+        throwsA(isA<ApplicationUpdateFailure>()),
+      );
+      expect(paths, ['api.github.com', 'cyrilpeng.github.io']);
       await service.closeAndWait();
     },
   );

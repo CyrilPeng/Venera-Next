@@ -2,6 +2,8 @@
 
 GitHub Pages 根目录是[项目主页](https://cyrilpeng.github.io/Venera-Next/)，[鸣谢名单](https://cyrilpeng.github.io/Venera-Next/sponsors/) 位于 `sponsors/`。新应用读取 `sponsors-v3.json`，只包含昵称和 `emphasis`／`placement` 展示属性，分为 `current`、`historical`、`collective`。网站使用同一次同步生成的数据，默认打开单独鸣谢。长集体名单在打开标签后才构建，搜索覆盖完整数据。
 
+同一工作流也会根据 GitHub Releases 生成 `update-releases.json`，供 App 在 GitHub API 无法访问时读取版本和安装包的官方摘要。定时同步、公开 Release 的变动和发版工作流成功结束都会更新这份清单。
+
 主页、样式、脚本、五种语言文案和模板位于 `site/`。站点、图标、同步脚本或分类配置合入 `main` 后，以及每天北京时间 00:15，「同步赞助者名单」会生成并部署实际有变化的文件。读取线上基线或验证身份状态失败时暂停更新。首次部署缺少 JSON 时可用 `bootstrap_pages=true`，以仓库的兼容名单为准。
 
 ## 分类与权益

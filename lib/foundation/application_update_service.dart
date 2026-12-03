@@ -149,9 +149,10 @@ class ApplicationUpdateService {
     Timer? deadline;
     var timedOut = false;
     final includePrerelease = allowsPrereleaseUpdates(version);
-    var requestUrl = includePrerelease
+    final githubUrl = includePrerelease
         ? 'https://api.github.com/repos/$applicationReleaseRepository/releases?per_page=20'
         : 'https://api.github.com/repos/$applicationReleaseRepository/releases/latest';
+    var requestUrl = githubUrl;
     try {
       scope.check();
       // Cancel the actual request on expiry, then join native cleanup below.
@@ -163,7 +164,9 @@ class ApplicationUpdateService {
         }
       });
       Object? lastError;
-      for (final url in applicationUpdateUrls(requestUrl)) {
+      // Package digests must come from an official origin. The download
+      // mirrors only transport bytes that are checked against these digests.
+      for (final url in [githubUrl, applicationReleaseIndexUrl]) {
         scope.check();
         requestUrl = url;
         final attempt = RequestScope(parent: scope, timeout: attemptTimeout);
@@ -172,8 +175,11 @@ class ApplicationUpdateService {
             requestUrl,
             cancelToken: attempt.cancelToken,
             options: Options(
+              followRedirects: false,
               headers: {
-                'Accept': 'application/vnd.github+json',
+                'Accept': url == githubUrl
+                    ? 'application/vnd.github+json'
+                    : 'application/json',
                 'Cache-Control': 'no-cache',
               },
             ),
@@ -185,9 +191,18 @@ class ApplicationUpdateService {
               'Unexpected release status: ${response.statusCode}',
             );
           }
-          final data = response.data is String
+          var data = response.data is String
               ? jsonDecode(response.data as String)
               : response.data;
+          if (url == applicationReleaseIndexUrl) {
+            if (data is! Map ||
+                data['schemaVersion'] != 1 ||
+                data['latest'] is! Map ||
+                data['releases'] is! List) {
+              throw const FormatException('Invalid official release index');
+            }
+            data = includePrerelease ? data['releases'] : data['latest'];
+          }
           if (data is! Map && data is! List) {
             throw const FormatException('Invalid release response');
           }

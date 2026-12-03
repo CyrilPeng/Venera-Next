@@ -586,6 +586,7 @@ def main(argv: list[str] | None = None) -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--source", type=Path, required=True)
     parser.add_argument("--site-dir", type=Path, required=True)
+    parser.add_argument("--update-index", type=Path)
     parser.add_argument("--repo-updates-dir", type=Path, required=True)
     parser.add_argument("--github-output", type=Path)
     parser.add_argument("--preview-baseline", type=Path)
@@ -682,6 +683,8 @@ def main(argv: list[str] | None = None) -> None:
         site_files[STATE_FILENAME] = (json.dumps(
             envelope, ensure_ascii=False, indent=2
         ) + "\n").encode("utf-8")
+    if args.update_index is not None:
+        site_files["update-releases.json"] = args.update_index.read_bytes()
     changed = published_json is None or baseline != catalog or any(
         _read_published_file(name, allow_missing=True) != content
         for name, content in site_files.items()

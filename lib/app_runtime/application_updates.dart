@@ -13,9 +13,9 @@ import 'package:venera_next/network/request_scope.dart';
 import 'application_update_installation.dart';
 
 ApplicationUpdateService createApplicationUpdates() => ApplicationUpdateService(
-  // Public release metadata needs network preferences, not application cookies
-  // or an interactive Cloudflare interceptor.
-  createClient: () => Dio()..httpClientAdapter = RHttpAdapter(),
+  // Update verification must stay enabled with any comic source configuration.
+  createClient: () =>
+      Dio()..httpClientAdapter = RHttpAdapter(requireVerifiedTls: true),
   currentVersion: () => App.version,
   forAndroidTv: AppProfile.current.isTv,
   forHarmonyOS: App.isHarmonyOS,

@@ -221,10 +221,12 @@ class RHttpAdapter implements HttpClientAdapter {
   RHttpAdapter({
     RHttpStreamCallFactory? startStreamCall,
     this.allowImageHttp3Fallback = false,
+    this.requireVerifiedTls = false,
   }) : _startStreamCall = startStreamCall;
 
   final RHttpStreamCallFactory? _startStreamCall;
   final bool allowImageHttp3Fallback;
+  final bool requireVerifiedTls;
   final _streamRequests = <RHttpStreamRequest>{};
   final _streamPending = <Future<void>>{};
   final _streamCleanupFailures = <RHttpCleanupError>[];
@@ -250,7 +252,7 @@ class RHttpAdapter implements HttpClientAdapter {
       ),
       tlsSettings: rhttp.TlsSettings(
         sni: network.sni,
-        verifyCertificates: !network.ignoreBadCertificate,
+        verifyCertificates: requireVerifiedTls || !network.ignoreBadCertificate,
       ),
     );
   }

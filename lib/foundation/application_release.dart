@@ -2,6 +2,9 @@ import 'changelog_document.dart';
 
 const applicationReleaseRepository = 'CyrilPeng/Venera-Next';
 
+const applicationReleaseIndexUrl =
+    'https://cyrilpeng.github.io/Venera-Next/update-releases.json';
+
 const applicationUpdateMirrors = [
   'https://v4.gh-proxy.org/',
   'https://v6.gh-proxy.org/',
