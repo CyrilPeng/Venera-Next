@@ -160,9 +160,7 @@ class CacheManager {
   }
 
   /// Find cache by key.
-  /// If cache is expired, it will be deleted and return null.
-  /// If cache is not found, it will return null.
-  /// If cache is found, it will return the file, and update the expires time.
+  /// Discard missing, expired or empty entries before renewing valid files.
   Future<File?> findCache(String key) => _enqueue(() => _findCache(key));
 
   Future<File?> _findCache(String key) async {
@@ -196,7 +194,12 @@ class CacheManager {
       }
       return null;
     }
-    if (await file.exists()) {
+    final stat = await file.stat();
+    if (stat.type == FileSystemEntityType.file) {
+      if (stat.size == 0) {
+        await _delete(key);
+        return null;
+      }
       // update time
       var expires = now + 7 * 24 * 60 * 60 * 1000;
       _db.execute(

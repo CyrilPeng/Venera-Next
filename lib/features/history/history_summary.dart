@@ -5,9 +5,11 @@ import 'package:venera_next/components/summary_header.dart';
 import 'package:venera_next/features/comic_details/comic_details.dart';
 import 'package:venera_next/features/comic_widgets/comic_widgets.dart';
 import 'package:venera_next/foundation/appdata.dart';
+import 'package:venera_next/foundation/comic_type.dart';
 import 'package:venera_next/foundation/context.dart';
 import 'package:venera_next/foundation/translations.dart';
 import 'package:venera_next/foundation/widget_utils.dart';
+import 'package:venera_next/routing/local_reading.dart';
 
 import 'history_manager.dart';
 import 'history_page.dart';
@@ -123,12 +125,16 @@ class _HistorySummaryState extends State<HistorySummary> {
                     itemCount: history.length,
                     itemBuilder: (context, index) {
                       final comic = history[index];
-                      final heroID = _heroIds.forComic(comic);
+                      final imported = comic.type == ComicType.local;
+                      final heroID = imported ? null : _heroIds.forComic(comic);
                       return SimpleComicTile(
                         comic: comic,
                         heroID: heroID,
                         gaplessPlayback: true,
                         onTap: () {
+                          if (imported && tryOpenImportedComic(comic.id)) {
+                            return;
+                          }
                           context.to(
                             () => ComicPage(
                               id: comic.id,

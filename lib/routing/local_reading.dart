@@ -2,8 +2,16 @@ import 'package:venera_next/features/history/history.dart';
 import 'package:venera_next/features/history/history_scope.dart';
 import 'package:venera_next/features/local_comics/local_comics.dart';
 import 'package:venera_next/features/reader/reader.dart';
-import 'package:venera_next/routing/app_navigation.dart';
+import 'package:venera_next/foundation/comic_type.dart';
 import 'package:venera_next/foundation/context.dart';
+import 'package:venera_next/routing/app_navigation.dart';
+
+bool tryOpenImportedComic(String id) {
+  final comic = LocalManager.current?.find(id, ComicType.local);
+  if (comic == null) return false;
+  openLocalComic(comic);
+  return true;
+}
 
 void openLocalComic(LocalComic comic) {
   final context = appNavigation.rootContext;

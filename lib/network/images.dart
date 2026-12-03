@@ -299,6 +299,9 @@ abstract class ImageDownloader {
         }
 
         scope.check();
+        if (bytes.isEmpty) {
+          throw OperationFailure.message('Error: Empty response body.');
+        }
         await CacheManager().writeCache(cacheKey, bytes);
         scope.check();
         yield ImageDownloadProgress(

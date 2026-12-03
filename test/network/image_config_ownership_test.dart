@@ -105,7 +105,12 @@ void main() {
       request.response.statusCode = request.uri.path == '/fail'
           ? HttpStatus.serviceUnavailable
           : HttpStatus.ok;
-      request.response.add([1, 2, 3]);
+      if (request.uri.path == '/recover-cover' && requests.length == 1) {
+        request.response.headers.contentType = ContentType.html;
+        request.response.contentLength = 0;
+      } else {
+        request.response.add([1, 2, 3]);
+      }
       unawaited(request.response.close());
     });
   });
@@ -131,6 +136,50 @@ void main() {
       'comic',
       'episode',
     ).toList();
+  }
+
+  for (final emptyAfterTransform in [false, true]) {
+    test(
+      'an empty thumbnail is not cached and can recover: transform=$emptyAfterTransform',
+      () async {
+        final path = emptyAfterTransform ? '/ok' : '/recover-cover';
+        final imageUrl = url(path);
+        final key = '$imageUrl@source@comic';
+        await cache.writeCache(key, []);
+        if (emptyAfterTransform) {
+          ImageDownloader.configureSourceImageLoading(
+            thumbnailLoadingConfig: (_, _) => {
+              'onResponse': _Callback((_) => <int>[]),
+            },
+          );
+        }
+        Stream<ImageDownloadProgress> load() =>
+            ImageDownloader.loadThumbnail(imageUrl, 'source', 'comic');
+
+        await expectLater(
+          load().firstWhere((event) => event.imageBytes != null),
+          throwsA(
+            isA<OperationFailure>().having(
+              (failure) => failure.message,
+              'message',
+              'Error: Empty response body.',
+            ),
+          ),
+        );
+        final cachedFiles = Directory(
+          '${directory.path}/cache',
+        ).list(recursive: true).where((entry) => entry is File);
+        expect(await cachedFiles.isEmpty, isTrue);
+
+        ImageDownloader.configureSourceImageLoading();
+        final image = await load().firstWhere(
+          (event) => event.imageBytes != null,
+        );
+        expect(image.imageBytes, [1, 2, 3]);
+        expect(await (await cache.findCache(key))!.readAsBytes(), [1, 2, 3]);
+        expect(requests, [path, path]);
+      },
+    );
   }
 
   test(

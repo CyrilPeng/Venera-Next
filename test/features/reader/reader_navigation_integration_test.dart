@@ -62,9 +62,13 @@ Future<void> _expectOpaqueSurface(WidgetTester tester, GlobalKey key) =>
 void main() {
   setUpReaderIntegration();
 
-  for (final previouslyRead in [false, true]) {
+  for (final (entry, previouslyRead) in [
+    ('local', false),
+    ('local', true),
+    ('history', true),
+  ]) {
     testWidgets(
-      'home local cover opens only the root reader and returns without a flight: read=$previouslyRead',
+      'home $entry cover opens the imported comic without a flight: read=$previouslyRead',
       (tester) async {
         await tester.binding.setSurfaceSize(const Size(375, 812));
         addTearDown(() => tester.binding.setSurfaceSize(null));
@@ -135,8 +139,14 @@ void main() {
               .toList();
           expect(tags.toSet(), hasLength(tags.length));
           final localCover = find.descendant(
-            of: find.byType(LocalComicsSummary),
+            of: find.byType(
+              entry == 'history' ? HistorySummary : LocalComicsSummary,
+            ),
             matching: covers,
+          );
+          expect(
+            find.descendant(of: localCover, matching: find.byType(Hero)),
+            findsNothing,
           );
           await tester.tap(localCover);
           expect(
