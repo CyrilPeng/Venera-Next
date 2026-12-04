@@ -11,6 +11,7 @@
   ![License](https://img.shields.io/badge/License-GPL--3.0-10B981?style=flat-square)
   <br>
   [![Downloads](https://img.shields.io/github/downloads/CyrilPeng/venera-next/total?style=flat-square&color=2ea44f&logo=github)](https://tooomm.github.io/github-release-stats/?user=CyrilPeng&repo=venera-next)
+  [![Sponsor VeneraNext on Ko-fi](https://img.shields.io/badge/Ko--fi-Sponsor-FF5E5B?style=flat-square&logo=kofi&logoColor=white)](https://ko-fi.com/cyrilpeng)
   [![Afdian](https://img.shields.io/badge/Afdian-Sponsor-ff69b4?style=flat-square)](https://ifdian.net/a/cyril/plan)
 
   <a href="https://trendshift.io/repositories/140830?utm_source=repository-badge&amp;utm_medium=badge&amp;utm_campaign=badge-repository-140830" target="_blank" rel="noopener noreferrer"><img src="https://trendshift.io/api/badge/repositories/140830" alt="VeneraNext repository badge on Trendshift" width="250" height="55" /></a>
@@ -400,6 +401,7 @@ Network reading uses extensions compatible with the JavaScript API. Users are re
 <a id="sponsors"></a>
 ## 11. Sponsors
 
+[![Sponsor VeneraNext on Ko-fi](https://img.shields.io/badge/Ko--fi-Sponsor-FF5E5B?style=for-the-badge&logo=kofi&logoColor=white)](https://ko-fi.com/cyrilpeng)
 [![Sponsor VeneraNext on Afdian](https://img.shields.io/badge/Afdian-Sponsor-ff69b4?style=for-the-badge)](https://ifdian.net/a/cyril)
 
 VeneraNext is free and open source, and voluntary donations support ongoing maintenance.
