@@ -1,0 +1,40 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "由 AI 维护的 Ko-fi 鸣谢清单",
+  "description": "通过 KOFI_SPONSORS_JSON secret 输入，不将真实清单提交到公开仓库。付款时间和累计金额来自已确认记录，不能用导入时间或标价代替。",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schemaVersion", "updatedAt", "sponsors"],
+  "properties": {
+    "schemaVersion": {"const": 1},
+    "updatedAt": {"type": "string", "format": "date-time", "description": "本批清单确认时间，包含时区。"},
+    "sponsors": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "name", "visible", "acknowledgement", "emphasis", "firstSupportedAt", "lastSupportedAt", "totalPaidCny", "highestMonthlyTierCny"],
+        "properties": {
+          "id": {"type": "string", "minLength": 1, "maxLength": 120, "description": "每个账号固定的内部编号；改昵称、续费或重导入时沿用，禁止按昵称重新编号。"},
+          "name": {"type": ["string", "null"], "minLength": 1, "maxLength": 40, "description": "经确认可公开的平台昵称；隐藏时为 null，不能使用邮箱或 PayPal 实名。"},
+          "visible": {"type": "boolean", "description": "公开选择；false 会持续隐藏，后续导入不会自动恢复。"},
+          "acknowledgement": {"enum": ["individual", "collective"]},
+          "emphasis": {"enum": ["normal", "bold"]},
+          "firstSupportedAt": {"type": "string", "format": "date-time"},
+          "lastSupportedAt": {"type": "string", "format": "date-time", "description": "最近一次成功付款的原始时间；重复导入不能改成当前时间。"},
+          "totalPaidCny": {"$ref": "#/$defs/amount", "description": "本 Ko-fi 账号累计成功实付的人民币折算额，按订单去重；折算依据须由用户确认。"},
+          "highestMonthlyTierCny": {"$ref": "#/$defs/amount", "description": "已获得月度方案的最高人民币档位；一次性赞助填 0。"},
+          "afdianUserId": {"type": "string", "minLength": 1, "description": "只有确认是同一人的时候才填，用于跨平台合并。"},
+          "restoreVisibility": {"type": "boolean", "description": "仅在本人明确恢复公开时设 true；仍有明确隐藏选择时优先隐藏。"}
+        },
+        "allOf": [
+          {"if": {"properties": {"visible": {"const": false}}}, "then": {"properties": {"name": {"type": "null"}}}, "else": {"properties": {"name": {"type": "string"}}}},
+          {"if": {"properties": {"acknowledgement": {"const": "collective"}}}, "then": {"properties": {"emphasis": {"const": "normal"}}}}
+        ]
+      }
+    }
+  },
+  "$defs": {
+    "amount": {"oneOf": [{"type": "string", "pattern": "^[0-9]+(?:\\.[0-9]{1,2})?$"}, {"type": "integer", "minimum": 0}]}
+  }
+}

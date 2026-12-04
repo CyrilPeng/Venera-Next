@@ -1,5 +1,7 @@
 function initTrialReader(dialog, openDialog) {
-  const poster = document.querySelector('.sampler-poster');
+  const triggers = [...document.querySelectorAll('[data-open-trial]')];
+  const poster = triggers[0];
+  if (!poster) return () => {};
   const stage = dialog.querySelector('.trial-window');
   const pages = [...stage.querySelectorAll('.trial-page')];
   const secondChapter = pages.findIndex(page => page.dataset.chapter !== pages[0].dataset.chapter);
@@ -67,8 +69,9 @@ function initTrialReader(dialog, openDialog) {
     if ((focused === previous && previous.disabled) || (focused === next && next.disabled) || (focused === compare && compare.hidden)) {
       stage.focus({ preventScroll: true });
     }
-    poster.href = readerUrl();
-    if (history.state?.siteDialog === dialog.id) history.replaceState(history.state, '', poster.href);
+    const address = readerUrl();
+    for (const trigger of triggers) if (trigger.tagName === 'A') trigger.href = address;
+    if (history.state?.siteDialog === dialog.id) history.replaceState(history.state, '', address);
   }
 
   function offerComparison() {
@@ -280,6 +283,15 @@ function initTrialReader(dialog, openDialog) {
       const page = Number(current.get('sheet')) - 1;
       if (Number.isInteger(page) && pages[page] && page !== index) { index = page; fraction = .5; }
       mode = radios.find(r => r.value === current.get('mode'))?.value || mode;
+    } else {
+      // Continue where the inline demo was left instead of jumping back to the chapter boundary.
+      const demo = document.querySelector('#hero-demo');
+      if (demo?.dataset.touched === 'true') {
+        const page = Number(demo.dataset.sheet) - 1;
+        if (Number.isInteger(page) && pages[page]) { index = page; fraction = .5; }
+        mode = radios.find(r => r.value === demo.dataset.mode)?.value || mode;
+        startAtChapterEnd = false;
+      }
     }
     openDialog(dialog, poster, { focus: stage, url: readerUrl(), restore, cleanup() {
       remember();
@@ -290,17 +302,14 @@ function initTrialReader(dialog, openDialog) {
     render(startAtChapterEnd ? 'end' : 'center');
     startAtChapterEnd = false;
   }
-  const label = poster.querySelector('#launch-label');
-  label.textContent = label.dataset.open;
-  poster.querySelector('use').setAttribute('href', '#i-book');
-  poster.removeAttribute('download');
-  poster.href = readerUrl();
-  poster.setAttribute('aria-haspopup', 'dialog');
-  poster.setAttribute('aria-controls', dialog.id);
-  poster.addEventListener('click', event => {
-    if (event.button || event.altKey || event.metaKey || event.ctrlKey || event.shiftKey) return;
-    event.preventDefault();
-    openReader();
-  });
+  for (const trigger of triggers) {
+    trigger.setAttribute('aria-haspopup', 'dialog');
+    trigger.setAttribute('aria-controls', dialog.id);
+    trigger.addEventListener('click', event => {
+      if (event.button || event.altKey || event.metaKey || event.ctrlKey || event.shiftKey) return;
+      event.preventDefault();
+      openReader();
+    });
+  }
   return openReader;
 }

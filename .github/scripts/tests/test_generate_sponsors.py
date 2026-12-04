@@ -198,7 +198,7 @@ class GenerateSponsorsTest(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     sponsors.parse_source(payload)
 
-    def test_site_escapes_nicknames_and_uses_amount_free_tabs(self) -> None:
+    def test_site_escapes_nicknames_and_uses_secondary_collective_disclosure(self) -> None:
         payload = {
             "schemaVersion": 1,
             "sponsors": [
@@ -221,14 +221,17 @@ class GenerateSponsorsTest(unittest.TestCase):
 
         page = sponsors.render_sponsors_html(sections)
         self.assertNotIn("置顶赞助", page)
-        self.assertIn("<h2>当前</h2>", page)
-        self.assertIn("<h2>历史</h2>", page)
+        self.assertNotIn("<h2>当前</h2>", page)
+        self.assertNotIn("<h2>历史</h2>", page)
+        self.assertIn('class="sponsor-divider"', page)
+        self.assertIn('href="https://ko-fi.com/cyrilpeng"', page)
         self.assertIn('<li><strong>Featured Studio</strong></li>', page)
         self.assertIn("<strong>Past Supporter</strong>", page)
-        self.assertIn('role="tablist"', page)
-        self.assertIn('id="collective-tab"', page)
+        self.assertNotIn('role="tablist"', page)
+        self.assertIn('<details id="collective-thanks" class="sponsor-collective">', page)
+        self.assertIn('id="individual-title"', page)
         self.assertIn("集体鸣谢", page)
-        self.assertIn("搜索昵称", page)
+        self.assertIn("搜索全部昵称", page)
         self.assertIn("Love &lt;Supporter&gt;", page)
         self.assertIn('"Love \\u003cSupporter\\u003e"', page)
         self.assertNotIn("Love <Supporter>", page)
@@ -365,6 +368,7 @@ class PrepareSponsorPagesTest(unittest.TestCase):
             files[prefix + "sponsors/index.html"] = sponsors.render_sponsors_html(sections, lang).encode()
         files["sponsors.json"] = self.catalog(*records).encode()
         files["sponsors-v3.json"] = sponsors.render_display_json(sections).encode()
+        files["sponsors-v4.json"] = (json.dumps(sponsors._legacy_display_catalog(sections), ensure_ascii=False, indent=2) + "\n").encode()
         return files
 
     def mock_published(self, files):
@@ -394,16 +398,14 @@ class PrepareSponsorPagesTest(unittest.TestCase):
 
         files = {path.relative_to(self.site).as_posix() for path in self.site.rglob("*") if path.is_file()}
         self.assertEqual(files, {
-            "index.html", "sponsors/index.html", "sponsors.json", "sponsors-v3.json", "site.css", "home.js", "language.js", "sponsors.js",
+            "index.html", "sponsors/index.html", "sponsors.json", "sponsors-v3.json", "sponsors-v4.json", "site.css", "home.js", "language.js", "sponsors.js",
             "zh-hant/index.html", "en/index.html", "de/index.html", "ja/index.html",
             "zh-hant/sponsors/index.html", "en/sponsors/index.html", "de/sponsors/index.html", "ja/sponsors/index.html",
-            "assets/icon.svg", "assets/nemo-page.webp", "assets/reader-home.jpg", "assets/reader-tablet.webp",
-            "assets/library-phone.webp", "assets/manga-spread.webp", "assets/spread-whole.webp",
-            "assets/spread-split.webp", "assets/red-fuji.webp", "assets/great-wave.webp",
-            "downloads/hokusai-sample.cbz",
+            "assets/icon.svg",
             "sampler.js", "trial-reader.js", "sampler.css", "downloads/spring-ticket.cbz",
             "assets/ticket-1.webp", "assets/ticket-2.webp", "assets/ticket-3.webp", "assets/ticket-4.webp",
             "assets/ticket-cover.webp", "assets/ticket-library.webp", "assets/ticket-phone.webp", "assets/ticket-tablet.webp",
+            "assets/demo-1.webp", "assets/demo-2.webp", "assets/demo-3.webp", "assets/demo-4.webp",
         })
         home = (self.site / "index.html").read_text(encoding="utf-8")
         self.assertIn('href="sponsors/"', home)
@@ -498,7 +500,7 @@ class PrepareSponsorPagesTest(unittest.TestCase):
                     self.assertIn(f'rel="canonical" href="{sponsors.SITE_URL}{prefix}{suffix}"', document)
                     for tag in (*sponsors.LANGUAGES, "x-default"):
                         self.assertIn(f'rel="alternate" hreflang="{tag}"', document)
-                self.assertIn(f'<h1 id="comic-title">{html.escape(local["ticket_title"])}</h1>', home)
+                self.assertIn(f'<h1 id="hero-title">{html.escape(local["hero_title"])}</h1>', home)
                 reader = home.split('<dialog id="trial-reader"', 1)[1].split('</dialog>', 1)[0]
                 self.assertEqual(reader.count('class="trial-page"'), 4)
                 self.assertEqual(home.count('class="trial-page"'), 4)
@@ -509,9 +511,6 @@ class PrepareSponsorPagesTest(unittest.TestCase):
                     self.assertIn(f'data-direction="{direction}" data-hint="{hint}"', reader)
                 for action in ("next_page", "prev_page"):
                     self.assertIn(f'<span class="gallery-label">{html.escape(local[action])}</span>', home)
-                for n in range(1, 14):
-                    self.assertIn(f'data-caption="{html.escape(local[f"panel_{n}"])}"', home)
-                self.assertIn(f'data-next="{html.escape(local["next"])}"', home)
                 for key in ("individual_title", "collective_title", "search_nickname"):
                     self.assertIn(html.escape(local[key]), ledger)
                 self.assertIn("Love &lt;supporter&gt;", ledger)
@@ -561,6 +560,56 @@ class PrepareSponsorPagesTest(unittest.TestCase):
         self.assertTrue((self.updates / "sponsors.json").exists())
         state = json.loads((self.site / identities.STATE_FILENAME).read_text(encoding="utf-8"))
         self.assertEqual(identities.open_state(state, "test-identity")["accounts"][0]["emphasis"], "bold")
+
+    def test_linked_kofi_opt_out_applies_to_all_public_views_and_repeated_baselines(self):
+        record = _acknowledgement("Linked withdrawn name", "linked", "2026-01-01",
+                                  emphasis="bold", placement="pinned")
+        source = _display_payload(record, baseline=[record])
+        old_sections = sponsors.build_sections(sponsors.parse_source(source))
+        old = sponsors.render_public_json(old_sections)
+        self.legacy.write_text(old, encoding="utf-8")
+        self.source.write_text(json.dumps(source), encoding="utf-8")
+        readme = self.directory / "README.md"
+        readme.write_text(sponsors.replace_marked_block(
+            f"{sponsors.README_START}\n{sponsors.README_END}",
+            sponsors.render_readme_featured(old_sections),
+        ), encoding="utf-8")
+        hidden = {
+            "schemaVersion": 1, "updatedAt": "2026-10-02T00:00:00Z", "sponsors": [{
+                "id": "manual-linked", "afdianUserId": "linked", "name": None, "visible": False,
+                "acknowledgement": "individual", "emphasis": "normal",
+                "firstSupportedAt": "2026-10-01T00:00:00Z", "lastSupportedAt": "2026-10-01T00:00:00Z",
+                "totalPaidCny": "80", "highestMonthlyTierCny": "0",
+            }],
+        }
+        with patch.object(sponsors, "README_LABELS", {readme: "单独鸣谢"}), patch.dict(
+            sponsors.os.environ, {"KOFI_SPONSORS_JSON": json.dumps(hidden)},
+        ):
+            with self.mock_published({"sponsors.json": old.encode()}):
+                self.prepare()
+            for filename in ("sponsors.json", "sponsors-v3.json", "sponsors-v4.json", "sponsors/index.html"):
+                self.assertNotIn(record["name"], (self.site / filename).read_text(encoding="utf-8"))
+            self.assertNotIn(record["name"], (self.updates / "README.md").read_text(encoding="utf-8"))
+            self.assertNotIn(record["name"], (self.updates / "sponsors.json").read_text(encoding="utf-8"))
+            # Afdian's encrypted source retains its own visibility; only the
+            # merged state controls public views for a linked Ko-fi withdrawal.
+            original = json.loads((self.site / identities.STATE_FILENAME).read_bytes())
+            self.assertEqual(identities.open_state(original, "test-identity")["accounts"][0]["name"], record["name"])
+            previous_files = {path.relative_to(self.site).as_posix(): path.read_bytes()
+                              for path in self.site.rglob("*") if path.is_file()}
+            self.legacy.write_bytes((self.updates / "sponsors.json").read_bytes())
+            readme.write_bytes((self.updates / "README.md").read_bytes())
+            self.github_output.unlink()
+            with self.mock_published(previous_files):
+                self.prepare()
+            self.assertIn("site_changed=false", self.github_output.read_text(encoding="utf-8"))
+            self.assertIn("repo_changed=false", self.github_output.read_text(encoding="utf-8"))
+            hidden["sponsors"][0].update(name="Restored nickname", visible=True, restoreVisibility=True)
+            with patch.dict(sponsors.os.environ, {"KOFI_SPONSORS_JSON": json.dumps(hidden)}), self.mock_published(previous_files):
+                self.prepare()
+            for filename in ("sponsors.json", "sponsors-v3.json", "sponsors-v4.json"):
+                self.assertIn("nickname" if filename == "sponsors-v4.json" else record["name"],
+                              (self.site / filename).read_text(encoding="utf-8"))
 
     def test_identical_account_state_does_not_create_daily_deployments_or_commits(self):
         record = _acknowledgement("Name", "account", "2026-01-01")

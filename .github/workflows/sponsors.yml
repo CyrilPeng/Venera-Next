@@ -27,6 +27,8 @@ on:
       - ".github/scripts/generate_update_index.py"
       - ".github/scripts/sync_afdian_sponsors.py"
       - ".github/scripts/sponsor_identity_state.py"
+      - ".github/scripts/sponsor_acknowledgements.py"
+      - ".github/data/kofi_sponsors.schema.json"
       - ".github/data/afdian_sync.json"
       - ".github/requirements-sponsors.txt"
       - ".github/workflows/sponsors.yml"
@@ -91,6 +93,7 @@ jobs:
       - name: 测试赞助同步与生成脚本
         run: |
           python3 -m unittest discover -s .github/scripts/tests -p 'test_*sponsors.py'
+          python3 -m unittest discover -s .github/scripts/tests -p 'test_sponsor_acknowledgements.py'
           python3 -m unittest discover -s .github/scripts/tests -p 'test_generate_update_index.py'
 
       - name: 从爱发电同步赞助数据
@@ -125,6 +128,7 @@ jobs:
         env:
           AFDIAN_API_TOKEN: ${{ secrets.AFDIAN_API_TOKEN }}
           AFDIAN_IDENTITY_SECRET: ${{ secrets.AFDIAN_IDENTITY_SECRET }}
+          KOFI_SPONSORS_JSON: ${{ secrets.KOFI_SPONSORS_JSON }}
         run: |
           args=()
           if [ "${{ inputs.bootstrap_pages }}" = "true" ]; then args+=(--bootstrap-pages); fi

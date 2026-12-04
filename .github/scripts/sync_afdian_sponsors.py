@@ -26,6 +26,7 @@ from urllib.request import Request, urlopen
 from zoneinfo import ZoneInfo
 
 from sponsor_identity_state import STATE_FILENAME, account_key, open_state, seal_state, sign_state, verify_state
+from sponsor_acknowledgements import sign_recent_contributions
 
 ROOT = Path(__file__).resolve().parents[2]
 CONFIG_PATH = ROOT / ".github" / "data" / "afdian_sync.json"
@@ -106,8 +107,8 @@ def load_config(path: Path = CONFIG_PATH) -> SyncConfig:
     for plan_id, tier in raw_plan_tiers.items():
         if not isinstance(plan_id, str) or not plan_id:
             raise ValueError("planTiers keys must be non-empty plan IDs")
-        if type(tier) is not int or tier not in MONTHLY_TIERS:
-            raise ValueError("planTiers values must be 10, 30, 80, or 200")
+        if type(tier) is not int or (tier not in MONTHLY_TIERS and tier < 200):
+            raise ValueError("planTiers values must be 10, 30, 80, or at least 200")
         plan_tiers[plan_id] = tier
 
     profiles = payload.get("profiles", {})
@@ -252,7 +253,7 @@ def _plan_monthly_amount(plan: dict[str, object]) -> Decimal | None:
         return None
     pay_month = _int(plan.get("pay_month")) or 1
     normalized = amount / pay_month
-    if normalized in MONTHLY_TIERS:
+    if normalized in MONTHLY_TIERS or normalized >= 200:
         return normalized
     return amount
 
@@ -270,7 +271,7 @@ def _tier_for_plan(
         return config.plan_tiers[plan_id], amount
     if amount is not None and amount == amount.to_integral_value():
         inferred = int(amount)
-        if inferred in MONTHLY_TIERS:
+        if inferred in MONTHLY_TIERS or inferred >= 200:
             return inferred, amount
     if plan_id:
         unknown_plan_ids.add(plan_id)
@@ -286,6 +287,69 @@ def _timestamp_date(value: object) -> str | None:
 
 def _valid_order(order: dict[str, object]) -> bool:
     return _int(order.get("status")) == 2
+
+
+def _recent_contributions(
+    accounts: list[dict[str, object]],
+    rows_by_user: dict[str, list[dict[str, object]]],
+    orders_by_user: dict[str, list[dict[str, object]]],
+    plan_tiers: dict[str, int],
+    identity_secret: str,
+) -> list[dict[str, object]]:
+    """Keep actual payment totals/dates private, separate from legacy rights.
+
+    Orders without a stable transaction ID cannot prove an additional payment
+    and never contribute to the cumulative amount. Relationship update_time
+    is deliberately not a payment timestamp.
+    """
+    by_key = {item["key"]: item for item in accounts}
+    result = []
+    seen: dict[str, tuple[str, Decimal, str | None]] = {}
+    for user_id, rows in rows_by_user.items():
+        key = account_key(user_id, identity_secret)
+        account = by_key.get(key)
+        if account is None:
+            continue
+        total_cents = 0
+        dates = []
+        tiers = set()
+        for row in rows:
+            plans = row.get("sponsor_plans")
+            for plan in [*(plans if isinstance(plans, list) else []), row.get("current_plan")]:
+                if isinstance(plan, dict) and (tier := plan_tiers.get(plan.get("plan_id"))) is not None:
+                    tiers.add(tier)
+        for order in orders_by_user.get(user_id, []):
+            amount = _decimal(order.get("total_amount"))
+            if amount is None or amount <= 0:
+                continue
+            cents = amount * 100
+            if cents != cents.to_integral_value():
+                raise ValueError("Afdian payment amount must have at most two decimal places")
+            timestamp = _int(order.get("pay_time")) or _int(order.get("create_time"))
+            if timestamp is not None and timestamp > 0:
+                dates.append(timestamp)
+            plan_id = _non_empty_string(order.get("plan_id"))
+            if plan_id in plan_tiers:
+                tiers.add(plan_tiers[plan_id])
+            transaction = _non_empty_string(order.get("out_trade_no"))
+            if transaction is None:
+                continue
+            signature = (user_id, amount, plan_id)
+            if transaction in seen:
+                if seen[transaction] != signature:
+                    raise ValueError("Conflicting Afdian records share a transaction ID")
+                continue
+            seen[transaction] = signature
+            total_cents += int(cents)
+        dates.extend(timestamp for row in rows
+                     if (timestamp := _int(row.get("last_pay_time"))) is not None and timestamp > 0)
+        result.append({
+            "accountKey": key,
+            "lastSupportedAt": max(dates, default=account["firstSupportedAt"]),
+            "totalPaidCents": total_cents,
+            "highestMonthlyTier": max(tiers, default=0),
+        })
+    return result
 
 
 def _summarize_love_orders(
@@ -458,7 +522,7 @@ def build_sponsor_source(
             if expire is not None and expire > now.timestamp()
         }
         active = bool(active_tiers)
-        pinned = 200 in active_tiers
+        pinned = any(tier >= 200 for tier in active_tiers)
         sponsor = max(
             enumerate(account_rows),
             key=lambda pair: (
@@ -549,7 +613,12 @@ def build_sponsor_source(
         "identityState": sign_state(accounts, identity_secret, hidden_keys=revoked_keys),
         "baselineAccounts": previous_accounts,
         "revokedAccountKeys": sorted(revoked_keys),
+        "revealedAccountKeys": sorted(revealed_keys - revoked_keys),
+        "recentContributions": _recent_contributions(
+            accounts, rows_by_user, orders_by_user, plan_tiers, identity_secret,
+        ),
     }
+    payload["recentContributionsSignature"] = sign_recent_contributions(payload["recentContributions"], identity_secret)
     return SyncResult(
         payload=payload,
         sponsor_count=len(sponsor_rows),

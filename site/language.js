@@ -25,16 +25,9 @@
   } catch { /* Private browsers can disable storage. The language links still work. */ }
 
   function updateLinks() {
-    const reader = document.querySelector('#web-reader');
-    const study = document.querySelector('#panels');
     for (const link of links) {
       const target = new URL(link.href);
       target.hash = location.hash;
-      if (study?.open && Number(reader.dataset.panel) > 0) target.searchParams.set('panel', reader.dataset.panel);
-      else target.searchParams.delete('panel');
-      if (study?.open && reader.dataset.mode === 'whole') target.searchParams.set('view', 'page');
-      else target.searchParams.delete('view');
-      if (study?.open && !target.hash) target.hash = 'panels';
       link.href = target.href;
     }
   }

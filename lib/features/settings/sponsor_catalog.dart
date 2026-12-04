@@ -24,8 +24,10 @@ class Sponsor {
     if (placement != 'regular' && placement != 'pinned') {
       throw const FormatException('Sponsor placement is invalid');
     }
-    if (placement == 'pinned' && (section != 'current' || emphasis != 'bold')) {
-      throw const FormatException('Only current bold names can be pinned');
+    if (placement == 'pinned' &&
+        ((section != 'current' && section != 'individual') ||
+            emphasis != 'bold')) {
+      throw const FormatException('Only individual bold names can be pinned');
     }
     if (section == 'collective' && emphasis != 'normal') {
       throw const FormatException('Collective names use normal emphasis');
@@ -88,7 +90,9 @@ class SponsorCatalog {
     this.current = const [],
     this.historical = const [],
     this.collective = const [],
-  });
+    List<Sponsor>? individual,
+    this.sourceUpdates = const {},
+  }) : _individual = individual;
 
   factory SponsorCatalog.fromJson(Object? value) {
     if (value is! Map) {
@@ -96,6 +100,38 @@ class SponsorCatalog {
     }
     final schemaVersion = value['schemaVersion'];
     final sections = value['sections'];
+    if (schemaVersion == 4) {
+      if (sections is! Map ||
+          sections.length != 2 ||
+          !sections.keys.toSet().containsAll({'individual', 'collective'})) {
+        throw const FormatException(
+          'Sponsor acknowledgement sections are invalid',
+        );
+      }
+      final updates = value['sourceUpdates'];
+      final sourceUpdates = <String, DateTime>{};
+      if (updates != null) {
+        if (updates is! Map ||
+            updates.keys.any((key) => key != 'afdian' && key != 'kofi')) {
+          throw const FormatException('Sponsor source updates are invalid');
+        }
+        for (final entry in updates.entries) {
+          final raw = entry.value;
+          final timestamp = raw is String ? DateTime.tryParse(raw) : null;
+          if (timestamp == null) {
+            throw const FormatException(
+              'Sponsor source update time is invalid',
+            );
+          }
+          sourceUpdates[entry.key as String] = timestamp;
+        }
+      }
+      return SponsorCatalog(
+        individual: _parseList(sections['individual'], 'individual'),
+        collective: _parseList(sections['collective'], 'collective'),
+        sourceUpdates: Map.unmodifiable(sourceUpdates),
+      );
+    }
     if (schemaVersion == 3) {
       if (sections is! Map ||
           sections.length != 3 ||
@@ -151,9 +187,21 @@ class SponsorCatalog {
   final List<Sponsor> current;
   final List<Sponsor> historical;
   final List<Sponsor> collective;
+  final List<Sponsor>? _individual;
+  final Map<String, DateTime> sourceUpdates;
 
-  bool get isEmpty =>
-      current.isEmpty && historical.isEmpty && collective.isEmpty;
+  bool get hasRecentContributionOrder => _individual != null;
+
+  List<Sponsor> get individual {
+    if (_individual != null) return _individual;
+    final all = [...current, ...historical];
+    return List.unmodifiable([
+      ...all.where((sponsor) => sponsor.placement == SponsorPlacement.pinned),
+      ...all.where((sponsor) => sponsor.placement != SponsorPlacement.pinned),
+    ]);
+  }
+
+  bool get isEmpty => individual.isEmpty && collective.isEmpty;
 
   static List<Sponsor> _parseList(Object? value, String field) {
     if (value is! List) {

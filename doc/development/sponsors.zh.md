@@ -1,51 +1,74 @@
-# 爱发电名单维护
+# 双渠道赞助名单维护
 
-GitHub Pages 根目录是[项目主页](https://cyrilpeng.github.io/Venera-Next/)，[鸣谢名单](https://cyrilpeng.github.io/Venera-Next/sponsors/) 位于 `sponsors/`。新应用读取 `sponsors-v3.json`，只包含昵称和 `emphasis`／`placement` 展示属性，分为 `current`、`historical`、`collective`。网站使用同一次同步生成的数据，默认打开单独鸣谢。长集体名单在打开标签后才构建，搜索覆盖完整数据。
+English: [Sponsor maintenance](sponsors.en.md)
 
-同一工作流也会根据 GitHub Releases 生成 `update-releases.json`，供 App 在 GitHub API 无法访问时读取版本和安装包的官方摘要。定时同步、公开 Release 的变动和发版工作流成功结束都会更新这份清单。
+爱发电继续通过官方 API 自动同步；Ko-fi 由维护者提供记录，交给 AI 整理并触发现有 GitHub Actions。名单与网页由 Pages 发布，日常更新不提交真实支付资料或整份名单到主分支。
 
-主页、样式、脚本、五种语言文案和模板位于 `site/`。站点、图标、同步脚本或分类配置合入 `main` 后，以及每天北京时间 00:15，「同步赞助者名单」会生成并部署实际有变化的文件。读取线上基线或验证身份状态失败时暂停更新。首次部署缺少 JSON 时可用 `bootstrap_pages=true`，以仓库的兼容名单为准。
+## 展示规则
 
-## 分类与权益
+新版 App 读取 `sponsors-v4.json`。应用和网站都有爱发电、Ko-fi 两个入口，直接展示「单独鸣谢」，「集体鸣谢」通过次级入口查看：App 打开独立弹窗，网页展开默认收起的区块。App 不显示搜索框或人数统计，网页搜索覆盖两类名单并自动展开匹配的集体昵称。页面不再区分当前和历史。
 
-金额只在同步处理环节使用，App 和网站不各自维护金额判断。配置 `.github/data/afdian_sync.json` 使用版本 2，`collectiveOneTimeMaximum` 为 10。一次性赞助不再设置 30 元公开门槛。
+单独鸣谢先展示置顶组，再展示普通组，使用分隔线区分，不显示置顶标题、金额、皇冠或排名编号。已获得 ¥200 及以上月度档位，或者同一账号累计成功实付达到 ¥200 的赞助者进入置顶组；例如三笔 ¥80 的成功订单合计 ¥240。曾停止续费不会自动结束这项累计权益。两个组和集体名单都按最近一次成功付款从新到旧排列；相同时间按固定匿名身份稳定排序。重复导入不会更新时间或重复累计。
 
-| 赞助情况 | 分类 | 昵称样式 |
-| --- | --- | --- |
-| ¥10 月度方案 | 集体鸣谢 | 普通 |
-| 成功的一次性赞助，单次金额大于 0 且不超过 ¥10 | 集体鸣谢 | 普通 |
-| 其他成功的一次性赞助、¥30 月度方案 | 单独鸣谢 | 普通 |
-| ¥80 月度方案 | 单独鸣谢 | 加粗 |
-| 有效的 ¥200 月度方案 | 单独鸣谢 | 加粗、当前置顶 |
+¥10 月度档和单笔不超过 ¥10 的一次性赞助默认集体鸣谢；其他一次性赞助、¥30 月度档为普通单独鸣谢，¥80 月度档及以上保留加粗。累计达到置顶门槛时统一进入单独鸣谢并加粗。后续小额赞助不覆盖已获得的单独鸣谢或加粗权益。
 
-只接受成功的赞助订单（`status=2`、`product_type=0`）。有方案 ID 的订单按方案权益识别，不能因为折扣后实付金额较小就当作一次性赞助。多月方案按方案的月度价格识别，未知方案不会按订单金额猜测。`planTiers` 可登记不能可靠推断的方案 ID。
+爱发电按 `status=2`、`product_type=0` 识别成功赞助，只用具有稳定 `out_trade_no` 的订单计算累计实付，重复订单 ID 不重复计入。零金额兑换和失败订单不累计。最近付款时间使用 `pay_time`／`create_time` 和账号的 `last_pay_time`，不会使用账号资料的 `update_time`。多月预付只在实际付款时更新顺序。付款时间和金额统计以专用 HMAC 签名绑定来源。
 
-按账号合并所有方案、成功订单与此前已获得的权益，不按昵称去重。一次性赞助的金额不累加为月度加粗或置顶。排序使用首次赞助的完整时间；相同时间用稳定的匿名账号标识打破平局，改名不改变顺序。
+## Ko-fi 的 AI 输入约定
 
-月度有效期结束时转历史，保留单独鸣谢与加粗，取消当前置顶；仍有其他有效月度方案时留在当前区。只有明确有效的置顶月度方案才能置顶，缺少到期资料的成功订单只能确认曾经赞助，不能猜测为当前置顶。
+完整字段约定见 [JSON Schema](../../.github/data/kofi_sponsors.schema.json)，空模板见 [example](../../.github/data/kofi_sponsors.example.json)。真实文档通过 Actions secret `KOFI_SPONSORS_JSON` 传入。没有此 secret 时保持之前已经确认的 Ko-fi 记录；初次尚无记录时名单为空。
 
-## 公开确认与隐藏
+每个账号一行，核心字段：
 
-公开鸣谢使用爱发电账号昵称，不从备注提取，不显示头像、宣传图、链接或金额。成功月度方案和已公开账号沿用已有公开确认；新的一次性赞助账号必须加入 GitHub Actions secret `AFDIAN_ONE_TIME_PUBLIC_USER_IDS`，多个 ID 用英文逗号分隔。小额订单会被分类，但未确认账号不会自动出现在名单中。
+| 字段 | 约定 |
+| --- | --- |
+| `id` | 固定内部编号。优先由稳定平台 ID 确定；访客记录可用经确认邮箱的稳定摘要作为编号。改昵称时沿用，禁止用昵称重新编号。 |
+| `name`、`visible` | 只使用经确认可公开的平台昵称；不能使用 PayPal 实名或邮箱作为昵称。隐藏时 `visible=false`、`name=null`。 |
+| `acknowledgement`、`emphasis` | `individual`／`collective` 和 `normal`／`bold`，按已获得权益整理。普通一次性赞助不自行折算为月度加粗。 |
+| `firstSupportedAt`、`lastSupportedAt` | 已确认最早、最近成功付款的 ISO-8601 时间，必须包含时区；不能填本次导入时间。 |
+| `totalPaidCny` | 本 Ko-fi 账号的完整累计实付人民币折算额，使用十进制字符串，最多两位小数；不是本批新增金额。 |
+| `highestMonthlyTierCny` | 已获得月度方案的最高人民币档位；一次性赞助填 `"0"`。 |
+| `afdianUserId` | 可选，仅在确认同一人后填写，以合并两平台金额和昵称。不同账号同名不能自动合并。 |
+| `restoreVisibility` | 可选，仅在本人明确重新公开时设 `true`。明确隐藏仍优先；恢复后下一批应移除此临时指令。 |
 
-收到取消展示请求时，把账号的 `user_id` 加入 `AFDIAN_HIDDEN_USER_IDS`，隐藏优先于其他权益或公开确认。已建立身份基线的明确取消展示会自动撤下公开昵称并刷新兼容快照；未经确认的意外账号丢失仍会停止同步。旧 `profiles.hidden` 首次匹配后也记入匿名身份状态，不会因改名失效。其他旧宣传和替代昵称字段不再用于展示。
+`updatedAt` 是本批清单确认时间，不能早于其中的付款时间，不能用过时清单覆盖较新的确认记录。Ko-fi 的人民币折算累计额和档位由用户确认；没有可靠折算依据时不猜测汇率，也不按每天的新汇率改变权益。缺少信息时保留此前确认记录，先标明缺项再处理。
 
-隐藏选择会保存在已签名状态中，后续漏配 secret 也不会自动重新公开。隐藏账号的状态不保留昵称，已获得的鸣谢权益继续保留。本人重新确认公开时，先撤下对应的隐藏 secret 或旧 profile 规则，再将 ID 加入 `AFDIAN_VISIBLE_USER_IDS`；显式隐藏仍优先于重新公开。
+同一账号的累计金额减少时停止正式部署，必须基于退款或更正证据核对预览，再使用 `allow_removal=true` 确认修正。新文档漏掉旧账号不会自动删除；撤下昵称需要保留该账号的一行显式隐藏记录。
 
-## 账号身份与迁移
+## AI 执行步骤
 
-`sponsor-sync-state.json` 使用 AES-256-GCM 加密跨次同步状态，密钥只在工作流中使用。内部用不可逆的账号 HMAC 合并昵称、首次赞助时间与既得权益，并验证状态签名；隐藏账号的内部昵称为 `null`。公开状态文件只有密文，没有账号标识、昵称、赞助时间或权益明细。名单本身只提供昵称与展示属性；原始账号 ID、金额、备注和完整订单不发布。
+1. 从用户提供的记录中只提取赞助数据；按交易 ID 去重，剔除失败和撤销订单，保持固定账号编号，整理完整累计值。对公开选择、币种折算和跨平台关联使用已有确认信息，不按昵称或备注猜测。
+2. 按 Schema 整理 UTF-8 JSON，先核对日期、金额、公开选择。可在本地用 `sponsor_acknowledgements.parse_kofi_document` 和临时验证密钥检查字段，不能将真实身份密钥写入命令或日志。
+3. 将文档通过标准输入设置到仓库 secret，不放在 `--body` 命令行参数中：
 
-加密依赖固定在 `.github/requirements-sponsors.txt`。状态没有变化时复用原有密文，避免随机加密参数造成每日无效部署。
+```powershell
+Get-Content -LiteralPath '本次私有清单.json' -Raw -Encoding UTF8 |
+  gh secret set KOFI_SPONSORS_JSON --repo CyrilPeng/Venera-Next
 
-身份密钥优先使用 `AFDIAN_IDENTITY_SECRET`；未配置时沿用现有 `AFDIAN_API_TOKEN`，无需先新增 secret。建立基线后密钥必须保持不变。如要轮换 API token，先把原身份密钥存入独立的 `AFDIAN_IDENTITY_SECRET`。签名失配会阻止同步，不能当作空名单重建。
+gh workflow run sponsors.yml --repo CyrilPeng/Venera-Next --ref main -f dry_run=true
+```
 
-首次迁移没有身份状态时，保留旧昵称与人数的核对。先运行 `dry_run=true`，对照预览的 `previous.json`、`sponsors-v3.json` 和兼容 `sponsors.json`。若确有预期改名或移除，使用 `allow_removal=true` 正式运行。完成迁移后，相同账号的改名自动替换昵称，不再要求因旧昵称消失而批准删除；异常丢失仍需核对预览。
+4. 用 `gh run list --workflow sponsors.yml` 找到对应提交的预览运行，等待成功，下载 `sponsor-sync-preview`。核对 `sponsors-v4.json`、五种语言的赞助页，以及新旧名单、改名、隐藏和置顶分组的变化。预览中不包含原始输入，账号状态是密文。
+5. 如果本轮授权包含更新和部署，预览确认正常后直接触发正式运行，不重复请求授权：
 
-## 旧版兼容
+```powershell
+gh workflow run sponsors.yml --repo CyrilPeng/Venera-Next --ref main -f dry_run=false
+```
 
-Pages 的 `sponsors.json` 继续生成旧版版本 2 格式，保留 `featured`、`current`、`love`、`historical` 和严格档位字段；扁平旧列表继续排除集体鸣谢，避免旧客户端拒绝整份名单。一次性集体鸣谢进入 `love`，不会混入旧客户端只接受 30／80／200 的扁平列表。
+6. 等待部署结束，回读 `https://cyrilpeng.github.io/Venera-Next/sponsors-v4.json` 与赞助页面，确认两平台记录、顺序和隐藏选择。向用户报告部署结果及 Ko-fi 清单更新日期。
 
-仓库根目录的 `sponsors.json` 是兼容快照，新应用在新 feed 不可用时也能转换读取旧格式。日常同步只更新 Pages；需要刷新仓库快照时用 `refresh_compatibility=true`。身份基线建立后按账号保护名单，兼容快照中的早期旧昵称不会再阻止刷新。只有快照或 README 顶部当前置顶昵称真的变化才生成仓库提交；取消展示或显式刷新兼容数据后刷新 jsDelivr 缓存。
+Actions secret 单条有 48 KB 限制；超过时使用维护者确认的私有数据存放方式，不截断记录，不把真实支付资料转存公开仓库。低频维护不增加导入界面、CSV 转换产品或 Webhook 接收服务。
 
-内部核对 ¥10 方案人数时可启用 `diagnose_love`，日志只输出订单数量、不同账号数和名单覆盖情况。该诊断不部署、不写名单，也不把方案金额转换为公开展示文案。
+## 身份与发布保护
+
+原有 `sponsor-sync-state.json` 继续保存爱发电的旧版兼容身份。新增 `acknowledgement-sync-state.json` 以 AES-256-GCM 保存双渠道匿名身份、累计额、付款时间和隐藏选择。公开 feed 每人只有昵称、字重和位置属性，额外提供各来源的名单更新时间。
+
+两份状态使用不同用途的密钥派生和认证数据；身份密钥继续优先使用 `AFDIAN_IDENTITY_SECRET`，未设置时沿用 `AFDIAN_API_TOKEN`。建立基线后必须保持不变；轮换 API token 前先将旧身份密钥保存在独立 secret。相同数据复用密文，不产生无效部署。状态认证、公开基线或输入校验失败时停止发布，保留上一份正确名单。
+
+爱发电取消公开仍使用 `AFDIAN_HIDDEN_USER_IDS`；恢复使用 `AFDIAN_VISIBLE_USER_IDS`。一次性赞助公开确认使用 `AFDIAN_ONE_TIME_PUBLIC_USER_IDS`。Ko-fi 公开和隐藏选择在结构化清单中维护。明确跨平台关联后，隐藏选择对合并后的身份生效。
+
+## 旧版兼容与工作流
+
+继续生成 `sponsors-v3.json` 和旧 `sponsors.json` 的爱发电兼容视图，不向已发布 App 的严格解析器混入新字段或未知档位。明确关联账号的隐藏选择也应用于这两份公开名单、README 鸣谢和仓库旧快照，避免旧版回退后重新显示昵称；爱发电的私有状态仍只记爱发电自身的选择，便于确认后恢复。新版从 v4 读取合并名单；没有新版缓存时可以回退旧地址并提示备用名单，已有 v4 缓存时刷新失败会保留它并提供重试。README 的现有额外鸣谢和仓库旧快照沿用兼容生成路径；完整新名单以应用和网站为准。
+
+现有「同步赞助者名单」工作流每天北京时间 00:15 自动处理爱发电和已保存的 Ko-fi 输入；也支持手动运行及发版渠道调用。`dry_run=true` 只生成预览，`refresh_compatibility=true` 可显式刷新旧仓库快照。网页、脚本、身份状态或分类配置变更通过现有 Pages 流程部署；新版 App 从提交构建测试包，正式版本另行发布。

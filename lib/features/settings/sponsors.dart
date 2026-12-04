@@ -10,8 +10,8 @@ import 'sponsor_catalog.dart';
 import 'sponsors_loader.dart';
 
 const _afdianUrl = 'https://ifdian.net/a/cyril/plan';
-
-enum _Acknowledgement { individual, collective }
+const _kofiUrl = 'https://ko-fi.com/cyrilpeng';
+const _websiteUrl = 'https://cyrilpeng.github.io/Venera-Next/sponsors/';
 
 class SponsorsPage extends StatefulWidget {
   const SponsorsPage({super.key, this.loader});
@@ -24,20 +24,18 @@ class SponsorsPage extends StatefulWidget {
 
 class _SponsorsPageState extends State<SponsorsPage> {
   late Future<SponsorCatalog> _sponsors;
-  final _search = TextEditingController();
   final _scroll = ScrollController();
-  var _acknowledgement = _Acknowledgement.individual;
-  var _query = '';
+  SponsorCatalog? _lastCatalog;
 
   @override
   void initState() {
     super.initState();
+    _lastCatalog = widget.loader == null ? lastLoadedSponsors : null;
     _sponsors = _loadSponsors();
   }
 
   @override
   void dispose() {
-    _search.dispose();
     _scroll.dispose();
     super.dispose();
   }
@@ -51,11 +49,23 @@ class _SponsorsPageState extends State<SponsorsPage> {
     });
   }
 
-  void _select(_Acknowledgement value) {
-    if (_acknowledgement == value) return;
-    FocusManager.instance.primaryFocus?.unfocus();
-    if (_scroll.hasClients) _scroll.jumpTo(0);
-    setState(() => _acknowledgement = value);
+  void _openCollective(List<Sponsor> sponsors) {
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      showDragHandle: true,
+      constraints: const BoxConstraints(maxWidth: 600),
+      builder: (context) => SafeArea(
+        top: false,
+        child: SizedBox(
+          height:
+              MediaQuery.sizeOf(context).height *
+              (MediaQuery.sizeOf(context).height < 500 ? .85 : .55),
+          child: _CollectiveThanksSheet(sponsors: sponsors),
+        ),
+      ),
+    );
   }
 
   @override
@@ -67,27 +77,18 @@ class _SponsorsPageState extends State<SponsorsPage> {
         SliverToBoxAdapter(child: _buildSponsorCard()),
         SliverToBoxAdapter(
           child: Text(
-            'Sponsor list'.tl,
+            'Individual thanks'.tl,
             style: Theme.of(context).textTheme.titleMedium,
-          ).paddingHorizontal(16),
-        ),
-        PinnedHeaderSliver(
-          child: Material(
-            color: context.colorScheme.surface,
-            child: Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: [
-                _buildTab(_Acknowledgement.individual, 'Individual thanks'.tl),
-                _buildTab(_Acknowledgement.collective, 'Collective thanks'.tl),
-              ],
-            ).paddingHorizontal(16).paddingTop(12).paddingBottom(8),
-          ),
+          ).paddingHorizontal(16).paddingBottom(12),
         ),
         FutureBuilder<SponsorCatalog>(
           future: _sponsors,
+          initialData: _lastCatalog,
           builder: (context, snapshot) {
-            if (snapshot.connectionState != ConnectionState.done) {
+            final catalog = snapshot.data ?? _lastCatalog;
+            if (snapshot.data != null) _lastCatalog = snapshot.data;
+            if (snapshot.connectionState != ConnectionState.done &&
+                catalog == null) {
               return const SliverToBoxAdapter(
                 child: Padding(
                   padding: EdgeInsets.all(24),
@@ -95,7 +96,7 @@ class _SponsorsPageState extends State<SponsorsPage> {
                 ),
               );
             }
-            if (snapshot.hasError) {
+            if (snapshot.hasError && catalog == null) {
               return SliverToBoxAdapter(
                 child: Column(
                   children: [
@@ -108,40 +109,72 @@ class _SponsorsPageState extends State<SponsorsPage> {
                 ).paddingAll(16),
               );
             }
-            final catalog = snapshot.requireData;
+            final loaded = catalog!;
             return SliverMainAxisGroup(
-              slivers: _acknowledgement == _Acknowledgement.individual
-                  ? [
-                      ..._buildSection('Current'.tl, catalog.current),
-                      ..._buildSection('Past'.tl, catalog.historical),
-                      const SliverToBoxAdapter(child: SizedBox(height: 24)),
-                    ]
-                  : _buildCollective(catalog.collective),
+              slivers: [
+                if (snapshot.connectionState != ConnectionState.done)
+                  const SliverToBoxAdapter(child: LinearProgressIndicator()),
+                if (snapshot.hasError)
+                  SliverToBoxAdapter(
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: Text('Could not refresh the sponsor list'.tl),
+                        ),
+                        TextButton(onPressed: _retry, child: Text('Retry'.tl)),
+                      ],
+                    ).paddingHorizontal(16),
+                  ),
+                if (!loaded.hasRecentContributionOrder)
+                  SliverToBoxAdapter(
+                    child: Text(
+                      'A backup list is shown and may not include the latest contributions'
+                          .tl,
+                      style: TextStyle(
+                        color: context.colorScheme.onSurfaceVariant,
+                      ),
+                    ).paddingHorizontal(16).paddingBottom(12),
+                  ),
+                ..._buildNames(loaded.individual),
+                SliverToBoxAdapter(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      const Divider(height: 24),
+                      ListTile(
+                        key: const ValueKey('collective-thanks-entry'),
+                        contentPadding: const EdgeInsets.symmetric(
+                          horizontal: 8,
+                        ),
+                        leading: const Icon(Icons.people_outline),
+                        title: Text('Collective thanks'.tl),
+                        trailing: const Icon(Icons.chevron_right),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                        onTap: () => _openCollective(loaded.collective),
+                      ),
+                      Align(
+                        alignment: AlignmentDirectional.centerStart,
+                        child: TextButton.icon(
+                          style: TextButton.styleFrom(
+                            minimumSize: const Size(48, 48),
+                          ),
+                          onPressed: () => launchUrlString(_websiteUrl),
+                          icon: const Icon(Icons.open_in_new, size: 18),
+                          label: Text('View acknowledgements online'.tl),
+                        ),
+                      ),
+                    ],
+                  ).paddingHorizontal(16).paddingTop(8),
+                ),
+                ..._buildSourceUpdates(loaded),
+                const SliverToBoxAdapter(child: SizedBox(height: 24)),
+              ],
             );
           },
         ),
       ],
-    );
-  }
-
-  Widget _buildTab(_Acknowledgement value, String label) {
-    final selected = _acknowledgement == value;
-    return Semantics(
-      selected: selected,
-      child: FilledButton.tonal(
-        key: ValueKey('acknowledgement-${value.name}'),
-        style: FilledButton.styleFrom(
-          minimumSize: const Size(48, 48),
-          backgroundColor: selected
-              ? context.colorScheme.secondaryContainer
-              : context.colorScheme.surfaceContainerLow,
-          foregroundColor: selected
-              ? context.colorScheme.onSecondaryContainer
-              : context.colorScheme.onSurface,
-        ),
-        onPressed: () => _select(value),
-        child: Text(label, textAlign: TextAlign.center),
-      ),
     );
   }
 
@@ -161,14 +194,39 @@ class _SponsorsPageState extends State<SponsorsPage> {
                     .tl,
               ),
               const SizedBox(height: 12),
-              FilledButton.icon(
-                onPressed: () => launchUrlString(_afdianUrl),
-                icon: const Icon(Icons.open_in_new),
-                iconAlignment: IconAlignment.end,
-                label: Text(
-                  'Sponsor on Afdian'.tl,
-                  textAlign: TextAlign.center,
-                ),
+              LayoutBuilder(
+                builder: (context, constraints) {
+                  final buttons = [
+                    _platformButton(
+                      'Sponsor on Afdian'.tl,
+                      _afdianUrl,
+                      Icons.favorite_outline,
+                    ),
+                    _platformButton(
+                      'Sponsor on Ko-fi'.tl,
+                      _kofiUrl,
+                      Icons.coffee_outlined,
+                    ),
+                  ];
+                  if (constraints.maxWidth >= 420 &&
+                      MediaQuery.textScalerOf(context).scale(14) <= 21) {
+                    return Row(
+                      children: [
+                        Expanded(child: buttons[0]),
+                        const SizedBox(width: 12),
+                        Expanded(child: buttons[1]),
+                      ],
+                    );
+                  }
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      buttons[0],
+                      const SizedBox(height: 8),
+                      buttons[1],
+                    ],
+                  );
+                },
               ),
             ],
           ).paddingAll(16),
@@ -177,78 +235,121 @@ class _SponsorsPageState extends State<SponsorsPage> {
     );
   }
 
-  List<Widget> _buildSection(String title, List<Sponsor> sponsors) => [
-    SliverToBoxAdapter(
-      child: Text(
-        title,
-        style: Theme.of(context).textTheme.titleSmall,
-      ).paddingHorizontal(16).paddingTop(20).paddingBottom(8),
-    ),
-    if (sponsors.isEmpty)
+  Widget _platformButton(String label, String url, IconData icon) =>
+      FilledButton.tonalIcon(
+        style: FilledButton.styleFrom(minimumSize: const Size(48, 48)),
+        onPressed: () => launchUrlString(url),
+        icon: Icon(icon),
+        label: Text(label, textAlign: TextAlign.center),
+      );
+
+  List<Widget> _buildNames(List<Sponsor> sponsors) {
+    final pinned = sponsors
+        .where((sponsor) => sponsor.placement == SponsorPlacement.pinned)
+        .toList(growable: false);
+    final regular = sponsors
+        .where((sponsor) => sponsor.placement != SponsorPlacement.pinned)
+        .toList(growable: false);
+    return [
+      if (sponsors.isEmpty)
+        SliverToBoxAdapter(
+          child: Text(
+            'No acknowledgements yet'.tl,
+            style: TextStyle(color: context.colorScheme.onSurfaceVariant),
+          ).paddingHorizontal(16).paddingBottom(12),
+        ),
+      if (pinned.isNotEmpty) _SponsorNames(sponsors: pinned),
+      if (pinned.isNotEmpty && regular.isNotEmpty)
+        SliverToBoxAdapter(
+          key: const ValueKey('sponsor-group-divider'),
+          child: const Divider(height: 32).paddingHorizontal(16),
+        ),
+      if (regular.isNotEmpty) _SponsorNames(sponsors: regular),
+    ];
+  }
+
+  List<Widget> _buildSourceUpdates(SponsorCatalog catalog) => [
+    for (final entry in catalog.sourceUpdates.entries)
       SliverToBoxAdapter(
         child: Text(
-          'No acknowledgements yet'.tl,
-          style: TextStyle(color: context.colorScheme.onSurfaceVariant),
-        ).paddingHorizontal(16).paddingBottom(8),
-      )
-    else
-      _SponsorNames(sponsors: sponsors),
+          '@source updated: @time'.tlParams({
+            'source': entry.key == 'afdian' ? 'Afdian'.tl : 'Ko-fi',
+            'time': _displayTime(entry.value),
+          }),
+          style: Theme.of(context).textTheme.bodySmall?.copyWith(
+            color: context.colorScheme.onSurfaceVariant,
+          ),
+        ).paddingHorizontal(16).paddingTop(12),
+      ),
   ];
 
-  List<Widget> _buildCollective(List<Sponsor> sponsors) {
-    final query = _query.trim().toLowerCase();
-    final matches = query.isEmpty
-        ? sponsors
-        : sponsors
-              .where((sponsor) => sponsor.name.toLowerCase().contains(query))
-              .toList(growable: false);
-    return [
-      SliverToBoxAdapter(
-        child: TextField(
-          controller: _search,
-          maxLength: 80,
-          decoration: InputDecoration(
-            labelText: 'Search nickname'.tl,
-            counterText: '',
-            prefixIcon: const Icon(Icons.search),
-            suffixIcon: _query.isEmpty
-                ? null
-                : IconButton(
-                    tooltip: 'Clear search'.tl,
-                    onPressed: () {
-                      _search.clear();
-                      setState(() => _query = '');
-                    },
-                    icon: const Icon(Icons.close),
-                  ),
-            border: const OutlineInputBorder(),
-          ),
-          onChanged: (value) => setState(() => _query = value),
-        ).paddingHorizontal(16).paddingTop(16),
-      ),
-      SliverToBoxAdapter(
-        child: Semantics(
-          liveRegion: true,
-          child: Text(
-            matches.isEmpty
-                ? query.isEmpty
-                      ? 'No acknowledgements yet'.tl
-                      : 'No matching nicknames'.tl
-                : 'Nicknames: @count'.tlParams({'count': '${matches.length}'}),
-            style: TextStyle(color: context.colorScheme.onSurfaceVariant),
-          ),
-        ).paddingHorizontal(16).paddingTop(12).paddingBottom(12),
-      ),
-      if (matches.isNotEmpty) _SponsorNames(sponsors: matches),
-      const SliverToBoxAdapter(child: SizedBox(height: 24)),
-    ];
+  String _displayTime(DateTime timestamp) {
+    final value = timestamp.toLocal();
+    String two(int part) => part.toString().padLeft(2, '0');
+    return '${value.year}-${two(value.month)}-${two(value.day)} ${two(value.hour)}:${two(value.minute)}';
   }
 }
 
-class _SponsorNames extends StatelessWidget {
-  const _SponsorNames({required this.sponsors});
+class _CollectiveThanksSheet extends StatelessWidget {
+  const _CollectiveThanksSheet({required this.sponsors});
 
   final List<Sponsor> sponsors;
+
+  @override
+  Widget build(BuildContext context) => Column(
+    children: [
+      Padding(
+        padding: const EdgeInsets.fromLTRB(24, 0, 8, 8),
+        child: Row(
+          children: [
+            Expanded(
+              child: Text(
+                'Collective thanks'.tl,
+                style: Theme.of(context).textTheme.titleLarge,
+              ),
+            ),
+            IconButton(
+              key: const ValueKey('collective-thanks-close'),
+              tooltip: 'Close'.tl,
+              onPressed: () => Navigator.of(context).pop(),
+              icon: const Icon(Icons.close),
+            ),
+          ],
+        ),
+      ),
+      Expanded(
+        child: SmoothCustomScrollView(
+          key: const ValueKey('collective-thanks-scroll'),
+          slivers: [
+            if (sponsors.isEmpty)
+              SliverToBoxAdapter(
+                child: Text('No acknowledgements yet'.tl).paddingAll(24),
+              )
+            else
+              _SponsorNames(sponsors: sponsors, plain: true),
+            SliverToBoxAdapter(
+              child: Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: TextButton.icon(
+                  style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
+                  onPressed: () => launchUrlString(_websiteUrl),
+                  icon: const Icon(Icons.open_in_new, size: 18),
+                  label: Text('Find a nickname on the website'.tl),
+                ),
+              ).paddingHorizontal(16).paddingVertical(16),
+            ),
+          ],
+        ),
+      ),
+    ],
+  );
+}
+
+class _SponsorNames extends StatelessWidget {
+  const _SponsorNames({required this.sponsors, this.plain = false});
+
+  final List<Sponsor> sponsors;
+  final bool plain;
 
   @override
   Widget build(BuildContext context) {
@@ -288,6 +389,12 @@ class _SponsorNames extends StatelessWidget {
   }
 
   Widget _buildName(BuildContext context, Sponsor sponsor) {
+    if (plain) {
+      return Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 12),
+        child: Text(sponsor.name, style: const TextStyle(fontSize: 14)),
+      );
+    }
     return Container(
       constraints: const BoxConstraints(minHeight: 48),
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),

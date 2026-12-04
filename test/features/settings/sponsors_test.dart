@@ -6,16 +6,19 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:dio/dio.dart';
 import 'package:venera_next/features/settings/sponsor_catalog.dart';
 import 'package:venera_next/features/settings/sponsors.dart';
+import 'package:venera_next/features/settings/sponsors_loader.dart';
 import 'package:venera_next/foundation/appdata.dart';
 import 'package:venera_next/foundation/translations.dart';
 
-const _individualTab = ValueKey('acknowledgement-individual');
-const _collectiveTab = ValueKey('acknowledgement-collective');
+const _collectiveEntry = ValueKey('collective-thanks-entry');
+const _collectiveClose = ValueKey('collective-thanks-close');
+const _collectiveScroll = ValueKey('collective-thanks-scroll');
 
 SponsorCatalog _catalog({int collectiveCount = 300}) => SponsorCatalog(
-  current: const [
+  individual: const [
     Sponsor(
       name: 'Pinned name',
       emphasis: SponsorEmphasis.bold,
@@ -23,8 +26,6 @@ SponsorCatalog _catalog({int collectiveCount = 300}) => SponsorCatalog(
     ),
     Sponsor(name: 'Ordinary name'),
     Sponsor(name: 'Bold name', emphasis: SponsorEmphasis.bold),
-  ],
-  historical: const [
     Sponsor(name: 'Past bold name', emphasis: SponsorEmphasis.bold),
     Sponsor(name: 'One-time name'),
   ],
@@ -78,11 +79,15 @@ Future<void> _capture(WidgetTester tester, GlobalKey key, String name) async {
   });
 }
 
-Future<void> _scrollTo(WidgetTester tester, Finder finder) async {
+Future<void> _scrollTo(
+  WidgetTester tester,
+  Finder finder, {
+  Finder? scrollable,
+}) async {
   await tester.scrollUntilVisible(
     finder,
     200,
-    scrollable: find.byType(Scrollable).first,
+    scrollable: scrollable ?? find.byType(Scrollable).first,
     maxScrolls: 60,
   );
   await tester.pumpAndSettle();
@@ -136,11 +141,126 @@ void main() {
     expect(catalog.historical.single.emphasis, SponsorEmphasis.bold);
     expect(catalog.historical.single.placement, SponsorPlacement.regular);
     expect(catalog.collective.length, 2);
+    expect(catalog.hasRecentContributionOrder, isFalse);
     expect(
       () => catalog.current.add(const Sponsor(name: 'Extra')),
       throwsUnsupportedError,
     );
   });
+
+  test(
+    'cached v4 survives failed refresh and late requests cannot replace it',
+    () async {
+      Object feed(String nickname) => {
+        'schemaVersion': 4,
+        'sections': {
+          'individual': [
+            {'name': nickname, 'emphasis': 'normal', 'placement': 'regular'},
+          ],
+          'collective': [],
+        },
+      };
+      final requests = <String>[];
+      final cold = Dio()
+        ..interceptors.add(
+          InterceptorsWrapper(
+            onRequest: (options, handler) {
+              requests.add(options.uri.path);
+              handler.resolve(
+                Response(
+                  requestOptions: options,
+                  statusCode: options.uri.path.endsWith('sponsors-v4.json')
+                      ? 404
+                      : 200,
+                  data: {
+                    'schemaVersion': 3,
+                    'sections': {
+                      'current': [],
+                      'historical': [],
+                      'collective': [],
+                    },
+                  },
+                ),
+              );
+            },
+          ),
+        );
+      addTearDown(cold.close);
+      expect(
+        (await fetchSponsors(client: cold)).hasRecentContributionOrder,
+        isFalse,
+      );
+      expect(requests.map((path) => path.split('/').last), [
+        'sponsors-v4.json',
+        'sponsors-v3.json',
+      ]);
+      final current = Dio()
+        ..interceptors.add(
+          InterceptorsWrapper(
+            onRequest: (options, handler) {
+              handler.resolve(
+                Response(
+                  requestOptions: options,
+                  statusCode: 200,
+                  data: feed('Confirmed nickname'),
+                ),
+              );
+            },
+          ),
+        );
+      addTearDown(current.close);
+      final confirmed = await fetchSponsors(client: current);
+      requests.clear();
+      final failed = Dio()
+        ..interceptors.add(
+          InterceptorsWrapper(
+            onRequest: (options, handler) {
+              requests.add(options.uri.path);
+              handler.reject(
+                DioException(
+                  requestOptions: options,
+                  type: DioExceptionType.connectionError,
+                ),
+              );
+            },
+          ),
+        );
+      addTearDown(failed.close);
+      await expectLater(
+        fetchSponsors(client: failed),
+        throwsA(isA<DioException>()),
+      );
+      expect(requests.single, endsWith('sponsors-v4.json'));
+      expect(lastLoadedSponsors, same(confirmed));
+      final earlier = Completer<Object>();
+      final later = Completer<Object>();
+      Dio deferred(Completer<Object> reply) => Dio()
+        ..interceptors.add(
+          InterceptorsWrapper(
+            onRequest: (options, handler) async {
+              handler.resolve(
+                Response(
+                  requestOptions: options,
+                  statusCode: 200,
+                  data: await reply.future,
+                ),
+              );
+            },
+          ),
+        );
+      final olderClient = deferred(earlier), newerClient = deferred(later);
+      addTearDown(olderClient.close);
+      addTearDown(newerClient.close);
+      final oldRequest = fetchSponsors(client: olderClient);
+      final newRequest = fetchSponsors(client: newerClient);
+      later.complete(feed('Latest nickname'));
+      final latest = await newRequest;
+      earlier.complete(feed('Outdated nickname'));
+      await oldRequest;
+      expect(lastLoadedSponsors, same(latest));
+      expect(lastLoadedSponsors!.individual.single.name, 'Latest nickname');
+    },
+  );
 
   test('legacy sectioned and flat feeds remain readable', () {
     final sectioned = SponsorCatalog.fromJson({
@@ -188,6 +308,72 @@ void main() {
       }).isEmpty,
       isFalse,
     );
+  });
+
+  test('version four keeps lifetime pinning and a single individual list', () {
+    final catalog = SponsorCatalog.fromJson({
+      'schemaVersion': 4,
+      'sourceUpdates': {'kofi': '2026-12-04T00:00:00Z'},
+      'sections': {
+        'individual': [
+          {'name': 'Three renewals', 'emphasis': 'bold', 'placement': 'pinned'},
+          {
+            'name': 'Newer ordinary',
+            'emphasis': 'normal',
+            'placement': 'regular',
+          },
+          {
+            'name': 'Former subscriber',
+            'emphasis': 'bold',
+            'placement': 'regular',
+          },
+        ],
+        'collective': [
+          {
+            'name': 'Collective name',
+            'emphasis': 'normal',
+            'placement': 'regular',
+          },
+        ],
+      },
+    });
+    expect(catalog.individual.map((sponsor) => sponsor.name), [
+      'Three renewals',
+      'Newer ordinary',
+      'Former subscriber',
+    ]);
+    expect(catalog.current, isEmpty);
+    expect(catalog.historical, isEmpty);
+    expect(catalog.hasRecentContributionOrder, isTrue);
+    expect(catalog.individual.first.placement, SponsorPlacement.pinned);
+    expect(catalog.sourceUpdates['kofi'], DateTime.utc(2026, 12, 4));
+    expect(
+      () => catalog.individual.add(const Sponsor(name: 'Extra')),
+      throwsUnsupportedError,
+    );
+  });
+
+  test('version four rejects amounts and pinned collective records', () {
+    for (final record in [
+      {
+        'name': 'Invalid',
+        'emphasis': 'normal',
+        'placement': 'regular',
+        'amount': 200,
+      },
+      {'name': 'Invalid', 'emphasis': 'bold', 'placement': 'pinned'},
+    ]) {
+      expect(
+        () => SponsorCatalog.fromJson({
+          'schemaVersion': 4,
+          'sections': {
+            'individual': [],
+            'collective': [record],
+          },
+        }),
+        throwsFormatException,
+      );
+    }
   });
 
   test('invalid attributes or monetary fields cannot enter the new feed', () {
@@ -264,7 +450,7 @@ void main() {
     expect(action.hitTestable(), findsOneWidget);
     expect(
       tester.getBottomLeft(action).dy,
-      lessThan(tester.getTopLeft(find.text('Sponsor list')).dy),
+      lessThan(tester.getTopLeft(find.text('Individual thanks')).dy),
     );
     await tester.tap(action);
     await tester.pump();
@@ -277,10 +463,13 @@ void main() {
       'https://ifdian.net/a/cyril/plan',
       'https://ifdian.net/a/cyril/plan',
     ]);
+    await tester.tap(find.text('Sponsor on Ko-fi'));
+    await tester.pump();
+    expect(launched.last, 'https://ko-fi.com/cyrilpeng');
     await tester.tap(find.text('Retry'));
     await tester.pumpAndSettle();
     expect(loads, 2);
-    expect(find.text('No acknowledgements yet'), findsNWidgets(2));
+    expect(find.text('No acknowledgements yet'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
@@ -291,12 +480,14 @@ void main() {
       _host(SponsorsPage(loader: () async => _catalog())),
     );
     await tester.pumpAndSettle();
-    expect(find.text('Current'), findsOneWidget);
-    expect(find.text('Past'), findsOneWidget);
+    expect(find.text('Current'), findsNothing);
+    expect(find.text('Past'), findsNothing);
     expect(find.text('Pinned name'), findsOneWidget);
     expect(find.text('Ordinary name'), findsOneWidget);
     expect(find.text('Supporter 0000'), findsNothing);
     expect(find.byType(TextField), findsNothing);
+    expect(find.byKey(_collectiveEntry), findsOneWidget);
+    expect(find.byKey(const ValueKey('sponsor-group-divider')), findsOneWidget);
     expect(
       tester.widget<Text>(find.text('Pinned name')).style!.fontWeight,
       FontWeight.w700,
@@ -316,11 +507,38 @@ void main() {
     expect(strings, isNot(contains('¥')));
     expect(strings, isNot(contains('👑')));
     expect(strings, isNot(contains('Featured Sponsors')));
+    expect(strings, isNot(contains('Nicknames:')));
+    expect(strings, isNot(contains('Sorted by the latest contribution')));
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('legacy backup does not claim recent payment order', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      _host(
+        SponsorsPage(
+          loader: () async =>
+              const SponsorCatalog(current: [Sponsor(name: 'Backup nickname')]),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(
+      find.text(
+        'A backup list is shown and may not include the latest contributions',
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.text('Sorted by the latest contribution in each group'),
+      findsNothing,
+    );
+    expect(find.text('Backup nickname'), findsOneWidget);
+  });
+
   testWidgets(
-    'collective names are lazy and nickname search covers the full list',
+    'collective names open lazily in a secondary sheet and closing restores the page',
     (tester) async {
       tester.view.physicalSize = const Size(375, 812);
       tester.view.devicePixelRatio = 1;
@@ -338,34 +556,33 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      await tester.tap(find.byKey(_collectiveTab));
+      await _scrollTo(tester, find.byKey(_collectiveEntry));
+      await tester.tap(find.byKey(_collectiveEntry));
       await tester.pumpAndSettle();
-      expect(find.text('Pinned name'), findsNothing);
       expect(find.text('Supporter 0000'), findsOneWidget);
       expect(find.text('Supporter 0299'), findsNothing);
       expect(find.byType(Text).evaluate().length, lessThan(80));
-      await tester.enterText(find.byType(TextField), ' SUPPORTER 0299 ');
-      await tester.pumpAndSettle();
-      expect(find.text('Supporter 0299'), findsOneWidget);
-      expect(find.text('Nicknames: 1'), findsOneWidget);
-      await tester.enterText(find.byType(TextField), 'Missing person');
-      await tester.pumpAndSettle();
-      expect(find.text('No matching nicknames'), findsOneWidget);
-      await tester.tap(find.byTooltip('Clear search'));
-      await tester.pumpAndSettle();
-      expect(find.text('Supporter 0000'), findsOneWidget);
+      expect(find.byType(TextField), findsNothing);
+      final sheetScrollable = find
+          .descendant(
+            of: find.byKey(_collectiveScroll),
+            matching: find.byType(Scrollable),
+          )
+          .first;
       await tester.scrollUntilVisible(
         find.text('Supporter 0299'),
         500,
-        scrollable: find.byType(Scrollable).first,
+        scrollable: sheetScrollable,
         maxScrolls: 40,
       );
       await tester.pumpAndSettle();
       expect(find.text('Supporter 0299').hitTestable(), findsOneWidget);
-      expect(find.byKey(_individualTab).hitTestable(), findsOneWidget);
-      await tester.tap(find.byKey(_individualTab));
+      expect(find.byKey(_collectiveClose).hitTestable(), findsOneWidget);
+      await tester.tap(find.byKey(_collectiveClose));
       await tester.pumpAndSettle();
-      expect(find.text('Pinned name').hitTestable(), findsOneWidget);
+      expect(find.byKey(_collectiveScroll), findsNothing);
+      expect(find.text('Supporter 0000'), findsNothing);
+      expect(find.byKey(_collectiveEntry).hitTestable(), findsOneWidget);
       expect(loads, 1);
       expect(tester.takeException(), isNull);
     },
@@ -375,7 +592,7 @@ void main() {
     for (final brightness in Brightness.values) {
       for (final size in [const Size(375, 812), const Size(812, 375)]) {
         testWidgets(
-          'tabs and search fit $language $brightness $size at double text size',
+          'secondary acknowledgements fit $language $brightness $size at double text size',
           (tester) async {
             appdata.settings['language'] = language;
             tester.view.physicalSize = size;
@@ -390,15 +607,27 @@ void main() {
               ),
             );
             await tester.pumpAndSettle();
-            await _scrollTo(tester, find.byKey(_collectiveTab));
-            expect(find.byKey(_collectiveTab).hitTestable(), findsOneWidget);
-            await tester.tap(find.byKey(_collectiveTab));
+            await _scrollTo(tester, find.byKey(_collectiveEntry));
+            expect(find.byKey(_collectiveEntry).hitTestable(), findsOneWidget);
+            await tester.tap(find.byKey(_collectiveEntry));
             await tester.pumpAndSettle();
-            await _scrollTo(tester, find.byType(TextField));
-            await tester.enterText(find.byType(TextField), '0009');
-            await tester.pumpAndSettle();
-            await _scrollTo(tester, find.text('Supporter 0009'));
+            final sheetScrollable = find
+                .descendant(
+                  of: find.byKey(_collectiveScroll),
+                  matching: find.byType(Scrollable),
+                )
+                .first;
+            await _scrollTo(
+              tester,
+              find.text('Supporter 0009'),
+              scrollable: sheetScrollable,
+            );
             expect(find.text('Supporter 0009').hitTestable(), findsOneWidget);
+            expect(find.byType(TextField), findsNothing);
+            expect(find.byKey(_collectiveClose).hitTestable(), findsOneWidget);
+            await tester.tap(find.byKey(_collectiveClose));
+            await tester.pumpAndSettle();
+            expect(find.byKey(_collectiveScroll), findsNothing);
             expect(tester.takeException(), isNull);
           },
         );
@@ -415,17 +644,19 @@ void main() {
       addTearDown(tester.view.resetPhysicalSize);
       addTearDown(tester.view.resetDevicePixelRatio);
       const sample = SponsorCatalog(
-        current: [
+        individual: [
           Sponsor(
             name: '晴空',
             emphasis: SponsorEmphasis.bold,
             placement: SponsorPlacement.pinned,
           ),
+          Sponsor(
+            name: '青禾',
+            emphasis: SponsorEmphasis.bold,
+            placement: SponsorPlacement.pinned,
+          ),
           Sponsor(name: '墨川'),
-          Sponsor(name: '青禾', emphasis: SponsorEmphasis.bold),
-          Sponsor(name: '山海'),
-        ],
-        historical: [
+          Sponsor(name: '山海', emphasis: SponsorEmphasis.bold),
           Sponsor(name: '流云', emphasis: SponsorEmphasis.bold),
           Sponsor(name: '白帆'),
         ],
@@ -440,18 +671,29 @@ void main() {
           Sponsor(name: '听雨'),
         ],
       );
-      final capture = GlobalKey();
-      await tester.pumpWidget(
-        _host(SponsorsPage(loader: () async => sample), capture: capture),
-      );
-      await tester.pumpAndSettle();
-      await _capture(tester, capture, 'app-individual');
-      await tester.tap(find.byKey(_collectiveTab));
-      await tester.pumpAndSettle();
-      await _capture(tester, capture, 'app-collective');
-      expect(find.text('风筝与青鸟'), findsOneWidget);
-      expect(find.text('共 8 个昵称'), findsOneWidget);
-      expect(tester.takeException(), isNull);
+      for (final brightness in Brightness.values) {
+        final capture = GlobalKey();
+        final theme = brightness == Brightness.light ? 'light' : 'dark';
+        await tester.pumpWidget(
+          _host(
+            SponsorsPage(loader: () async => sample),
+            capture: capture,
+            brightness: brightness,
+          ),
+        );
+        await tester.pumpAndSettle();
+        await _capture(tester, capture, 'app-main-$theme');
+        await _scrollTo(tester, find.byKey(_collectiveEntry));
+        await tester.tap(find.byKey(_collectiveEntry));
+        await tester.pumpAndSettle();
+        await _capture(tester, capture, 'app-collective-$theme');
+        expect(find.text('风筝与青鸟'), findsOneWidget);
+        expect(find.text('共 8 个昵称'), findsNothing);
+        expect(find.byType(TextField), findsNothing);
+        expect(tester.takeException(), isNull);
+        await tester.tap(find.byKey(_collectiveClose));
+        await tester.pumpAndSettle();
+      }
     },
   );
 }

@@ -9,9 +9,9 @@
   <title>${sponsor_title} · VeneraNext</title>
   $alternate_links
   <link rel="icon" href="${root}assets/icon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="${root}site.css?v=acknowledgements1">
+  <link rel="stylesheet" href="${root}site.css?v=acknowledgements3">
   <script src="${root}language.js?v=reader1" defer></script>
-  <script src="${root}sponsors.js?v=acknowledgements1" defer></script>
+  <script src="${root}sponsors.js?v=acknowledgements3" defer></script>
 </head>
 <body class="sponsor-page">
   <a class="skip" href="#main">${skip}</a>
@@ -21,37 +21,45 @@
     <div class="sponsor-layout">
       <div class="sponsor-intro">
         <p>${sponsor_intro}</p>
-        <a class="release-link" href="https://ifdian.net/a/cyril/plan"><svg class="icon" aria-hidden="true"><use href="#i-heart"/></svg> ${afdian}</a>
+        <div class="sponsor-channels">
+          <a class="sponsor-channel" href="https://ifdian.net/a/cyril/plan"><svg class="icon" aria-hidden="true"><use href="#i-heart"/></svg><span>${afdian}<small>${afdian_payment}</small></span><svg class="icon" aria-hidden="true"><use href="#i-external"/></svg></a>
+          <a class="sponsor-channel" href="https://ko-fi.com/cyrilpeng"><svg class="icon" aria-hidden="true"><use href="#i-coffee"/></svg><span>${kofi}<small>PayPal</small></span><svg class="icon" aria-hidden="true"><use href="#i-external"/></svg></a>
+        </div>
         <a class="manual-link" href="https://github.com/CyrilPeng/Venera-Next/blob/main/SPONSORS.md"><svg class="icon" aria-hidden="true"><use href="#i-book"/></svg> ${tiers}</a>
+        <div class="sponsor-search" hidden>
+          <label for="sponsor-search">${search_nickname}</label>
+          <div class="sponsor-search-field">
+            <svg class="icon" aria-hidden="true"><use href="#i-zoom"/></svg>
+            <input id="sponsor-search" type="search" autocomplete="off" maxlength="80" spellcheck="false">
+            <button id="sponsor-search-clear" type="button" aria-label="${clear_search}" hidden><svg class="icon" aria-hidden="true"><use href="#i-close"/></svg></button>
+          </div>
+        </div>
+        <p id="sponsor-search-status" class="sponsor-search-status" role="status" aria-live="polite" aria-atomic="true" data-count="${name_count}" data-empty="${empty}" data-no-results="${no_matching_names}"></p>
       </div>
       <div class="sponsor-ledger">
-        <div class="sponsor-tabs" role="tablist" aria-label="${acknowledgements}" hidden>
-          <button id="individual-tab" type="button" role="tab" aria-selected="true" aria-controls="individual-panel" tabindex="0">${individual_title}</button>
-          <button id="collective-tab" type="button" role="tab" aria-selected="false" aria-controls="collective-panel" tabindex="-1">${collective_title}</button>
-        </div>
-        <div id="individual-panel" role="tabpanel" aria-labelledby="individual-tab" tabindex="0">
-          <section><h2>${current_title}</h2>
-            $current
-          </section>
-          <section><h2>${historical_title}</h2>
-            $historical
-          </section>
-        </div>
-        <div id="collective-panel" role="tabpanel" aria-labelledby="collective-tab" tabindex="0" hidden>
-          <div class="sponsor-search">
-            <label for="sponsor-search">${search_nickname}</label>
-            <div class="sponsor-search-field">
-              <svg class="icon" aria-hidden="true"><use href="#i-zoom"/></svg>
-              <input id="sponsor-search" type="search" autocomplete="off" maxlength="80" spellcheck="false">
-              <button id="sponsor-search-clear" type="button" aria-label="${clear_search}" hidden><svg class="icon" aria-hidden="true"><use href="#i-close"/></svg></button>
-            </div>
+        <h2 id="individual-title">${individual_title}</h2>
+        <p class="sponsor-order">${recent_order}</p>
+        <div id="individual-panel" aria-labelledby="individual-title">
+          <div id="individual-fallback">$individual_fallback</div>
+          <div id="individual-live" hidden>
+            <ul id="pinned-names" class="sponsor-names"></ul>
+            <hr id="sponsor-divider" class="sponsor-divider" hidden>
+            <ul id="individual-names" class="sponsor-names"></ul>
+            <p id="individual-empty" class="sponsor-empty" hidden>${empty}</p>
+            <button id="sponsor-more" class="sponsor-more" type="button" hidden>${load_more_names}</button>
           </div>
-          <p id="sponsor-search-status" class="sponsor-search-status" role="status" aria-live="polite" aria-atomic="true" data-count="${name_count}" data-empty="${empty}" data-no-results="${no_matching_names}"></p>
-          <ul id="collective-names" class="sponsor-names"></ul>
-          <button id="sponsor-more" class="sponsor-more" type="button" hidden>${load_more_names}</button>
         </div>
-        <script id="collective-sponsor-data" type="application/json">$collective_data</script>
-        <noscript><section><h2>${collective_title}</h2>$collective_fallback</section></noscript>
+        <details id="collective-thanks" class="sponsor-collective">
+          <summary><svg class="icon" aria-hidden="true"><use href="#i-people"/></svg><span>${collective_title}<small>${collective_hint}</small></span><svg class="icon collective-chevron" aria-hidden="true"><path d="m7 10 5 5 5-5"/></svg></summary>
+          <div id="collective-live" hidden>
+            <ul id="collective-names" class="sponsor-names"></ul>
+            <p id="collective-empty" class="sponsor-empty" hidden>${empty}</p>
+            <button id="collective-more" class="sponsor-more" type="button" hidden>${load_more_names}</button>
+          </div>
+          <noscript>$collective_fallback</noscript>
+        </details>
+        <p class="sponsor-source-updates">$source_updates</p>
+        <script id="sponsor-data" type="application/json">$sponsor_data</script>
       </div>
     </div>
   </main>

@@ -1,10 +1,10 @@
 """Build the site, an amount-free acknowledgement feed, and a legacy feed.
 
 The synchronization script owns payment classification and lifetime rights.
-Version 2 source records contain acknowledgement/emphasis/placement attributes;
-this renderer never ranks contributions by amount. Version 1 source input is
-accepted for migration and offline fixtures. Old apps keep reading sponsors.json
-while new apps use sponsors-v3.json, with only names and display attributes.
+Version 2 source records contain signed identities and payment statistics. The
+merged version 4 feed uses recent payment order and cumulative presentation
+rights. Old apps keep reading the amount-free v3 and strict-tier legacy feeds;
+version 1 source input is accepted for migration and offline fixtures.
 """
 
 from __future__ import annotations
@@ -25,6 +25,14 @@ from urllib.parse import urlparse
 from urllib.request import Request, urlopen
 
 from sponsor_identity_state import STATE_FILENAME, open_state, validate_accounts, validate_keys
+from sponsor_acknowledgements import (
+    STATE_FILENAME as ACKNOWLEDGEMENT_STATE_FILENAME,
+    build_acknowledgements,
+    hidden_identity_keys,
+    open_acknowledgement_state,
+    render_acknowledgement_catalog,
+    verify_recent_contributions,
+)
 
 ROOT = Path(__file__).resolve().parents[2]
 SITE_URL = "https://cyrilpeng.github.io/Venera-Next/"
@@ -55,17 +63,11 @@ STATIC_SITE_FILES = {
         "assets/ticket-library.webp",
         "assets/ticket-phone.webp",
         "assets/ticket-tablet.webp",
+        "assets/demo-1.webp",
+        "assets/demo-2.webp",
+        "assets/demo-3.webp",
+        "assets/demo-4.webp",
         "downloads/spring-ticket.cbz",
-        "assets/nemo-page.webp",
-        "assets/reader-home.jpg",
-        "assets/reader-tablet.webp",
-        "assets/library-phone.webp",
-        "assets/manga-spread.webp",
-        "assets/spread-whole.webp",
-        "assets/spread-split.webp",
-        "assets/red-fuji.webp",
-        "assets/great-wave.webp",
-        "downloads/hokusai-sample.cbz",
     )
 } | {"assets/icon.svg": ROOT / "assets" / "Venera-Next.svg"}
 README_LABELS = {
@@ -464,8 +466,6 @@ def render_home_html(lang: str) -> str:
         manual_anchor="使用说明" if chinese else "usage-guide",
         webdav_anchor="webdav-在线漫画库" if chinese else "webdav-online-library",
     )
-    for number in range(1, 14):
-        values[f"panel_label_{number}"] = values["panel_label"].format(n=number, caption=values[f"panel_{number}"])
     trial_pages = []
     for number in range(1, 5):
         chapter = (number + 1) // 2
@@ -478,6 +478,18 @@ def render_home_html(lang: str) -> str:
             f'<div class="trial-tail" aria-hidden="true">{image} alt=""></div></figure>'
         )
     values["trial_pages"] = "\n                ".join(trial_pages)
+    demo_pages = []
+    for number in range(1, 5):
+        chapter = (number + 1) // 2
+        if number == 3:
+            demo_pages.append(f'<p class="demo-boundary"><span>{values["chapter_boundary"]}</span></p>')
+        priority = ' fetchpriority="high"' if number == 1 else ' loading="lazy"'
+        demo_pages.append(
+            f'<figure class="demo-page" data-chapter="{chapter}" data-page="{1 + (number - 1) % 2}">'
+            f'<img src="{values["root"]}assets/demo-{number}.webp" width="900" height="600"{priority}'
+            f' alt="{values[f"page_alt_{number}"]}"></figure>'
+        )
+    values["demo_pages"] = "\n              ".join(demo_pages)
     for key, suffix in {
         "android_text": "-android.apk",
         "harmony_text": "-harmonyos-arm64-unsigned.hap",
@@ -488,17 +500,55 @@ def render_home_html(lang: str) -> str:
     return Template(_read_text(SITE_SOURCE / "index.template.html")).substitute(values)
 
 
-def render_sponsors_html(sections: SponsorSections, lang: str = "zh-Hans") -> str:
+def _legacy_display_catalog(sections: SponsorSections) -> dict:
+    def item(sponsor: Sponsor) -> dict:
+        pinned = sponsor.tier >= 200 and sponsor.kind == "monthly"
+        return {"name": sponsor.name, "emphasis": "bold" if pinned else sponsor.emphasis,
+                "placement": "pinned" if pinned else "regular"}
+
+    individual = sorted(
+        (*sections.current, *sections.historical),
+        key=lambda sponsor: (not (sponsor.tier >= 200 and sponsor.kind == "monthly"),
+                             -_chronological_order(sponsor)[0], str(_chronological_order(sponsor)[1])),
+    )
+    collective = sorted(sections.collective, key=lambda sponsor: (-_chronological_order(sponsor)[0], str(_chronological_order(sponsor)[1])))
+    return {"schemaVersion": 4, "sections": {"individual": [item(sponsor) for sponsor in individual],
+                                           "collective": [item(sponsor) for sponsor in collective]}}
+
+
+def _acknowledgement_html(records: list[dict]) -> str:
+    entries = []
+    for record in records:
+        name = html.escape(record["name"])
+        if record["emphasis"] == "bold":
+            name = f"<strong>{name}</strong>"
+        entries.append(f"<li>{name}</li>")
+    return '<ul class="sponsor-names">\n' + "\n".join(entries) + "\n</ul>" if entries else ""
+
+
+def render_sponsors_html(sections: SponsorSections, lang: str = "zh-Hans", *, catalog: dict | None = None) -> str:
     messages = _page_context(lang, "sponsors/")
     template = Template(_read_text(SITE_SOURCE / "sponsors.template.html"))
+    catalog = catalog or _legacy_display_catalog(sections)
+    individual = catalog["sections"]["individual"]
+    pinned = [record for record in individual if record["placement"] == "pinned"]
+    regular = [record for record in individual if record["placement"] != "pinned"]
+    separator = '<hr class="sponsor-divider">' if pinned and regular else ""
+    fallback = _acknowledgement_html(pinned) + separator + _acknowledgement_html(regular)
+    source_updates = []
+    for source, timestamp in catalog.get("sourceUpdates", {}).items():
+        label = messages["afdian_name"] if source == "afdian" else "Ko-fi"
+        value = html.escape(timestamp)
+        timestamp_html = f'<time datetime="{value}" data-sponsor-time>{value}</time>'
+        source_updates.append(f'<span>{messages["source_updated"].format(source=label, time=timestamp_html)}</span>')
     return template.substitute(
         messages,
-        current=_html_section(sections.current, messages),
-        collective_data=json.dumps(
-            [sponsor.name for sponsor in sections.collective], ensure_ascii=False
+        source_updates="".join(source_updates),
+        individual_fallback=fallback or f'<p class="sponsor-empty">{messages["empty"]}</p>',
+        sponsor_data=json.dumps(
+            catalog, ensure_ascii=False
         ).replace("<", "\\u003c").replace(">", "\\u003e").replace("&", "\\u0026"),
-        collective_fallback=_html_section(sections.collective, messages),
-        historical=_html_section(sections.historical, messages),
+        collective_fallback=_acknowledgement_html(catalog["sections"]["collective"]),
     )
 
 
@@ -597,24 +647,98 @@ def main(argv: list[str] | None = None) -> None:
 
     source = json.loads(_read_text(args.source))
     parsed = parse_source(source)
-    sections = build_sections(parsed)
-    catalog_json = render_public_json(sections)
-    catalog = json.loads(catalog_json)
     legacy_json = _read_text(LEGACY_PATH)
     published_json = _read_published_file("sponsors.json", allow_missing=args.bootstrap_pages)
     baseline_json = legacy_json if published_json is None else published_json.decode("utf-8")
     baseline = json.loads(baseline_json)
+    state_files = {}
+    previous_hidden: set[str] = set()
+    current_hidden: set[str] = set()
+    latest_catalog = None
+    if source.get("schemaVersion") == 2:
+        state = source.get("identityState")
+        if (
+            not isinstance(state, dict)
+            or set(state) != {"schemaVersion", "accounts", "hiddenAccountKeys", "signature"}
+            or state["schemaVersion"] != 1
+            or not isinstance(state["signature"], str) or len(state["signature"]) != 64
+        ):
+            raise ValueError("Version 2 source requires a signed identity state")
+        state_accounts = validate_accounts(state["accounts"])
+        hidden = set(validate_keys(state["hiddenAccountKeys"]))
+        if any((item["name"] is None) != (item["key"] in hidden) for item in state_accounts):
+            raise ValueError("Hidden sponsor state must omit the nickname")
+        # Validate the original Afdian source before applying merged visibility.
+        # Its identity state retains Afdian's own choice so a Ko-fi restoration
+        # can reveal the linked account without changing Afdian's private state.
+        expected_accounts = [{
+            "key": sponsor.account_key, "name": sponsor.name,
+            "acknowledgement": sponsor.acknowledgement, "emphasis": sponsor.emphasis,
+            "firstSupportedAt": sponsor.first_supported_at, "kind": sponsor.kind,
+        } for sponsor in parsed]
+        public_state_accounts = [item for item in state_accounts if item["name"] is not None]
+        if sorted(public_state_accounts, key=lambda item: item["key"]) != sorted(expected_accounts, key=lambda item: item["key"]):
+            raise ValueError("Signed identity state does not match the sponsor source")
+        envelope = source.get("publishedIdentityState")
+        secret = os.environ.get("AFDIAN_IDENTITY_SECRET", "").strip() or os.environ.get("AFDIAN_API_TOKEN", "").strip()
+        if open_state(envelope, secret) != state:
+            raise ValueError("Encrypted identity state does not match the sponsor source")
+        state_files[STATE_FILENAME] = (json.dumps(
+            envelope, ensure_ascii=False, indent=2
+        ) + "\n").encode("utf-8")
+        latest_baseline = _read_published_file("sponsors-v4.json", allow_missing=True)
+        previous_acknowledgements = _read_published_file(ACKNOWLEDGEMENT_STATE_FILENAME, allow_missing=True)
+        if latest_baseline is not None and previous_acknowledgements is None:
+            raise ValueError("Published acknowledgements are missing their encrypted identity state")
+        previous_acknowledgements = None if previous_acknowledgements is None else json.loads(previous_acknowledgements)
+        if previous_acknowledgements is not None:
+            previous_state = open_acknowledgement_state(previous_acknowledgements, secret)
+            previous_catalog = render_acknowledgement_catalog(previous_state)
+            if latest_baseline is None or json.loads(latest_baseline) != previous_catalog:
+                raise ValueError("Published acknowledgements and encrypted identity state disagree")
+            previous_hidden = hidden_identity_keys(previous_state)
+        raw_kofi = os.environ.get("KOFI_SPONSORS_JSON", "").strip()
+        recent = source.get("recentContributions")
+        if recent is not None:
+            verify_recent_contributions(recent, source.get("recentContributionsSignature"), secret)
+        if recent is None:
+            recent = [{"accountKey": sponsor.account_key,
+                       "lastSupportedAt": sponsor.first_supported_at,
+                       "totalPaidCents": 0,
+                       "highestMonthlyTier": sponsor.tier if sponsor.kind == "monthly" else 0}
+                      for sponsor in parsed]
+        latest_catalog, acknowledgement_envelope = build_acknowledgements(
+            state_accounts, recent, secret=secret, now=datetime.now(timezone.utc),
+            kofi_document=None if not raw_kofi else json.loads(raw_kofi),
+            previous_envelope=previous_acknowledgements,
+            revoked_keys=tuple(source.get("revokedAccountKeys", [])),
+            revealed_keys=tuple(source.get("revealedAccountKeys", [])),
+            allow_correction=args.allow_removal or args.preview_baseline is not None,
+        )
+        current_hidden = hidden_identity_keys(open_acknowledgement_state(acknowledgement_envelope, secret))
+        state_files[ACKNOWLEDGEMENT_STATE_FILENAME] = (json.dumps(
+            acknowledgement_envelope, ensure_ascii=False, indent=2
+        ) + "\n").encode("utf-8")
+
+    globally_hidden_names = Counter(sponsor.name for sponsor in parsed if sponsor.account_key in current_hidden)
+    parsed = [sponsor for sponsor in parsed if sponsor.account_key not in current_hidden]
+    sections = build_sections(parsed)
+    catalog_json = render_public_json(sections)
+    catalog = json.loads(catalog_json)
     current_names = public_names(catalog)
     baseline_names = public_names(baseline)
     baseline_accounts = source.get("baselineAccounts")
     approved_removed_names: Counter[str] = Counter()
     renamed_names: Counter[str] = Counter()
     if baseline_accounts is not None:
-        baseline_accounts = validate_accounts(baseline_accounts)
+        baseline_accounts = [
+            {**account, "name": None} if account["key"] in previous_hidden else account
+            for account in validate_accounts(baseline_accounts)
+        ]
         if Counter(item["name"] for item in baseline_accounts if item["name"] is not None) != baseline_names:
             raise ValueError("Published sponsor catalog and signed identity baseline disagree")
         current_by_key = {sponsor.account_key: sponsor for sponsor in parsed}
-        revoked = set(source.get("revokedAccountKeys", []))
+        revoked = set(source.get("revokedAccountKeys", [])) | current_hidden
         removed = Counter()
         for account in baseline_accounts:
             if account["name"] is None:
@@ -630,9 +754,13 @@ def main(argv: list[str] | None = None) -> None:
     else:
         # Before account identities are migrated, retain the existing conservative
         # nickname/count check. Later renames are checked by account, not nickname.
-        removed = baseline_names - current_names
+        approved_removed_names = baseline_names & globally_hidden_names
+        removed = baseline_names - current_names - approved_removed_names
 
-    refresh_legacy = args.refresh_compatibility or args.allow_removal or bool(approved_removed_names)
+    refresh_legacy = (
+        args.refresh_compatibility or args.allow_removal
+        or bool(approved_removed_names) or bool(globally_hidden_names)
+    )
     if refresh_legacy and baseline_accounts is None:
         # The authoritative Pages identity baseline already protects membership.
         # Older snapshots can contain aliases from several renames.
@@ -651,38 +779,14 @@ def main(argv: list[str] | None = None) -> None:
         repo_updates[LEGACY_PATH.name] = catalog_json
 
     site_files = {name: path.read_bytes() for name, path in STATIC_SITE_FILES.items()}
+    site_files.update(state_files)
+    site_files["sponsors-v3.json"] = render_display_json(sections).encode("utf-8")
+    if latest_catalog is None:
+        latest_catalog = _legacy_display_catalog(sections)
     for lang, (prefix, _) in LANGUAGES.items():
         site_files[prefix + "index.html"] = render_home_html(lang).encode("utf-8")
-        site_files[prefix + "sponsors/index.html"] = render_sponsors_html(sections, lang).encode("utf-8")
-    site_files["sponsors-v3.json"] = render_display_json(sections).encode("utf-8")
-    if source.get("schemaVersion") == 2:
-        state = source.get("identityState")
-        if (
-            not isinstance(state, dict)
-            or set(state) != {"schemaVersion", "accounts", "hiddenAccountKeys", "signature"}
-            or state["schemaVersion"] != 1
-            or not isinstance(state["signature"], str) or len(state["signature"]) != 64
-        ):
-            raise ValueError("Version 2 source requires a signed identity state")
-        state_accounts = validate_accounts(state["accounts"])
-        hidden = set(validate_keys(state["hiddenAccountKeys"]))
-        if any((item["name"] is None) != (item["key"] in hidden) for item in state_accounts):
-            raise ValueError("Hidden sponsor state must omit the nickname")
-        expected_accounts = [{
-            "key": sponsor.account_key, "name": sponsor.name,
-            "acknowledgement": sponsor.acknowledgement, "emphasis": sponsor.emphasis,
-            "firstSupportedAt": sponsor.first_supported_at, "kind": sponsor.kind,
-        } for sponsor in parsed]
-        public_state_accounts = [item for item in state_accounts if item["name"] is not None]
-        if sorted(public_state_accounts, key=lambda item: item["key"]) != sorted(expected_accounts, key=lambda item: item["key"]):
-            raise ValueError("Signed identity state does not match the sponsor source")
-        envelope = source.get("publishedIdentityState")
-        secret = os.environ.get("AFDIAN_IDENTITY_SECRET", "").strip() or os.environ.get("AFDIAN_API_TOKEN", "").strip()
-        if open_state(envelope, secret) != state:
-            raise ValueError("Encrypted identity state does not match the sponsor source")
-        site_files[STATE_FILENAME] = (json.dumps(
-            envelope, ensure_ascii=False, indent=2
-        ) + "\n").encode("utf-8")
+        site_files[prefix + "sponsors/index.html"] = render_sponsors_html(sections, lang, catalog=latest_catalog).encode("utf-8")
+    site_files["sponsors-v4.json"] = (json.dumps(latest_catalog, ensure_ascii=False, indent=2) + "\n").encode("utf-8")
     if args.update_index is not None:
         site_files["update-releases.json"] = args.update_index.read_bytes()
     changed = published_json is None or baseline != catalog or any(

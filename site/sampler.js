@@ -7,7 +7,6 @@
   let opener;
   let beforeClose;
   let homeScroll;
-  let restoredTop;
   let waitingForBack = false;
 
   function closeDialog() {
@@ -17,7 +16,6 @@
     activeDialog = null;
     document.documentElement.classList.remove('dialog-open');
     opener?.focus({ preventScroll: true });
-    restoredTop = homeScroll.top;
     window.scrollTo({ ...homeScroll, behavior: 'instant' });
     measureScrollRange();
     waitingForBack = false;
@@ -94,15 +92,10 @@
     openDialog(viewer, link);
   });
 
-  const study = document.querySelector('#panels');
-  const panelLink = query.has('panel') || query.get('view') === 'page' || location.hash === '#panels';
-  if (panelLink) study.open = true;
-  if (study.open && !location.hash) study.scrollIntoView({ behavior: 'instant' });
-
   if (typeof trial.showModal === 'function') {
     const openReader = initTrialReader(trial, openDialog);
     const readerLink = query.has('sheet') || query.has('mode');
-    if (readerLink && !panelLink && (!location.hash || location.hash === '#sampler')) {
+    if (readerLink && (!location.hash || location.hash === '#sampler')) {
       // A shared page needs a homepage entry underneath it; reloading an open reader already has one.
       const restore = history.state?.siteDialog === trial.id;
       if (!restore) {
@@ -131,48 +124,6 @@
     entryStart = Math.max(0, readingTop - height * .88);
     entryDistance = Math.max(1, readingTop - height * .06 - entryStart);
     scheduleScroll();
-  }
-
-  let touching = false;
-  let scrollingByInput = false;
-  let settleTimer;
-  function settleIntro() {
-    clearTimeout(settleTimer);
-    if (touching || !scrollingByInput) return;
-    scrollingByInput = false;
-    const position = scrollY;
-    const restored = restoredTop !== undefined && Math.abs(position - restoredTop) < 1;
-    restoredTop = undefined;
-    if (restored || reduced.matches || activeDialog || study.open || window.visualViewport?.scale > 1) return;
-    // Taller layouts need room to reach the contents at the bottom of the cover.
-    if (readingTop > window.innerHeight + 1 || position <= 1 || position >= readingTop - 1) return;
-    window.scrollTo({ top: position < readingTop / 2 ? 0 : readingTop, behavior: 'smooth' });
-  }
-
-  // Some browsers expose scrollend but omit it for wheel scrolling.
-  function scheduleSettle() {
-    clearTimeout(settleTimer);
-    if (scrollingByInput && !touching) settleTimer = setTimeout(settleIntro, 150);
-  }
-  function noteScrollInput() {
-    scrollingByInput = true;
-    scheduleSettle();
-  }
-  function trackTouches(event) {
-    touching = event.touches.length > 0;
-    scheduleSettle();
-  }
-  document.addEventListener('scrollend', settleIntro);
-  window.addEventListener('scroll', scheduleSettle, { passive: true });
-  window.addEventListener('wheel', noteScrollInput, { passive: true });
-  window.addEventListener('touchmove', noteScrollInput, { passive: true });
-  window.addEventListener('keydown', event => {
-    if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey) return;
-    if (['ArrowUp', 'ArrowDown', 'PageUp', 'PageDown', ' '].includes(event.key)) noteScrollInput();
-  });
-  window.addEventListener('hashchange', () => { scrollingByInput = false; });
-  for (const event of ['touchstart', 'touchend', 'touchcancel']) {
-    window.addEventListener(event, trackTouches, { passive: true });
   }
 
   const sampleCover = document.querySelector('.sample-art');
