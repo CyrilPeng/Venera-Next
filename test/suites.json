@@ -212,6 +212,7 @@
         "test/foundation/keyword_filter_test.dart",
         "test/foundation/reader_gesture_settings_test.dart",
         "test/foundation/reader_mode_settings_test.dart",
+        "test/foundation/reader_menu_lock_preferences_test.dart",
         "test/foundation/reader_settings_snapshot_test.dart",
         "test/foundation/res_failure_test.dart",
         "test/foundation/startup_update_check_test.dart",

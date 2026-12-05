@@ -22,6 +22,7 @@ import 'package:venera_next/routing/settings.dart' show ReaderSettings;
 import 'package:venera_next/foundation/appdata.dart';
 import 'package:venera_next/foundation/app_data_operations.dart';
 import 'package:venera_next/foundation/reader_border_crop.dart';
+import 'package:venera_next/foundation/reader_menu_lock.dart';
 
 import 'support/reader_integration_fixture.dart';
 
@@ -422,6 +423,61 @@ void main() {
       await fixture.dispose(tester);
     }
   });
+
+  testWidgets(
+    'reader settings place the lock through device-local persistence',
+    (tester) async {
+      tester.view.physicalSize = const Size(375, 667);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final previousImplicit = appdata.implicitData;
+      appdata.implicitData = Map.of(previousImplicit)
+        ..remove(ReaderMenuLockPreferences.storageKey);
+      final fixture = await ReaderIntegrationFixture.create(tester);
+      try {
+        await fixture.mount(tester, pushed: false);
+        final shell = tester.state<ReaderScaffoldState>(
+          find.byType(ReaderScaffold),
+        );
+        shell.openSetting();
+        await tester.pumpAndSettle();
+        final entry = find.byKey(
+          const ValueKey('reader-menu-lock-position-setting'),
+        );
+        await tester.ensureVisible(entry);
+        await tester.pumpAndSettle();
+        await tester.tap(entry);
+        await tester.pumpAndSettle();
+        await tester.tap(
+          find.byKey(const ValueKey('reader-menu-lock-place-left')),
+        );
+        await pumpReaderUntil(
+          tester,
+          () =>
+              ReaderMenuLockPreferences.fromStorage(
+                    appdata.implicitData,
+                  ).portrait.edge ==
+                  ReaderMenuLockEdge.left &&
+              find.byType(AlertDialog).evaluate().isEmpty,
+        );
+        shell.lockMenu();
+        await tester.pumpAndSettle();
+        final bounds = tester.getRect(
+          find.byKey(const ValueKey('reader-menu-unlock')),
+        );
+        expect(
+          bounds.left,
+          lessThan(tester.getRect(find.byType(ReaderScaffold)).center.dx),
+        );
+        expect(shell.isMenuLocked, isTrue);
+        expect(tester.takeException(), isNull);
+      } finally {
+        await fixture.dispose(tester);
+        appdata.implicitData = previousImplicit;
+      }
+    },
+  );
 
   testWidgets('chapter drawer routes repeated IDs to their flattened chapter', (
     tester,

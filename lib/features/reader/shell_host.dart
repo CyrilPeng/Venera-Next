@@ -3,6 +3,7 @@ import 'package:venera_next/foundation/app.dart';
 import 'package:venera_next/foundation/app_profile.dart';
 import 'package:venera_next/foundation/appdata.dart';
 import 'package:venera_next/foundation/reader_preferences.dart';
+import 'package:venera_next/foundation/reader_menu_lock.dart';
 import 'reader_page.dart';
 import 'scaffold.dart';
 import 'shell_data.dart';
@@ -25,6 +26,18 @@ class ReaderShellHost extends StatelessWidget {
           reader.imageViewController?.cancelKeyboardInput(),
       readBrightnessSettings: reader.readBrightnessSettings,
       brightnessChanges: appdata.settings,
+      readMenuLockPreferences: () =>
+          ReaderMenuLockPreferences.fromStorage(appdata.implicitData),
+      saveMenuLockPosition: ({required isLandscape, required position}) =>
+          appdata.updateImplicit(
+            (draft) => ReaderMenuLockPreferences.writePosition(
+              draft,
+              isLandscape: isLandscape,
+              position: position,
+            ),
+          ),
+      markMenuLockHintShown: () =>
+          appdata.updateImplicit(ReaderMenuLockPreferences.markHintShown),
       data: ReaderShellData(
         comicId: reader.cid,
         sourceKey: reader.type.sourceKey,

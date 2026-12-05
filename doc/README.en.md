@@ -50,6 +50,7 @@ Source developers can follow the [authoring guide](api/comic_source.en.md) → [
 - [两级本地收藏目录与批量管理](user/favorite_folders.zh.md) / [Two-Level Local Favorite Folders and Batch Management](user/favorite_folders.en.md)
 - [自动选择阅读模式](user/automatic_reader_mode.zh.md) / [Automatic Reader Mode](user/automatic_reader_mode.en.md)
 - [Automatic reading and unavailable images](user/automatic_reading.en.md)
+- [阅读菜单锁与小锁定位](user/reader_menu_lock.zh.md) / [Reader menu lock](user/reader_menu_lock.en.md)
 - [条漫左右边距](user/reader_width.zh.md) / [Reader side margins](user/reader_width.en.md)
 - [漫画源与源仓库](user/source_repositories.zh.md) / [Source repositories](user/source_repositories.en.md)
 - [本地漫画导入](user/import_comic.zh.md) / [Import Comic](user/import_comic.en.md)

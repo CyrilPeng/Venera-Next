@@ -153,6 +153,8 @@ jobs:
         run: >-
           python3 .github/scripts/run_flutter_tests.py --suite default
           --output build/test-audit/i18n-layout test/foundation/translations_test.dart
+          test/features/reader/reader_menu_lock_position_test.dart
+          test/features/reader/reader_menu_lock_test.dart
       - name: 保存多语种布局截图与测试记录
         if: ${{ always() }}
         uses: actions/upload-artifact@v7

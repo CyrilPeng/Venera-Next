@@ -24,6 +24,7 @@ import 'package:venera_next/features/reader/chapter_menu.dart';
 import 'package:venera_next/features/reader/eink_refresh.dart';
 import 'package:venera_next/features/reader/eink_refresh_controller.dart';
 import 'package:venera_next/features/reader/gesture_port.dart';
+import 'package:venera_next/features/reader/menu_lock_control.dart';
 import 'package:venera_next/features/reader/image_favorite_swipe.dart';
 import 'package:venera_next/features/reader/platform_effects_controller.dart';
 import 'shell_data.dart';
@@ -39,6 +40,7 @@ import 'package:venera_next/features/reader/image_selection.dart';
 import 'package:venera_next/features/reader/image_picker.dart';
 import 'package:venera_next/foundation/log.dart';
 import 'package:venera_next/foundation/reader_settings.dart' as preferences;
+import 'package:venera_next/foundation/reader_menu_lock.dart';
 import 'package:venera_next/foundation/translations.dart';
 import 'package:venera_next/foundation/app_locale.dart';
 import 'package:venera_next/routing/settings.dart';
@@ -71,6 +73,9 @@ class ReaderScaffold extends StatefulWidget {
     this.onDiagnostics,
     this.onRemoteKey,
     this.onCancelRemoteKeys,
+    this.readMenuLockPreferences,
+    this.saveMenuLockPosition,
+    this.markMenuLockHintShown,
   });
 
   final ReaderShellData data;
@@ -98,6 +103,9 @@ class ReaderScaffold extends StatefulWidget {
   final VoidCallback? onDiagnostics;
   final ValueChanged<KeyEvent>? onRemoteKey;
   final VoidCallback? onCancelRemoteKeys;
+  final ReaderMenuLockPreferences Function()? readMenuLockPreferences;
+  final ReaderMenuLockPositionWriter? saveMenuLockPosition;
+  final Future<void> Function()? markMenuLockHintShown;
 
   @override
   State<ReaderScaffold> createState() => ReaderScaffoldState();
@@ -121,6 +129,8 @@ class ReaderScaffoldState extends State<ReaderScaffold> {
   bool _isOpen = false;
 
   bool _isMenuLocked = false;
+
+  final _menuLockKey = GlobalKey<ReaderMenuLockControlState>();
 
   bool _brightnessPanelOpen = false;
 
@@ -297,6 +307,27 @@ class ReaderScaffoldState extends State<ReaderScaffold> {
         .map((size) => scaler.scale(size) / size)
         .fold(1.0, (largest, scale) => scale > largest ? scale : largest);
     final topBarHeight = kTopBarHeight * titleScale;
+    final showPageInformation =
+        !isOnChapterCommentsPage &&
+        widget.data.preferences.showPageNumberInReader &&
+        widget.progress.maxPage > 0;
+    final showStatusInformation =
+        !isOnChapterCommentsPage &&
+        widget.data.preferences.enableClockAndBatteryInfoInReader;
+    // Chapter title/page can wrap into two rows, with status on a third row.
+    final informationRows = showPageInformation
+        ? (showStatusInformation ? 3 : 2)
+        : (showStatusInformation ? 1 : 0);
+    var menuLockBottomClearance = informationRows > 0
+        ? 25 +
+              scaler.scale(14).clamp(14.0, double.infinity) *
+                  1.75 *
+                  informationRows
+        : 0.0;
+    if (widget.chapterNavigation?.isCurrent == true &&
+        menuLockBottomClearance < 94) {
+      menuLockBottomClearance = 94;
+    }
     return TvReaderInput(
       menuOpen: _isOpen,
       contentInteractive: isOnChapterCommentsPage,
@@ -359,38 +390,25 @@ class ReaderScaffoldState extends State<ReaderScaffold> {
               child: buildBrightnessPanel(),
             ),
           ),
-          if (_isMenuLocked)
-            Positioned.fill(
-              child: SafeArea(
-                child: Align(
-                  alignment: Alignment.centerRight,
-                  child: Material(
-                    color: context.colorScheme.surface.withValues(alpha: 0.9),
-                    borderRadius: const BorderRadius.horizontal(
-                      left: Radius.circular(24),
-                    ),
-                    elevation: 2,
-                    child: IconButton(
-                      key: const ValueKey('reader-menu-unlock'),
-                      constraints: const BoxConstraints.tightFor(
-                        width: 48,
-                        height: 48,
-                      ),
-                      iconSize: 22,
-                      icon: Semantics(
-                        label: 'Unlock reader menu'.tl,
-                        child: Tooltip(
-                          message: 'Unlock reader menu'.tl,
-                          excludeFromSemantics: true,
-                          child: const Icon(Icons.lock_outline),
-                        ),
-                      ),
-                      onPressed: unlockMenu,
-                    ),
-                  ),
+          Positioned.fill(
+            child: SettingsSaveScope(
+              work: widget.imageWork,
+              child: ReaderMenuLockControl(
+                key: _menuLockKey,
+                visible: _isMenuLocked,
+                identity: (
+                  widget.data.comicId,
+                  widget.data.sourceKey,
+                  widget.imageWork,
                 ),
+                onUnlock: unlockMenu,
+                readPreferences: widget.readMenuLockPreferences,
+                savePosition: widget.saveMenuLockPosition,
+                markHintShown: widget.markMenuLockHintShown,
+                bottomClearance: menuLockBottomClearance,
               ),
             ),
+          ),
           Positioned.fill(
             child: EInkRefreshOverlay(controller: _eInkRefreshController),
           ),
@@ -765,6 +783,9 @@ class ReaderScaffoldState extends State<ReaderScaffold> {
           }
         },
         brightnessPreview: _brightnessPreview,
+        configureMenuLock: () {
+          if (isCurrent()) _menuLockKey.currentState?.openPositionPanel();
+        },
       ),
       width: 400,
     );
