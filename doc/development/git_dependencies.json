@@ -289,7 +289,7 @@
       "path": "packages/venera_saf",
       "version": "1.0.0",
       "status": "maintained-local",
-      "reason": "Project-authored persistent Android document-provider IO replaces the placeholder-license wrapper while retaining stored paths and grants, descriptor ownership, error propagation and native 64-bit operations.",
+      "reason": "Project-authored persistent Android document-provider IO replaces the placeholder-license wrapper while retaining stored paths and grants, descriptor ownership, error propagation and native 64-bit operations; bounded read-only directory indexes retain fresh mutation checks.",
       "upstream": "https://github.com/CyrilPeng/Venera-Next",
       "source": {
         "type": "project",

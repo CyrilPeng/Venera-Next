@@ -81,6 +81,38 @@ Future<Map<String, Object?>> probe() async {
         await append.close();
         passed('Unicode metadata, typed views, create and append');
 
+        final indexedFolder = Directory('$rootPath/目录索引');
+        await indexedFolder.create();
+        const pageCount = 16;
+        for (var i = 0; i < pageCount; i++) {
+          await File('${indexedFolder.path}/page-$i.bin').writeAsBytes([i]);
+        }
+        await indexedFolder.list().toList();
+        final indexBefore = (await stats())['childQueries'] as int;
+        for (var i = 0; i < pageCount; i++) {
+          final page = File('${indexedFolder.path}/page-$i.bin');
+          check(await page.exists(), 'An indexed page disappeared');
+          check(await page.length() == 1, 'An indexed page size changed');
+          check((await page.readAsBytes()).single == i, 'Index selected a different page');
+        }
+        final indexQueries = ((await stats())['childQueries'] as int) - indexBefore;
+        check(indexQueries <= pageCount, 'Each page still enumerated its directory repeatedly: $indexQueries');
+        await control.invokeMethod('addIndexedPage');
+        check(await File('${indexedFolder.path}/external.bin').exists(), 'An external new file was hidden by the index');
+        await control.invokeMethod('renameIndexedPage');
+        check(!await File('${indexedFolder.path}/page-0.bin').exists(), 'An old indexed name survived an external rename');
+        check((await File('${indexedFolder.path}/renamed.bin').readAsBytes()).single == 0, 'An external rename lost its bytes');
+        await indexedFolder.list().toList();
+        await control.invokeMethod('duplicateChildren', {'enabled': true});
+        try {
+          await rejects(() => File('${indexedFolder.path}/page-1.bin').delete(), 'ambiguous duplicate');
+        } finally {
+          await control.invokeMethod('duplicateChildren', {'enabled': false});
+        }
+        check(await File('${indexedFolder.path}/page-1.bin').exists(), 'A mutation trusted a stale read index');
+        await indexedFolder.delete(recursive: true);
+        passed('bounded directory indexes, external changes and fresh mutation checks: $indexQueries child queries');
+
         final imageCache = await Directory.systemTemp.createTemp('saved-image-probe-');
         try {
           final image = File('${imageCache.path}/source.jpg');

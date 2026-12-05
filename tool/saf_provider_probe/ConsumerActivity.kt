@@ -36,11 +36,11 @@ class MainActivity : FlutterActivity() {
                         }
                         result.success(null)
                     }
-                    "stats", "offline", "reset" -> {
+                    "stats", "offline", "reset", "duplicateChildren", "addIndexedPage", "renameIndexedPage" -> {
                         val bundle = contentResolver.call(Uri.parse("content://com.cyrilpeng.venera_saf_probe_provider.control"),
                             call.method, call.argument<Boolean>("enabled")?.toString(), null)!!
                         result.success(mapOf("opens" to bundle.getInt("opens"), "closes" to bundle.getInt("closes"),
-                            "offline" to bundle.getBoolean("offline")))
+                            "offline" to bundle.getBoolean("offline"), "childQueries" to bundle.getInt("childQueries")))
                     }
                     else -> result.notImplemented()
                 }

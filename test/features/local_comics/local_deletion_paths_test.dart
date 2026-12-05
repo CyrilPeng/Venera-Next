@@ -5,6 +5,39 @@ import 'package:path/path.dart' as p;
 import 'package:venera_next/features/local_comics/local_deletion_paths.dart';
 
 void main() {
+  test('SAF references preserve opaque IDs and protect shared directories', () {
+    const root = 'android://primary:漫画/授权根';
+    const free = '$root/独立漫画';
+    expect(
+      localDirectoriesToDelete(
+        libraryPath: root,
+        candidates: [
+          root,
+          'android://primary:漫画',
+          '$root/共享',
+          '$root/共享/章节',
+          '$root/其他/漫画',
+          free,
+          '$free/',
+        ],
+        retained: ['$root/共享', '$root/其他'],
+      ),
+      [free],
+    );
+    expect(normalizeLocalDeletionPath(free), free);
+    expect(localDeletionParentPath(free), root);
+    expect(localDeletionChildPath(root, '隔离'), '$root/隔离');
+    expect(
+      localDeletionPathsEqual(free, 'android://primary:漫画/授权根/独立漫画'),
+      isTrue,
+    );
+    expect(localDeletionPathIsWithin(root, '$root副本/漫画'), isFalse);
+    expect(
+      localDeletionPathsEqual(free, '/android:/primary:漫画/授权根/独立漫画'),
+      isFalse,
+    );
+  });
+
   test(
     'preserves overlapping references and library ancestors with normalized aliases',
     () {

@@ -29,12 +29,15 @@ internal object SafDocuments {
     @Volatile private var resolver: ContentResolver? = null
     @Volatile private var preferences: SharedPreferences? = null
     private val grantLock = Any()
+    private val directoryIndexes = SafDirectoryIndexCache<Node>(nameOf = { it.name })
+    private var indexedGrants = emptySet<Triple<Uri, Boolean, Boolean>>()
     private val projection = arrayOf(Document.COLUMN_DOCUMENT_ID, Document.COLUMN_DISPLAY_NAME,
         Document.COLUMN_MIME_TYPE, Document.COLUMN_SIZE, Document.COLUMN_LAST_MODIFIED,
         Document.COLUMN_FLAGS)
     private val io: ContentResolver get() = resolver ?: throw SafFailure(5, "Storage access is not initialized")
 
     fun configure(context: Context) {
+        directoryIndexes.invalidate()
         resolver = context.applicationContext.contentResolver
         preferences = context.applicationContext.getSharedPreferences("venera_saf_grants", Context.MODE_PRIVATE)
         grants()
@@ -45,6 +48,7 @@ internal object SafDocuments {
             throw SafFailure(13, "Directory picker did not return a persistent tree grant")
         }
         io.takePersistableUriPermission(uri, flags)
+        directoryIndexes.invalidate()
     }
 
     private data class Grant(val uri: Uri, val id: String, val read: Boolean, val write: Boolean) {
@@ -64,6 +68,11 @@ internal object SafDocuments {
     }.map { Grant(it.uri, DocumentsContract.getTreeDocumentId(it.uri), it.isReadPermission, it.isWritePermission) }
         .distinctBy { Pair(it.uri.authority, it.id) }
         synchronized(grantLock) {
+            val permissions = active.map { Triple(it.uri, it.read, it.write) }.toSet()
+            if (permissions != indexedGrants) {
+                directoryIndexes.invalidate()
+                indexedGrants = permissions
+            }
             val storage = preferences ?: throw SafFailure(5, "Grant registry is unavailable")
             val known = storage.getStringSet("known_tree_ids", emptySet())!!.toMutableSet()
             if (known.addAll(active.map { it.id })) storage.edit().putStringSet("known_tree_ids", known).apply()
@@ -111,6 +120,7 @@ internal object SafDocuments {
 
     private fun children(grant: Grant, parent: Node): List<Node> {
         if (!parent.directory) throw SafFailure(20, "Document is not a directory")
+        val ticket = directoryIndexes.ticket()
         val uri = DocumentsContract.buildChildDocumentsUriUsingTree(grant.uri, parent.id)
         val result = mutableListOf<Node>()
         io.query(uri, projection, null, null, null)?.use { cursor ->
@@ -127,6 +137,7 @@ internal object SafDocuments {
             if (result.map { it.name }.distinct().size != result.size) {
                 throw SafFailure(17, "Provider returned ambiguous duplicate display names")
             }
+            directoryIndexes.remember(indexKey(grant, parent), result, ticket)
             return result
         }
         throw SafFailure(5, "Document provider is unavailable: ${grant.uri.authority}")
@@ -143,17 +154,52 @@ internal object SafDocuments {
         return path.substring(grant.path.length + 1).split('/').also { names -> names.forEach(::validName) }
     }
 
-    private fun resolve(grant: Grant, path: String): Node? {
+    private fun indexKey(grant: Grant, parent: Node) = "${grant.uri}\u0000${parent.uri}"
+
+    private fun resolve(grant: Grant, path: String, useIndex: Boolean = false): Node? {
         var current = node(grant, DocumentsContract.buildDocumentUriUsingTree(grant.uri, grant.id))
             ?: throw SafFailure(5, "Authorized root is unavailable: ${grant.uri.authority}")
         for (name in parts(grant, path)) {
-            current = children(grant, current).singleOrNull { it.name == name } ?: return null
+            if (!useIndex) {
+                current = children(grant, current).singleOrNull { it.name == name } ?: return null
+                continue
+            }
+            val names = directoryIndexes.find(indexKey(grant, current))
+                ?: children(grant, current).associateBy { it.name }
+            val indexed = names[name]
+            // Recheck size, flags and existence on the live document. A stale
+            // URI gets one fresh directory query; unavailable providers fail.
+            var lookupFailure: Exception? = null
+            val live = indexed?.let {
+                try { node(grant, it.uri) } catch (error: Exception) {
+                    lookupFailure = error
+                    null
+                }
+            }
+            current = if (live != null && live.name == name) live else {
+                directoryIndexes.invalidate()
+                val failure = lookupFailure
+                val refreshed = try { children(grant, current).singleOrNull { it.name == name } }
+                    catch (error: Exception) {
+                        if (failure != null && failure !== error) failure.addSuppressed(error)
+                        throw (failure ?: error)
+                    }
+                // A healthy directory can prove the old URI disappeared. If
+                // it still names the same document, retain its actual failure.
+                if (failure != null && refreshed?.uri == indexed?.uri) throw failure
+                refreshed ?: return null
+            }
         }
         return current
     }
 
-    private fun required(grant: Grant, path: String) = resolve(grant, path)
+    private fun required(grant: Grant, path: String, useIndex: Boolean = false) = resolve(grant, path, useIndex)
         ?: throw SafFailure(2, "Document does not exist: $path")
+
+    private inline fun <T> mutation(action: () -> T): T {
+        directoryIndexes.invalidate()
+        try { return action() } finally { directoryIndexes.invalidate() }
+    }
 
     private fun parentPath(grant: Grant, path: String): String {
         parts(grant, path)
@@ -164,7 +210,11 @@ internal object SafDocuments {
         .getMimeTypeFromExtension(name.substringAfterLast('.', "").lowercase(Locale.ROOT))
         ?: "application/octet-stream"
 
-    fun saveNewFile(directory: String, sourcePath: String, filename: String): String {
+    fun saveNewFile(directory: String, sourcePath: String, filename: String): String = mutation {
+        saveNewFileUncached(directory, sourcePath, filename)
+    }
+
+    private fun saveNewFileUncached(directory: String, sourcePath: String, filename: String): String {
         validName(filename)
         val source = File(sourcePath)
         if (!source.isFile) throw SafFailure(2, "Image source does not exist")
@@ -277,14 +327,14 @@ internal object SafDocuments {
                 val root = grant(path)
                 requireAccess(root)
                 when (op) {
-                    "stat" -> resolve(root, path)?.json(path)
+                    "stat" -> resolve(root, path, useIndex = true)?.json(path)
                         ?: JSONObject().put("type", "notFound").put("size", -1)
                     "parent" -> JSONObject().put("path", parentPath(root, path))
-                    "list" -> JSONObject().put("entries", JSONArray(children(root, required(root, path)).map {
+                    "list" -> JSONObject().put("entries", JSONArray(children(root, required(root, path, useIndex = true)).map {
                         it.json(path + "/" + it.name)
                     }))
-                    "create" -> create(root, path, operation.getBoolean("directory"), operation.optBoolean("recursive")).json(path)
-                    "delete" -> {
+                    "create" -> mutation { create(root, path, operation.getBoolean("directory"), operation.optBoolean("recursive")).json(path) }
+                    "delete" -> mutation {
                         requireAccess(root, write = true)
                         if (path == root.path) throw SafFailure(13, "Authorized roots cannot be deleted")
                         val document = required(root, path)
@@ -296,7 +346,7 @@ internal object SafDocuments {
                         if (!DocumentsContract.deleteDocument(io, document.uri)) throw SafFailure(5, "Provider refused document deletion")
                         JSONObject()
                     }
-                    "rename" -> {
+                    "rename" -> mutation {
                         requireAccess(root, write = true)
                         val target = validPath(operation.getString("target"))
                         val targetRoot = grant(target)
@@ -342,7 +392,8 @@ internal object SafDocuments {
         if (mode !in 0..4) throw SafFailure(22, "Invalid file mode")
         val root = grant(path)
         requireAccess(root, write = mode != 0, read = mode < 3)
-        val document = if (mode == 0) required(root, path) else create(root, path, false, false)
+        val document = if (mode == 0) required(root, path, useIndex = true)
+            else mutation { create(root, path, false, false) }
         if (document.directory) throw SafFailure(21, "Cannot open a directory as a file")
         val descriptor = io.openFileDescriptor(document.uri, when (mode) {
             0 -> "r"

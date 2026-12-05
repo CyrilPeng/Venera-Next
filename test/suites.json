@@ -340,6 +340,13 @@
       "ci": ".github/workflows/analyze.yml / android-jvm",
       "jvm_groups": [
         {
+          "test": "test/native/saf_directory_index_cache_test.kt",
+          "sources": [
+            "packages/venera_saf/android/src/main/kotlin/com/cyrilpeng/venera_saf/SafDirectoryIndexCache.kt"
+          ],
+          "main": "com.cyrilpeng.venera_saf.Saf_directory_index_cache_testKt"
+        },
+        {
           "test": "test/native/download_session_state_test.kt",
           "sources": [
             "android/app/src/main/kotlin/com/github/cyrilpeng/veneranext/DownloadSessionState.kt"

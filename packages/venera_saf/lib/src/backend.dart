@@ -5,23 +5,12 @@ import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 
+import '../paths.dart';
 import 'entities.dart';
 import 'native_backend.dart';
 import 'worker.dart';
 
-const safPrefix = 'android://';
-
-bool isSafPath(String path) => path.startsWith(safPrefix);
-
-String safPath(String path) {
-  if (!isSafPath(path) || path.contains('\u0000')) {
-    throw FileSystemException('Invalid document-provider path', path);
-  }
-  while (path.endsWith('/') && path.length > safPrefix.length) {
-    path = path.substring(0, path.length - 1);
-  }
-  return path;
-}
+export '../paths.dart';
 
 Never safUnsupported(String operation, String path) =>
     throw FileSystemException(
