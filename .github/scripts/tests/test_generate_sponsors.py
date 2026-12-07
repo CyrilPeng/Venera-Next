@@ -88,16 +88,23 @@ def _display_payload(*records: dict, baseline=None, hidden=()) -> dict:
 
 
 class GenerateSponsorsTest(unittest.TestCase):
-    def test_offline_sample_contains_the_same_four_pages_in_chapter_order(self):
-        with ZipFile(sponsors.STATIC_SITE_FILES["downloads/spring-ticket.cbz"]) as archive:
+    def test_offline_sample_rebuilds_the_same_archive_from_site_pages(self):
+        files = sponsors.build_static_site_files()
+        sample = files["downloads/spring-ticket.cbz"]
+        self.assertEqual(sponsors.build_static_site_files()["downloads/spring-ticket.cbz"], sample)
+        with ZipFile(BytesIO(sample)) as archive:
             self.assertIsNone(archive.testzip())
+            self.assertEqual({entry.date_time for entry in archive.infolist()}, {(2026, 11, 30, 0, 0, 0)})
             book = "春日车票/"
-            self.assertEqual(json.loads(archive.read(book + "metadata.json"))["title"], "春日车票")
-            self.assertTrue(archive.read(book + "cover.jpg").startswith(b"\xff\xd8"))
-            pages = sorted(name for name in archive.namelist() if name.endswith(".webp"))
-            self.assertEqual(pages, [f"{book}第 {chapter} 话/{page:02}.webp" for chapter in (1, 2) for page in (1, 2)])
+            metadata = json.loads(archive.read(book + "metadata.json"))
+            self.assertEqual(metadata, {"title": "春日车票", "author": "VeneraNext", "tags": []})
+            cover = (sponsors.SITE_SOURCE / "samples" / "spring-ticket-cover.jpg").read_bytes()
+            self.assertTrue(cover.startswith(b"\xff\xd8"))
+            self.assertEqual(archive.read(book + "cover.jpg"), cover)
+            pages = [f"{book}第 {chapter} 话/{page:02}.webp" for chapter in (1, 2) for page in (1, 2)]
+            self.assertEqual(archive.namelist(), [book + "metadata.json", book + "cover.jpg", *pages])
             for index, name in enumerate(pages, 1):
-                self.assertEqual(archive.read(name), sponsors.STATIC_SITE_FILES[f"assets/ticket-{index}.webp"].read_bytes())
+                self.assertEqual(archive.read(name), files[f"assets/ticket-{index}.webp"])
 
     def test_sections_follow_business_order(self) -> None:
         payload = {
@@ -361,7 +368,7 @@ class PrepareSponsorPagesTest(unittest.TestCase):
         return sponsors.render_public_json(self.sections(*records))
 
     def published_files(self, *records):
-        files = {name: path.read_bytes() for name, path in sponsors.STATIC_SITE_FILES.items()}
+        files = sponsors.build_static_site_files()
         sections = self.sections(*records)
         for lang, (prefix, _) in sponsors.LANGUAGES.items():
             files[prefix + "index.html"] = sponsors.render_home_html(lang).encode()
