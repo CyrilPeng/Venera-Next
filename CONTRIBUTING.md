@@ -68,6 +68,18 @@ git diff --check
 
 两份记录都按版本使用二级标题，按「新增」「改进」「修复」等变更类型使用三级标题。发版前合并同一功能的重复条目，概括本版实际交付的变化。
 
+## 二进制文件
+
+官网用到的图片、商店截图和应用图标随源码提交。生成的页面、示例 CBZ 和本地预览放在已忽略的 `build/`，由 Pages 或 Actions 预览分发。测试安装包使用 Actions 附件，正式安装包使用 GitHub Releases。构建需要大素材时，可在独立素材仓库发布固定版本，在主仓库记录版本、文件名和 SHA-256 供 Actions 校验。
+
+`Binary file guard` 会检查 PR 的每个新提交。新增或替换的二进制文件不得超过 2 MiB。安装包和归档无法通过检查，归档测试样本可放在 `test/fixtures/`、`packages/venera_native/test/fixtures/` 或 `spec/comic-subtitles/fixtures/`，每份至多 64 KiB。误提交的文件应从相关提交中移除，只在末尾再加一个删除提交仍会触发检查。
+
+提交后、推送前可以本地运行：
+
+```bash
+python .github/scripts/check_binary_files.py --base origin/main
+```
+
 ## Pull Request
 
 PR 描述应包含问题、方案、影响范围、测试命令和未验证的平台。涉及数据迁移、发布流程或依赖升级时，必须明确回滚方式。

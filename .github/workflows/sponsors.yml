@@ -196,6 +196,7 @@ jobs:
     timeout-minutes: 5
     permissions:
       contents: write
+      checks: write
     steps:
       - uses: actions/checkout@v7
         if: needs.sync.outputs.repo_changed == 'true'
@@ -208,6 +209,8 @@ jobs:
           path: ${{ runner.temp }}/sponsor-repo-updates
       - name: 更新旧版快照或 README 鸣谢
         if: needs.sync.outputs.repo_changed == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           updates="$RUNNER_TEMP/sponsor-repo-updates"
           for file in sponsors.json README.md README.en.md README.de.md README.ja.md; do
@@ -219,7 +222,7 @@ jobs:
           if ! git diff --staged --quiet; then
             git -c user.name='GitHub Action' -c user.email='action@github.com' \
               commit -m "chore(sponsors): 更新赞助兼容快照或鸣谢"
-            git push origin HEAD:refs/heads/main
+            bash .github/scripts/push_checked_commit.sh refs/heads/main
           fi
       - name: 刷新旧版名单 CDN 缓存
         if: inputs.allow_removal || inputs.refresh_compatibility || needs.sync.outputs.repo_changed == 'true'
