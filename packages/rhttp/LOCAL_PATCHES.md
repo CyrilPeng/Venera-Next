@@ -204,6 +204,22 @@ change; the existing dependency graph, Rust/bridge pins and HTTP settings stay
 the same. Fresh native builds and platform checks validate the updated lock.
 No vulnerability exclusion is added.
 
+## JSON validation security update (2026-12-07)
+
+The complete-lockfile CI audit reported
+[RUSTSEC-2026-0649](https://rustsec.org/advisories/RUSTSEC-2026-0649.html)
+in `serde_json` 1.0.145. Deserializing `RawValue` from an untrusted map can
+bypass JSON validation. The precise Cargo update selects the first patched
+version, `serde_json` 1.0.157 (MIT OR Apache-2.0), and its new floating-point
+formatting dependency, `zmij` 1.0.23 (MIT). Their crates.io checksums match
+the published registry metadata, and both require Rust 1.71 or newer.
+
+The other locked packages, direct dependency declarations, generated bridge,
+callback-drain patch, Rust 1.92.0 toolchain and libc 0.2.189 iOS compatibility
+pin are retained. Validation uses the complete RustSec audit and the existing
+native callback, Flutter network, iOS compatibility and platform CI checks
+with libraries compiled from this commit. No vulnerability exclusion is added.
+
 ## Building the patched source
 
 Windows/Linux CMake, Android Gradle and iOS/macOS pod scripts all invoke the
