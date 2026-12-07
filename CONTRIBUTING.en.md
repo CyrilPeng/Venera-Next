@@ -68,6 +68,18 @@ Update the relevant record before committing. Describe features, user-visible fi
 
 Use level-two version headings in both files, with level-three headings such as Added, Improved, and Fixed. Consolidate overlapping entries before release and summarize the changes the version delivers.
 
+## Binary files
+
+Keep website images, store screenshots, and app icons with their source code. Write generated pages, sample CBZ files, and local previews to the ignored `build/` directory for Pages deployment or Actions previews. Use Actions artifacts for test installers and GitHub Releases for official installers. If builds need large source assets, publish them in a separate assets repository and pin their versions, filenames, and SHA-256 digests for Actions to verify.
+
+`Binary file guard` checks every commit introduced by a pull request. New or replaced binaries must be at most 2 MiB. Installers and archives fail the check. Archive fixtures up to 64 KiB may be committed under `test/fixtures/`, `packages/venera_native/test/fixtures/`, or `spec/comic-subtitles/fixtures/`. Remove an accidentally committed file from the commits that introduced it. A later deletion still leaves the earlier commit visible to the check.
+
+Run the same check locally after committing and before pushing.
+
+```bash
+python .github/scripts/check_binary_files.py --base origin/main
+```
+
 ## Pull Requests
 
 Describe the problem, approach, affected areas, test commands, and unverified platforms. Data migrations, release changes, and dependency upgrades must include a rollback path.

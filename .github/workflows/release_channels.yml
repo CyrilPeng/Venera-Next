@@ -49,6 +49,7 @@ jobs:
     secrets: inherit
     permissions:
       contents: write
+      checks: write
       pages: write
       id-token: write
 
