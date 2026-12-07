@@ -52,6 +52,7 @@ class NaviPane extends StatefulWidget {
     this.onPageChanged,
     required this.observer,
     required this.navigatorKey,
+    this.pageOwnsAppBar = false,
     super.key,
   });
 
@@ -68,6 +69,9 @@ class NaviPane extends StatefulWidget {
   final NaviObserver observer;
 
   final GlobalKey<NavigatorState> navigatorKey;
+
+  /// A root page can place its selector in its own fixed toolbar.
+  final bool pageOwnsAppBar;
 
   @override
   State<NaviPane> createState() => NaviPaneState();
@@ -795,13 +799,14 @@ class _NaviMainViewState extends State<_NaviMainView> {
   @override
   Widget build(BuildContext context) {
     var shouldShowAppBar = state.controller.value < 2;
+    final showTop = shouldShowAppBar && !state.widget.pageOwnsAppBar;
     return Column(
       children: [
-        if (shouldShowAppBar) state.buildTop().paddingTop(context.padding.top),
+        if (showTop) state.buildTop().paddingTop(context.padding.top),
         Expanded(
           child: MediaQuery.removePadding(
             context: context,
-            removeTop: shouldShowAppBar,
+            removeTop: showTop,
             child: AnimatedSwitcher(
               duration: fastAnimationDuration,
               child: state.buildMainViewContent(),

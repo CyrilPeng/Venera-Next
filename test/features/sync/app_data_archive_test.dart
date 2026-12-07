@@ -31,6 +31,9 @@ void main() {
       File(
         '${source.path}/comic_source/source.js',
       ).writeAsStringSync('// source');
+      File('${source.path}/implicitData.json').writeAsStringSync(
+        '{"discoveryPageSwitching":{"version":1,"explore":"tabs"}}',
+      );
       await AppDataArchive.create(
         dataPath: source.path,
         cachePath: cache.path,
@@ -40,6 +43,7 @@ void main() {
       expect(cache.listSync(), isEmpty);
       final extracted = '${root.path}/extracted';
       await AppDataArchive.extract(output, extracted);
+      expect(File('$extracted/implicitData.json').existsSync(), isFalse);
       expect(jsonDecode(File('$extracted/appdata.json').readAsStringSync()), {
         'settings': {'language': 'en-US'},
       });
