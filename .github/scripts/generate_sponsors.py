@@ -18,11 +18,13 @@ import time
 from collections import Counter
 from dataclasses import dataclass
 from datetime import date, datetime, timezone
+from io import BytesIO
 from pathlib import Path
 from string import Template
 from urllib.error import HTTPError
 from urllib.parse import urlparse
 from urllib.request import Request, urlopen
+from zipfile import ZipFile, ZipInfo
 
 from sponsor_identity_state import STATE_FILENAME, open_state, validate_accounts, validate_keys
 from sponsor_acknowledgements import (
@@ -67,7 +69,6 @@ STATIC_SITE_FILES = {
         "assets/demo-2.webp",
         "assets/demo-3.webp",
         "assets/demo-4.webp",
-        "downloads/spring-ticket.cbz",
     )
 } | {"assets/icon.svg": ROOT / "assets" / "Venera-Next.svg"}
 README_LABELS = {
@@ -632,6 +633,29 @@ def _read_published_file(filename: str, *, allow_missing: bool = False) -> bytes
         raise
 
 
+def build_static_site_files() -> dict[str, bytes]:
+    files = {name: path.read_bytes() for name, path in STATIC_SITE_FILES.items()}
+    title = "春日车票"
+    metadata = {"title": title, "author": "VeneraNext", "tags": []}
+    entries = {
+        "metadata.json": json.dumps(metadata, ensure_ascii=False).encode("utf-8"),
+        "cover.jpg": (SITE_SOURCE / "samples" / "spring-ticket-cover.jpg").read_bytes(),
+        "第 1 话/01.webp": files["assets/ticket-1.webp"],
+        "第 1 话/02.webp": files["assets/ticket-2.webp"],
+        "第 2 话/01.webp": files["assets/ticket-3.webp"],
+        "第 2 话/02.webp": files["assets/ticket-4.webp"],
+    }
+    buffer = BytesIO()
+    with ZipFile(buffer, "w") as archive:
+        for name, content in entries.items():
+            # Preserve the original archive headers across repeat builds and hosts.
+            member = ZipInfo(f"{title}/{name}", date_time=(2026, 11, 30, 0, 0, 0))
+            member.create_system = 0
+            archive.writestr(member, content)
+    files["downloads/spring-ticket.cbz"] = buffer.getvalue()
+    return files
+
+
 def main(argv: list[str] | None = None) -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--source", type=Path, required=True)
@@ -778,7 +802,7 @@ def main(argv: list[str] | None = None) -> None:
     if refresh_legacy and legacy_json != catalog_json:
         repo_updates[LEGACY_PATH.name] = catalog_json
 
-    site_files = {name: path.read_bytes() for name, path in STATIC_SITE_FILES.items()}
+    site_files = build_static_site_files()
     site_files.update(state_files)
     site_files["sponsors-v3.json"] = render_display_json(sections).encode("utf-8")
     if latest_catalog is None:
