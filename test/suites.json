@@ -48,6 +48,7 @@
         "test/components/context_menu_test.dart",
         "test/components/application_update_prompt_test.dart",
         "test/components/select_layout_test.dart",
+        "test/features/discovery/discovery_pages_test.dart",
         "test/foundation/application_update_service_test.dart",
         "test/foundation/harmonyos_test.dart",
         "test/features/settings/sponsors_test.dart",

@@ -124,8 +124,10 @@ def build(flutter_sdk):
         run_logged(["cmake", "--build", host, "--parallel", "2"], "full-app-host-build")
         previous_path = os.environ.get("LD_LIBRARY_PATH", "")
         previous_required = os.environ.get("VENERA_REQUIRE_NATIVE_TEST_LIBRARIES")
+        previous_fixture_assets = os.environ.get("VENERA_DISCOVERY_FIXTURE_ASSETS")
         os.environ["LD_LIBRARY_PATH"] = str(host / "lib") + (":" + previous_path if previous_path else "")
         os.environ["VENERA_REQUIRE_NATIVE_TEST_LIBRARIES"] = "1"
+        os.environ["VENERA_DISCOVERY_FIXTURE_ASSETS"] = str(ROOT / "site/assets")
         try:
             tests = host_tests()
             command = [str(flutter), "test", "--no-pub", "--concurrency", "2", "--machine", *tests]
@@ -143,6 +145,10 @@ def build(flutter_sdk):
                 os.environ.pop("VENERA_REQUIRE_NATIVE_TEST_LIBRARIES", None)
             else:
                 os.environ["VENERA_REQUIRE_NATIVE_TEST_LIBRARIES"] = previous_required
+            if previous_fixture_assets is None:
+                os.environ.pop("VENERA_DISCOVERY_FIXTURE_ASSETS", None)
+            else:
+                os.environ["VENERA_DISCOVERY_FIXTURE_ASSETS"] = previous_fixture_assets
         run_logged([flutter, "build", "hap", "--release", "--no-codesign", "--target-platform", "ohos-arm64", "--no-pub", "--target", "lib/main.dart",
                     "--build-name", metadata["hap_version_name"], "--build-number", str(metadata["version_code"])], "full-app-build", PROJECT)
         check_real_source(metadata)

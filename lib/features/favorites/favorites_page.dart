@@ -1,4 +1,6 @@
 import 'package:venera_next/features/favorites/favorites_scope.dart';
+import 'package:venera_next/components/discovery_options.dart';
+import 'package:venera_next/routing/discovery_toolbar.dart';
 import 'dart:math';
 import 'dart:async';
 
@@ -94,42 +96,47 @@ class _FavoritesPageState extends SettingsSaveState<FavoritesPage> {
     return protectSettings(
       Column(
         children: [
+          const DiscoveryToolbar(section: DiscoverySection.favorites),
           // Folder selection is an implicit preference. A transient save row
           // shifts both panes; only failures need an inline retry affordance.
           if (hasSettingsSaveError) settingsSaveStatus,
           Expanded(
-            child: IconTheme(
-              data: IconThemeData(
-                color: Theme.of(context).colorScheme.secondary,
-              ),
-              child: Stack(
-                children: [
-                  AnimatedPositioned(
-                    left: context.width <= favoritesTwoPanelChangeWidth
-                        ? -_kLeftBarWidth
-                        : 0,
-                    top: 0,
-                    bottom: 0,
-                    duration: const Duration(milliseconds: 200),
-                    child: FavoritesFolderSidebar(
-                      selectedFolder: folder,
-                      isNetworkSelected: isNetwork,
-                      onFolderSelected: setFolder,
-                      onFolderListReady: (list) {
-                        folderList = list;
-                      },
-                    ).fixWidth(_kLeftBarWidth),
-                  ),
-                  Positioned(
-                    top: 0,
-                    left: context.width <= favoritesTwoPanelChangeWidth
-                        ? 0
-                        : _kLeftBarWidth,
-                    right: 0,
-                    bottom: 0,
-                    child: buildBody(),
-                  ),
-                ],
+            child: MediaQuery.removePadding(
+              context: context,
+              removeTop: true,
+              child: IconTheme(
+                data: IconThemeData(
+                  color: Theme.of(context).colorScheme.secondary,
+                ),
+                child: Stack(
+                  children: [
+                    AnimatedPositioned(
+                      left: context.width <= favoritesTwoPanelChangeWidth
+                          ? -_kLeftBarWidth
+                          : 0,
+                      top: 0,
+                      bottom: 0,
+                      duration: const Duration(milliseconds: 200),
+                      child: FavoritesFolderSidebar(
+                        selectedFolder: folder,
+                        isNetworkSelected: isNetwork,
+                        onFolderSelected: setFolder,
+                        onFolderListReady: (list) {
+                          folderList = list;
+                        },
+                      ).fixWidth(_kLeftBarWidth),
+                    ),
+                    Positioned(
+                      top: 0,
+                      left: context.width <= favoritesTwoPanelChangeWidth
+                          ? 0
+                          : _kLeftBarWidth,
+                      right: 0,
+                      bottom: 0,
+                      child: buildBody(),
+                    ),
+                  ],
+                ),
               ),
             ),
           ),

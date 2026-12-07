@@ -69,6 +69,7 @@ class _MainPageState extends State<MainPage> {
       initialPage: index,
       observer: _observer,
       navigatorKey: _navigatorKey!,
+      pageOwnsAppBar: index != 0,
       paneItems: [
         PaneItemEntry(
           label: 'Home'.tl,
