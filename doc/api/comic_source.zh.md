@@ -237,7 +237,8 @@ onImageLoad: (imageKey, comicId, epId) => ({
 - `comic.onImageLoad` 可以异步返回配置；**`comic.onThumbnailLoad` 当前必须同步返回配置**，不能声明为 `async`。
 - 封面/缩略图不自动继承正文请求头，需单独实现 `onThumbnailLoad`。
 - `onResponse(bytes)` 处理响应字节；`modifyImage` 是另一个引擎中执行的图片处理脚本字符串。
-- `onLoadFailed()` 只用于正文图片的有限失败恢复，返回新的加载配置；缩略图不支持它和 `modifyImage`。
+- `onLoadFailed()` 用于正文图片与缩略图的有限失败恢复，返回新的加载配置；缩略图不支持 `modifyImage`。
+- 缩略图失败恢复为未发布版本新增能力。每次缩略图下载或封面刷新最多追加两次恢复；返回新配置时可继续带上 `onLoadFailed`，返回 `null` 或非配置结果则停止本轮恢复。它处理下载及 `onResponse` 阶段的失败，不包含后续 Flutter 解码错误。取消、资源收尾及缓存写入失败不调用此钩子。
 - `comic.loadThumbnails(id, next)` 返回 `{thumbnails: string[], next}`，与负责请求配置的 `onThumbnailLoad` 不是同一个接口。裁剪缩略图可使用 `url@x=起点-终点&y=起点-终点`。
 
 扩展只提供图片信息，让应用负责下载、缓存和预加载；不要在详情加载时把整本漫画下载进内存。

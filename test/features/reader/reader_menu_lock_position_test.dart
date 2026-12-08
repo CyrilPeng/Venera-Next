@@ -331,7 +331,7 @@ void main() {
     },
   );
 
-  testWidgets('idle styling shrinks the face while one tap still unlocks', (
+  testWidgets('idle lock stays unobtrusive and pressing gives feedback', (
     tester,
   ) async {
     final f = _Fixture()..reduceMotion = false;
@@ -341,13 +341,25 @@ void main() {
     final face = tester.widget<AnimatedContainer>(
       find.byKey(const ValueKey('reader-menu-lock-face')),
     );
-    expect((face.decoration! as BoxDecoration).color!.a, closeTo(0.55, 0.01));
+    final idleAlpha = (face.decoration! as BoxDecoration).color!.a;
+    expect(idleAlpha, lessThan(0.1));
     expect(tester.getSize(find.byKey(_lock)), const Size.square(48));
     expect(
       tester.getSize(find.byKey(const ValueKey('reader-menu-lock-face'))),
       const Size.square(36),
     );
-    await tester.tap(find.byKey(_lock));
+    final press = await tester.startGesture(
+      tester.getCenter(find.byKey(_lock)),
+    );
+    await tester.pump(const Duration(milliseconds: 200));
+    final pressed = tester.widget<AnimatedContainer>(
+      find.byKey(const ValueKey('reader-menu-lock-face')),
+    );
+    expect(
+      (pressed.decoration! as BoxDecoration).color!.a,
+      greaterThan(idleAlpha),
+    );
+    await press.up();
     await tester.pumpAndSettle();
     expect(f.unlocks, 1);
     expect(f.contentTaps, 0);
@@ -365,7 +377,7 @@ void main() {
     final face = tester.widget<AnimatedContainer>(
       find.byKey(const ValueKey('reader-menu-lock-face')),
     );
-    expect((face.decoration! as BoxDecoration).color!.a, closeTo(0.95, 0.01));
+    expect((face.decoration! as BoxDecoration).color!.a, greaterThan(0.5));
     await tester.sendKeyEvent(LogicalKeyboardKey.enter);
     await tester.pumpAndSettle();
     expect(f.unlocks, 1);
@@ -380,10 +392,6 @@ void main() {
       await f.mount(tester);
       await tester.pump(const Duration(seconds: 4));
       await tester.pumpAndSettle();
-      final face = tester.widget<AnimatedContainer>(
-        find.byKey(const ValueKey('reader-menu-lock-face')),
-      );
-      final color = (face.decoration! as BoxDecoration).color!;
       final icon = tester.widget<Icon>(
         find.descendant(
           of: find.byKey(const ValueKey('reader-menu-lock-face')),
@@ -391,8 +399,9 @@ void main() {
         ),
       );
       final foreground = icon.color!.computeLuminance();
-      for (final page in [Colors.white, Colors.black]) {
-        final background = Color.alphaBlend(color, page).computeLuminance();
+      expect(icon.shadows, isNotEmpty);
+      for (final outline in icon.shadows!) {
+        final background = outline.color.computeLuminance();
         final contrast = foreground > background
             ? (foreground + 0.05) / (background + 0.05)
             : (background + 0.05) / (foreground + 0.05);

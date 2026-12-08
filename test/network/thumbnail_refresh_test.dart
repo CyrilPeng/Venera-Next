@@ -42,6 +42,20 @@ class _Transform extends JSInvokable {
   }
 }
 
+class _Recovery extends JSInvokable {
+  _Recovery(this.callback);
+  final dynamic Function() callback;
+  int calls = 0, disposals = 0;
+  @override
+  dynamic invoke(List args, [dynamic thisVal]) {
+    calls++;
+    return callback();
+  }
+
+  @override
+  void destroy() => disposals++;
+}
+
 class _GatedClient extends ImageHttpClient {
   _GatedClient(super.dio, this.entered, this.finish);
   final Completer<void> entered;
@@ -59,6 +73,89 @@ void main() {
 
   ImageHttpClient client(BaseOptions options, _Adapter adapter) =>
       ImageHttpClient(Dio(options)..httpClientAdapter = adapter);
+
+  test(
+    'refresh recovery requests fresh bytes instead of reusing old validators',
+    () async {
+      final adapter = _Adapter(
+        (request) => ResponseBody.fromBytes(
+          request.headers.containsKey('If-None-Match') ? [] : [1, 2, 3],
+          200,
+          headers: {
+            'etag': ['"cover-a"'],
+          },
+        ),
+      );
+      final scope = RequestScope();
+      addTearDown(scope.dispose);
+      const url = 'https://source.invalid/cover.png';
+      final first = await ImageDownloader.refreshThumbnail(
+        url,
+        'source',
+        'comic',
+        scope,
+        createClient: (options) => client(options, adapter),
+      );
+      final recover = _Recovery(() => {'url': url});
+      ImageDownloader.configureSourceImageLoading(
+        thumbnailLoadingConfig: (_, _) => {'onLoadFailed': recover},
+      );
+      final second = await ImageDownloader.refreshThumbnail(
+        url,
+        'source',
+        'comic',
+        scope,
+        validators: first.validators,
+        cachedBytes: first.bytes,
+        createClient: (options) => client(options, adapter),
+      );
+      expect(adapter.requests[1].headers['If-None-Match'], '"cover-a"');
+      expect(adapter.requests[2].headers.containsKey('If-None-Match'), isFalse);
+      expect(second.bytes, [1, 2, 3]);
+      expect(second.notModified, isFalse);
+      expect([recover.calls, recover.disposals], [1, 1]);
+    },
+  );
+
+  test(
+    'refresh waits for failed request cleanup before invoking recovery',
+    () async {
+      final entered = Completer<void>();
+      final finish = Completer<void>();
+      final adapter = _Adapter(
+        (request) => ResponseBody.fromBytes(
+          request.uri.path == '/empty' ? [] : [4, 5, 6],
+          200,
+        ),
+      );
+      final recover = _Recovery(() => {'url': 'https://source.invalid/ok'});
+      ImageDownloader.configureSourceImageLoading(
+        thumbnailLoadingConfig: (_, _) => {'onLoadFailed': recover},
+      );
+      var clients = 0;
+      final scope = RequestScope();
+      addTearDown(scope.dispose);
+      final loading = ImageDownloader.refreshThumbnail(
+        'https://source.invalid/empty',
+        'source',
+        'comic',
+        scope,
+        createClient: (options) {
+          final dio = Dio(options)..httpClientAdapter = adapter;
+          return clients++ == 0
+              ? _GatedClient(dio, entered, finish)
+              : ImageHttpClient(dio);
+        },
+      );
+      await entered.future;
+      expect(recover.calls, 0);
+      expect(adapter.requests, hasLength(1));
+      finish.complete();
+      expect((await loading).bytes, [4, 5, 6]);
+      expect(adapter.requests, hasLength(2));
+      expect([recover.calls, recover.disposals], [1, 1]);
+    },
+  );
 
   test(
     '304 retains cached bytes, source headers and the original signed URL',

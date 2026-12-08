@@ -166,9 +166,22 @@ Convert.hexEncode(Convert.sha256(Convert.encodeUtf8("example")))
 | `method?: string`、`data?`、`headers?: object` | 请求方法（默认 GET）、请求体、请求头 |
 | `onResponse(bytes)` | 同步或异步返回处理后的图片字节；正文、缩略图均支持 |
 | `modifyImage?: string` | 定义 `function modifyImage(image)` 的脚本字符串，返回 Image；仅正文 |
-| `onLoadFailed()` | 同步或异步返回新配置，用于有限重试；仅正文 |
+| `onLoadFailed()` | 同步或异步返回新配置，用于正文与缩略图的有限失败恢复 |
 
 图片解码前可用 `onResponse` 做字节转换；解码后的图像重排使用 `modifyImage`。它在独立引擎运行，不能捕获源实例或主引擎闭包。`Image` API 只应在这个图片处理上下文使用。
+
+缩略图恢复目前属于未发布更新。每次下载或封面刷新最多追加两次恢复，间接封面地址共用此预算；返回 `null` 或无效配置后停止本轮源恢复。新配置需要继续恢复时，应再次包含 `onLoadFailed`。该钩子在下载或字节处理失败后调用，不用于 Flutter 后续解码、取消、资源释放或缓存写入错误。
+
+```javascript
+onThumbnailLoad(url) {
+  return {
+    url,
+    onLoadFailed() {
+      return { url: "https://backup.example.invalid/cover.jpg" };
+    }
+  };
+}
+```
 
 | Image API | 功能 |
 |---|---|

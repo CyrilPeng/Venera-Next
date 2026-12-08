@@ -1129,7 +1129,7 @@ function Comment({userName, avatar, content, time, replyCount, id, isLiked, scor
  *  A js script string.
  *  The script will be executed in a new Isolate.
  *  A function named `modifyImage` should be defined in the script, which receives an [Image] as the only argument, and returns an [Image]..
- * @param onLoadFailed {(() => ImageLoadingConfig)?} - called when the image loading failed
+ * @param onLoadFailed {(() => (ImageLoadingConfig | Promise<ImageLoadingConfig | null> | null))?} - bounded recovery after body-image or thumbnail download/byte-processing failure
  * @constructor
  * @since 1.0.5
  *

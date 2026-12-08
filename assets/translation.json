@@ -1,5 +1,10 @@
 {
   "zh_CN": {
+    "Updating archive list": "正在更新归档列表",
+    "Selected archive files changed. Please select them again.": "所选归档文件已发生变化，请重新选择。",
+    "Refresh failed. Showing the last loaded archive list.": "刷新失败，当前显示上次获取的归档列表。",
+    "Archive list changed. Please refresh.": "归档列表已发生变化，请重新刷新。",
+    "WebDAV archive configuration changed. Please refresh.": "WebDAV 归档配置已更改，请重新刷新列表。",
     "Manage and sort": "管理与排序",
     "Page switching": "页面切换方式",
     "Dropdown list": "下拉列表",
@@ -1190,6 +1195,11 @@
     "Nicknames: @count": "共 @count 个昵称"
   },
   "zh_TW": {
+    "Updating archive list": "正在更新歸檔清單",
+    "Selected archive files changed. Please select them again.": "所選歸檔檔案已發生變化，請重新選取。",
+    "Refresh failed. Showing the last loaded archive list.": "重新整理失敗，目前顯示上次取得的歸檔清單。",
+    "Archive list changed. Please refresh.": "歸檔清單已發生變化，請重新整理。",
+    "WebDAV archive configuration changed. Please refresh.": "WebDAV 歸檔設定已變更，請重新整理清單。",
     "Manage and sort": "管理與排序",
     "Page switching": "頁面切換方式",
     "Dropdown list": "下拉清單",
@@ -2380,6 +2390,11 @@
     "Nicknames: @count": "共 @count 個暱稱"
   },
   "de_DE": {
+    "Updating archive list": "Archivliste wird aktualisiert",
+    "Selected archive files changed. Please select them again.": "Die ausgewählten Archivdateien haben sich geändert. Bitte erneut auswählen.",
+    "Refresh failed. Showing the last loaded archive list.": "Aktualisierung fehlgeschlagen. Die zuletzt geladene Archivliste wird angezeigt.",
+    "Archive list changed. Please refresh.": "Die Archivliste hat sich geändert. Bitte aktualisieren.",
+    "WebDAV archive configuration changed. Please refresh.": "Die WebDAV-Archivkonfiguration hat sich geändert. Bitte die Liste aktualisieren.",
     "Manage and sort": "Verwalten und sortieren",
     "Page switching": "Seitenwechsel",
     "Dropdown list": "Auswahlliste",
@@ -3570,6 +3585,11 @@
     "Nicknames: @count": "@count Nicknames"
   },
   "ja_JP": {
+    "Updating archive list": "アーカイブ一覧を更新中",
+    "Selected archive files changed. Please select them again.": "選択したアーカイブが変更されました。もう一度選択してください。",
+    "Refresh failed. Showing the last loaded archive list.": "更新できませんでした。前回取得したアーカイブ一覧を表示しています。",
+    "Archive list changed. Please refresh.": "アーカイブ一覧が変更されました。再読み込みしてください。",
+    "WebDAV archive configuration changed. Please refresh.": "WebDAV のアーカイブ設定が変更されました。一覧を再読み込みしてください。",
     "Manage and sort": "管理と並べ替え",
     "Page switching": "ページの切り替え方法",
     "Dropdown list": "ドロップダウン",
