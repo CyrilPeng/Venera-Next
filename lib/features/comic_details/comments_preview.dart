@@ -168,8 +168,8 @@ class _CommentWidget extends StatelessWidget {
           ),
           const SizedBox(height: 4),
           Expanded(
-            child: RichCommentContent(
-              text: comment.content,
+            child: CommentContent.source(
+              body: comment.body,
               showImages: false,
             ).fixWidth(324),
           ),

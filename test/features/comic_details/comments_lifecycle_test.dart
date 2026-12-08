@@ -2,6 +2,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:venera_next/components/loading.dart';
+import 'package:venera_next/components/rich_comment_content.dart';
 import 'package:venera_next/features/comic_details/comments_page.dart';
 import 'package:venera_next/features/reader/chapter_comments.dart';
 import 'package:venera_next/features/comic_source/comic_source.dart';
@@ -9,6 +10,7 @@ import 'package:venera_next/foundation/appdata.dart';
 import 'package:venera_next/foundation/log.dart';
 import 'package:venera_next/foundation/res.dart';
 import 'package:venera_next/foundation/image_work.dart';
+import 'package:venera_next/foundation/translations.dart';
 import 'package:venera_next/features/reader/comments_controller.dart';
 
 class _Source extends Fake implements ComicSource {
@@ -71,6 +73,38 @@ void main() {
       appdata.settings['blockedCommentWords'] = words;
     });
   });
+
+  test(
+    'user keyword filters inspect structured text including hidden spoilers, not image URLs',
+    () {
+      appdata.settings['blockedCommentWords'] = ['blocked'];
+      Comment structured(List<Object?> blocks) =>
+          Comment.fromJson({'userName': 'Reader', 'content': blocks});
+      expect(
+        shouldBlockComment(
+          structured([
+            {
+              'type': 'spoiler',
+              'children': [
+                {'type': 'text', 'text': 'Blocked secret'},
+              ],
+            },
+          ]),
+        ),
+        isTrue,
+      );
+      expect(
+        shouldBlockComment(
+          structured([
+            {'type': 'text', 'text': 'Visible'},
+            {'type': 'image', 'url': 'https://example.test/blocked.png'},
+          ]),
+        ),
+        isFalse,
+      );
+      expect(shouldBlockComment(comment('<b>Blocked legacy text</b>')), isTrue);
+    },
+  );
   for (final kind in ['comic', 'chapter', 'embedded']) {
     Widget page(_Source source) => switch (kind) {
       'comic' => CommentsPage(
@@ -95,6 +129,46 @@ void main() {
     };
     Future<void> show(WidgetTester tester, _Source source) =>
         tester.pumpWidget(MaterialApp(home: Scaffold(body: page(source))));
+
+    testWidgets(
+      '$kind renders source blocks literally and keeps spoilers hidden',
+      (tester) async {
+        final source = _Source()
+          ..load = (_) async => Res([
+            Comment.fromJson({
+              'id': 'structured',
+              'userName': 'Reader',
+              'content': [
+                {'type': 'text', 'text': '<b>Literal source text</b>'},
+                {
+                  'type': 'spoiler',
+                  'children': [
+                    {'type': 'text', 'text': 'Hidden source text'},
+                  ],
+                },
+              ],
+            }),
+          ], subData: 1);
+        await show(tester, source);
+        await tester.pumpAndSettle();
+        expect(find.byType(CommentContent), findsOneWidget);
+        expect(
+          find.text('<b>Literal source text</b>', findRichText: true),
+          findsWidgets,
+        );
+        expect(
+          find.text('Hidden source text', findRichText: true),
+          findsNothing,
+        );
+        await tester.tap(find.text('Show spoiler'.tl));
+        await tester.pumpAndSettle();
+        expect(
+          find.text('Hidden source text', findRichText: true),
+          findsWidgets,
+        );
+        expect(tester.takeException(), isNull);
+      },
+    );
 
     if (kind != 'comic') {
       testWidgets('$kind loads beyond a fully blocked first page', (

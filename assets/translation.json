@@ -1,5 +1,8 @@
 {
   "zh_CN": {
+    "Show spoiler": "显示剧透内容",
+    "Hide spoiler": "隐藏剧透内容",
+    "Comment image": "评论图片",
     "Updating archive list": "正在更新归档列表",
     "Selected archive files changed. Please select them again.": "所选归档文件已发生变化，请重新选择。",
     "Refresh failed. Showing the last loaded archive list.": "刷新失败，当前显示上次获取的归档列表。",
@@ -1195,6 +1198,9 @@
     "Nicknames: @count": "共 @count 个昵称"
   },
   "zh_TW": {
+    "Show spoiler": "顯示劇透內容",
+    "Hide spoiler": "隱藏劇透內容",
+    "Comment image": "評論圖片",
     "Updating archive list": "正在更新歸檔清單",
     "Selected archive files changed. Please select them again.": "所選歸檔檔案已發生變化，請重新選取。",
     "Refresh failed. Showing the last loaded archive list.": "重新整理失敗，目前顯示上次取得的歸檔清單。",
@@ -2390,6 +2396,9 @@
     "Nicknames: @count": "共 @count 個暱稱"
   },
   "de_DE": {
+    "Show spoiler": "Spoiler anzeigen",
+    "Hide spoiler": "Spoiler ausblenden",
+    "Comment image": "Kommentarbild",
     "Updating archive list": "Archivliste wird aktualisiert",
     "Selected archive files changed. Please select them again.": "Die ausgewählten Archivdateien haben sich geändert. Bitte erneut auswählen.",
     "Refresh failed. Showing the last loaded archive list.": "Aktualisierung fehlgeschlagen. Die zuletzt geladene Archivliste wird angezeigt.",
@@ -3585,6 +3594,9 @@
     "Nicknames: @count": "@count Nicknames"
   },
   "ja_JP": {
+    "Show spoiler": "ネタバレを表示",
+    "Hide spoiler": "ネタバレを隠す",
+    "Comment image": "コメント画像",
     "Updating archive list": "アーカイブ一覧を更新中",
     "Selected archive files changed. Please select them again.": "選択したアーカイブが変更されました。もう一度選択してください。",
     "Refresh failed. Showing the last loaded archive list.": "更新できませんでした。前回取得したアーカイブ一覧を表示しています。",

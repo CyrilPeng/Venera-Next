@@ -1053,7 +1053,7 @@ function Comic({id, title, subtitle, subTitle, cover, tags, description, maxPage
  * @param cover {string}
  * @param description {string?}
  * @param tags {Map<string, string[]> | {} | null | undefined}
- * @param chapters {Map<string, string> | {} | null | undefined} - key: chapter id, value: chapter title
+ * @param chapters {Object | SourceChapter[] | SourceChapterGroup[] | null | undefined} - ordered arrays preserve source IDs and order; legacy chapter maps remain supported
  * @param isFavorite {boolean | null | undefined} - favorite status.
  * @param subId {string?} - a param which is passed to comments api
  * @param thumbnails {string[]?} - for multiple page thumbnails, set this to null, and use `loadThumbnails` api to load thumbnails
@@ -1094,10 +1094,17 @@ function ComicDetails({title, subtitle, subTitle, cover, description, tags, chap
 }
 
 /**
- * Create a comment object
+ * @typedef {{id: string, title: string}} SourceChapter
+ * @typedef {{title: string, chapters: SourceChapter[]}} SourceChapterGroup
+ * @typedef {{type: "text", text: string, link?: string} | {type: "image", url: string, link?: string, alt?: string} | {type: "break"} | {type: "spoiler", children: SourceCommentBlock[]}} SourceCommentBlock
+ */
+
+/**
+ * Create a comment object. Structured blocks are displayed in source order;
+ * legacy strings retain the existing markup parser.
  * @param userName {string}
  * @param avatar {string?}
- * @param content {string}
+ * @param content {string | SourceCommentBlock[]}
  * @param time {string?}
  * @param replyCount {number?}
  * @param id {string?}

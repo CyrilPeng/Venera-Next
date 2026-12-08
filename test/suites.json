@@ -20,6 +20,7 @@
         "windows"
       ],
       "include": [
+        "test/components/structured_comment_content_test.dart",
         "test/**/*windows*_test.dart",
         "test/foundation/native_codecs_test.dart",
         "test/foundation/image_processing_native_test.dart",
@@ -45,6 +46,11 @@
         "linux"
       ],
       "include": [
+        "test/components/structured_comment_content_test.dart",
+        "test/foundation/comment_body_test.dart",
+        "test/features/comic_source/ordered_chapters_test.dart",
+        "test/features/comic_source/source_comments_completion_test.dart",
+        "test/features/comic_source/source_comic_completion_test.dart",
         "test/components/context_menu_test.dart",
         "test/components/application_update_prompt_test.dart",
         "test/components/select_layout_test.dart",
