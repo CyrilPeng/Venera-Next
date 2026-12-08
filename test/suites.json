@@ -20,6 +20,7 @@
         "windows"
       ],
       "include": [
+        "test/components/navigation_bar_insets_test.dart",
         "test/components/structured_comment_content_test.dart",
         "test/**/*windows*_test.dart",
         "test/foundation/native_codecs_test.dart",
@@ -46,6 +47,7 @@
         "linux"
       ],
       "include": [
+        "test/components/navigation_bar_insets_test.dart",
         "test/components/structured_comment_content_test.dart",
         "test/foundation/comment_body_test.dart",
         "test/features/comic_source/ordered_chapters_test.dart",
@@ -148,6 +150,7 @@
       ],
       "include": [
         "test/app_runtime/tv_build_profile_test.dart",
+        "test/components/navigation_bar_insets_test.dart",
         "test/components/tv_navigation_test.dart",
         "test/components/application_update_prompt_test.dart",
         "test/features/favorites/favorite_folder_browser_test.dart",
