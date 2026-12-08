@@ -10,6 +10,11 @@ void main() {
     );
     const keys = [
       'Comic Archive',
+      'Updating archive list',
+      'Selected archive files changed. Please select them again.',
+      'Refresh failed. Showing the last loaded archive list.',
+      'Archive list changed. Please refresh.',
+      'WebDAV archive configuration changed. Please refresh.',
       'Not started',
       'In progress',
       'Failed',

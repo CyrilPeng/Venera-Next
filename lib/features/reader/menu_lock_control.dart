@@ -105,6 +105,17 @@ class ReaderMenuLockControlState
     if (_idle && mounted) setState(() => _idle = false);
   }
 
+  void _updateFeedback({bool? focused, bool? hovered, bool? pointerDown}) {
+    if (!mounted) return;
+    setState(() {
+      _focused = focused ?? _focused;
+      _hovered = hovered ?? _hovered;
+      _pointerDown = pointerDown ?? _pointerDown;
+      if (_focused || _hovered || _pointerDown) _idle = false;
+    });
+    _scheduleIdle();
+  }
+
   void _unlock() {
     if (widget.visible && _dragOffset == null && acceptsSettingsChanges) {
       widget.onUnlock();
@@ -220,6 +231,8 @@ class ReaderMenuLockControlState
 
   Widget _button(ReaderMenuLockGeometry geometry, Duration duration) {
     final scheme = Theme.of(context).colorScheme;
+    final interacting =
+        _focused || _hovered || _pointerDown || _dragOffset != null;
     return Semantics(
       button: true,
       label: 'Unlock reader menu'.tl,
@@ -236,36 +249,14 @@ class ReaderMenuLockControlState
       child: ExcludeSemantics(
         child: Focus(
           canRequestFocus: false,
-          onFocusChange: (focused) {
-            _focused = focused;
-            if (focused) {
-              _wake();
-            } else {
-              _scheduleIdle();
-            }
-          },
+          onFocusChange: (focused) => _updateFeedback(focused: focused),
           child: MouseRegion(
-            onEnter: (_) {
-              _hovered = true;
-              _wake();
-            },
-            onExit: (_) {
-              _hovered = false;
-              _scheduleIdle();
-            },
+            onEnter: (_) => _updateFeedback(hovered: true),
+            onExit: (_) => _updateFeedback(hovered: false),
             child: Listener(
-              onPointerDown: (_) {
-                _pointerDown = true;
-                _wake();
-              },
-              onPointerUp: (_) {
-                _pointerDown = false;
-                _scheduleIdle();
-              },
-              onPointerCancel: (_) {
-                _pointerDown = false;
-                _scheduleIdle();
-              },
+              onPointerDown: (_) => _updateFeedback(pointerDown: true),
+              onPointerUp: (_) => _updateFeedback(pointerDown: false),
+              onPointerCancel: (_) => _updateFeedback(pointerDown: false),
               child: GestureDetector(
                 onLongPressStart: _startDrag,
                 onLongPressMoveUpdate: _updateDrag,
@@ -291,22 +282,33 @@ class ReaderMenuLockControlState
                       height: 36,
                       decoration: BoxDecoration(
                         color: scheme.surface.withValues(
-                          alpha: _idle ? 0.55 : 0.95,
+                          alpha: interacting ? 0.72 : (_idle ? 0 : 0.06),
                         ),
                         borderRadius: BorderRadius.circular(18),
-                        boxShadow: _idle
-                            ? []
-                            : [
+                        boxShadow: interacting
+                            ? [
                                 BoxShadow(
-                                  color: scheme.shadow.withValues(alpha: 0.15),
-                                  blurRadius: 4,
+                                  color: scheme.shadow.withValues(alpha: 0.12),
+                                  blurRadius: 3,
                                 ),
-                              ],
+                              ]
+                            : [],
                       ),
                       child: Icon(
                         Icons.lock_outline,
                         size: 20,
                         color: scheme.onSurface,
+                        // A narrow contrasting outline keeps the glyph clear
+                        // on light and dark artwork without covering a circle.
+                        shadows: [
+                          for (final offset in const [
+                            Offset(-1, 0),
+                            Offset(1, 0),
+                            Offset(0, -1),
+                            Offset(0, 1),
+                          ])
+                            Shadow(color: scheme.surface, offset: offset),
+                        ],
                       ),
                     ),
                   ),

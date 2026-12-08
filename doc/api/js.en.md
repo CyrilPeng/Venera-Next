@@ -166,7 +166,20 @@ Prefer plain objects for ImageLoadingConfig; the constructor is not required.
 | `method?: string`, `data?`, `headers?: object` | Method (GET by default), body, headers |
 | `onResponse(bytes)` | Return transformed image bytes synchronously or asynchronously; supported for body images and thumbnails |
 | `modifyImage?: string` | Script defining `function modifyImage(image)` and returning Image; body images only |
-| `onLoadFailed()` | Return a new configuration synchronously or asynchronously for bounded retries; body images only |
+| `onLoadFailed()` | Return a replacement configuration synchronously or asynchronously for bounded body-image and thumbnail recovery |
+
+Thumbnail recovery is currently unreleased. Each download or cover refresh allows at most two additional recovery attempts; indirect cover addresses share that budget. Returning `null` or an invalid configuration stops source recovery for the current attempt. To allow another recovery, the replacement must include `onLoadFailed` again. The hook covers download and byte-processing failures, not subsequent Flutter decoding, cancellation, resource cleanup or cache writes.
+
+```javascript
+onThumbnailLoad(url) {
+  return {
+    url,
+    onLoadFailed() {
+      return { url: "https://backup.example.invalid/cover.jpg" };
+    }
+  };
+}
+```
 
 Use `onResponse` for byte transformations before decoding and `modifyImage` for decoded image rearrangement. The latter runs in a separate engine without source-instance or main-engine closures. Use Image APIs only in this processing context.
 

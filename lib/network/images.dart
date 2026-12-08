@@ -2,6 +2,7 @@ import 'package:venera_next/foundation/operation_failure.dart';
 import 'dart:async';
 import 'dart:typed_data';
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:crypto/crypto.dart';
 import 'package:flutter/foundation.dart' show visibleForTesting;
@@ -38,6 +39,11 @@ typedef ComicImageLoader =
       String cid,
       String eid,
     );
+
+class _ThumbnailRecoveryBudget {
+  int remaining = 2;
+  bool get used => remaining < 2;
+}
 
 abstract class ImageDownloader {
   static ThumbnailLoadingConfigResolver? _thumbnailLoadingConfigResolver;
@@ -159,6 +165,39 @@ abstract class ImageDownloader {
     return config;
   }
 
+  static Future<Map<String, dynamic>?> _recoverThumbnailConfig(
+    Map<String, dynamic> configs,
+    ImageLoadingConfigOwner owner,
+    RequestScope scope,
+    _ThumbnailRecoveryBudget budget,
+    Object error,
+    StackTrace stack,
+  ) async {
+    if (scope.isCancelled ||
+        error is ImageLoadingConfigFailure ||
+        error is ImageLoadingConfigCleanupFailure ||
+        error is ImageHttpCleanupFailure ||
+        error is FileSystemException ||
+        error is UnsupportedError ||
+        (error is FailureDetails && error.kind != FailureKind.failed)) {
+      return null;
+    }
+    final callback = configs['onLoadFailed'];
+    if (callback is! JSInvokable || budget.remaining <= 0) return null;
+    budget.remaining--;
+    owner.discard(error, cause: error, stackTrace: stack);
+    final next = await _resolveImageLoadFailure(
+      callback,
+      owner,
+      cause: error,
+      stackTrace: stack,
+    );
+    if (next == null) return null;
+    owner.replace(next);
+    scope.check();
+    return next;
+  }
+
   static ({Object error, StackTrace stack}) _imageFailure(
     Object error,
     StackTrace stack,
@@ -193,13 +232,17 @@ abstract class ImageDownloader {
     String url,
     String? sourceKey, [
     String? cid,
-  ]) => _requests.open((scope) => _loadThumbnail(url, sourceKey, cid, scope));
+  ]) => _requests.open(
+    (scope) =>
+        _loadThumbnail(url, sourceKey, cid, scope, _ThumbnailRecoveryBudget()),
+  );
 
   static Stream<ImageDownloadProgress> _loadThumbnail(
     String url,
     String? sourceKey,
     String? cid,
     RequestScope scope,
+    _ThumbnailRecoveryBudget budget,
   ) async* {
     scope.check();
     final cacheKey = "$url@$sourceKey${cid != null ? '@$cid' : ''}";
@@ -228,80 +271,109 @@ abstract class ImageDownloader {
     Object? failure;
     StackTrace? failureStack;
     try {
-      scope.check();
-      configs['headers'] ??= {};
-      if (configs['headers']['user-agent'] == null &&
-          configs['headers']['User-Agent'] == null) {
-        configs['headers']['user-agent'] = webUA;
-      }
-
-      if (((configs['url'] as String?) ?? url).startsWith('cover.') &&
-          sourceKey != null &&
-          cid != null) {
-        final coverUrl = await _thumbnailCoverResolver?.call(sourceKey, cid);
-        scope.check();
-        if (coverUrl != null) {
-          yield* _loadThumbnail(coverUrl, sourceKey, null, scope);
-          return;
-        }
-      }
-
-      final http = ImageHttpClient(
-        AppDio.forImages(
-          BaseOptions(
-            headers: Map<String, dynamic>.from(configs['headers']),
-            method: configs['method'] ?? 'GET',
-            responseType: ResponseType.stream,
-          ),
-        ),
-      );
-
-      await for (final event in http.run<ImageDownloadProgress>((dio) async* {
-        String requestUrl = configs['url'] ?? url;
-        if (requestUrl.startsWith('//')) {
-          requestUrl = 'https:$requestUrl';
-        }
-        var req = await dio.request<ResponseBody>(
-          requestUrl,
-          data: configs['data'],
-          cancelToken: scope.cancelToken,
-        );
-        scope.check();
-        var stream =
-            req.data?.stream ??
-            (throw OperationFailure.message("Error: Empty response body."));
-        int? expectedBytes = req.data!.contentLength;
-        if (expectedBytes == -1) {
-          expectedBytes = null;
-        }
-        final buffer = BytesBuilder();
-        await for (var data in stream) {
+      while (true) {
+        Uint8List? downloaded;
+        try {
           scope.check();
-          buffer.add(data);
-          if (expectedBytes != null) {
-            yield ImageDownloadProgress(
-              currentBytes: buffer.length,
-              totalBytes: expectedBytes,
-            );
+          configs['headers'] ??= {};
+          if (configs['headers']['user-agent'] == null &&
+              configs['headers']['User-Agent'] == null) {
+            configs['headers']['user-agent'] = webUA;
           }
-        }
 
-        var bytes = buffer.takeBytes();
-        if (configs['onResponse'] is JSInvokable) {
-          final response = await _applyImageResponseCallback(
-            configs['onResponse'] as JSInvokable,
-            bytes,
-            owner,
+          if (((configs['url'] as String?) ?? url).startsWith('cover.') &&
+              sourceKey != null &&
+              cid != null) {
+            final coverUrl = await _thumbnailCoverResolver?.call(
+              sourceKey,
+              cid,
+            );
+            scope.check();
+            if (coverUrl != null) {
+              yield* _loadThumbnail(coverUrl, sourceKey, null, scope, budget);
+              return;
+            }
+          }
+
+          final http = ImageHttpClient(
+            AppDio.forImages(
+              BaseOptions(
+                headers: Map<String, dynamic>.from(configs['headers']),
+                method: configs['method'] ?? 'GET',
+                responseType: ResponseType.stream,
+              ),
+            ),
           );
-          bytes = response is Uint8List
-              ? response
-              : Uint8List.fromList(response);
-        }
 
-        scope.check();
-        if (bytes.isEmpty) {
-          throw OperationFailure.message('Error: Empty response body.');
+          await for (final event in http.run<ImageDownloadProgress>((
+            dio,
+          ) async* {
+            String requestUrl = configs['url'] ?? url;
+            if (requestUrl.startsWith('//')) {
+              requestUrl = 'https:$requestUrl';
+            }
+            var req = await dio.request<ResponseBody>(
+              requestUrl,
+              data: configs['data'],
+              cancelToken: scope.cancelToken,
+            );
+            scope.check();
+            var stream =
+                req.data?.stream ??
+                (throw OperationFailure.message("Error: Empty response body."));
+            int? expectedBytes = req.data!.contentLength;
+            if (expectedBytes == -1) {
+              expectedBytes = null;
+            }
+            final buffer = BytesBuilder();
+            await for (var data in stream) {
+              scope.check();
+              buffer.add(data);
+              if (expectedBytes != null) {
+                yield ImageDownloadProgress(
+                  currentBytes: buffer.length,
+                  totalBytes: expectedBytes,
+                );
+              }
+            }
+
+            var bytes = buffer.takeBytes();
+            if (configs['onResponse'] is JSInvokable) {
+              final response = await _applyImageResponseCallback(
+                configs['onResponse'] as JSInvokable,
+                bytes,
+                owner,
+              );
+              bytes = response is Uint8List
+                  ? response
+                  : Uint8List.fromList(response);
+            }
+
+            scope.check();
+            if (bytes.isEmpty) {
+              throw OperationFailure.message('Error: Empty response body.');
+            }
+            downloaded = bytes;
+          })) {
+            yield event;
+          }
+        } catch (error, stack) {
+          final next = await _recoverThumbnailConfig(
+            configs,
+            owner,
+            scope,
+            budget,
+            error,
+            stack,
+          );
+          if (next == null) rethrow;
+          configs = next;
+          continue;
         }
+        // Storage errors are outside source recovery. A different URL cannot
+        // repair a cache write, and the HTTP client has already finished.
+        scope.check();
+        final bytes = downloaded!;
         await CacheManager().writeCache(cacheKey, bytes);
         scope.check();
         yield ImageDownloadProgress(
@@ -309,8 +381,7 @@ abstract class ImageDownloader {
           totalBytes: bytes.length,
           imageBytes: bytes,
         );
-      })) {
-        yield event;
+        return;
       }
     } catch (error, stack) {
       final result = _imageFailure(error, stack, scope, owner);
@@ -345,6 +416,7 @@ abstract class ImageDownloader {
     force: force,
     createClient: createClient,
     resolveCover: true,
+    budget: _ThumbnailRecoveryBudget(),
   );
 
   static Future<ThumbnailRefreshResult> _refreshThumbnail(
@@ -357,9 +429,10 @@ abstract class ImageDownloader {
     required bool force,
     required ImageHttpClient Function(BaseOptions)? createClient,
     required bool resolveCover,
+    required _ThumbnailRecoveryBudget budget,
   }) async {
     scope.check();
-    final configs = await _resolveImageConfig(
+    var configs = await _resolveImageConfig(
       () async =>
           await _thumbnailLoadingConfigResolver?.call(sourceKey, url) ?? {},
       scope,
@@ -368,133 +441,155 @@ abstract class ImageDownloader {
     Object? failure;
     StackTrace? failureStack;
     try {
-      scope.check();
-      var requestUrl = (configs['url'] as String?) ?? url;
-      if (requestUrl.startsWith('cover.')) {
-        if (!resolveCover) {
-          throw OperationFailure.message('Comic cover not found');
-        }
-        final resolved = await _thumbnailCoverResolver?.call(sourceKey, cid);
-        scope.check();
-        if (resolved == null || resolved == url) {
-          throw OperationFailure.message('Comic cover not found');
-        }
-        return await _refreshThumbnail(
-          resolved,
-          sourceKey,
-          cid,
-          scope,
-          validators: validators,
-          cachedBytes: cachedBytes,
-          force: force,
-          createClient: createClient,
-          resolveCover: false,
-        );
-      }
-      if (requestUrl.startsWith('//')) requestUrl = 'https:$requestUrl';
-      final headers = Map<String, dynamic>.from(configs['headers'] ?? {});
-      if (!headers.keys.any((key) => key.toLowerCase() == 'user-agent')) {
-        headers['user-agent'] = webUA;
-      }
-      final method = ((configs['method'] as String?) ?? 'GET').toUpperCase();
-      final headerKeys = headers.keys.toList()..sort();
-      final requestKey = sha256
-          .convert(
-            utf8.encode(
-              jsonEncode([
-                requestUrl,
-                method,
-                for (final key in headerKeys)
-                  [key.toLowerCase(), headers[key].toString()],
-              ]),
-            ),
-          )
-          .toString();
-      final canValidate =
-          !force &&
-          method == 'GET' &&
-          configs['data'] == null &&
-          cachedBytes != null &&
-          cachedBytes.isNotEmpty &&
-          validators?.requestKey == requestKey;
-      if (canValidate) {
-        if (validators!.etag != null) {
-          headers['If-None-Match'] = validators.etag;
-        }
-        if (validators.lastModified != null) {
-          headers['If-Modified-Since'] = validators.lastModified;
-        }
-      }
-      headers['cache-time'] = 'no';
-      final options = BaseOptions(
-        headers: headers,
-        method: method,
-        responseType: ResponseType.stream,
-        validateStatus: (status) =>
-            status != null &&
-            ((status >= 200 && status < 300) || (status == 304 && canValidate)),
-      );
-      final http =
-          (createClient ??
-          (options) => ImageHttpClient(AppDio.forImages(options)))(options);
-      final result = await http.run<ThumbnailRefreshResult>((dio) async* {
-        final response = await dio.request<ResponseBody>(
-          requestUrl,
-          data: configs['data'],
-          cancelToken: scope.cancelToken,
-        );
-        scope.check();
-        final body = response.data?.stream;
-        if (body == null) {
-          throw OperationFailure.message('Error: Empty response body.');
-        }
-        if (response.statusCode == 304) {
-          await body.drain<void>();
+      while (true) {
+        try {
           scope.check();
-          yield ThumbnailRefreshResult(
-            bytes: cachedBytes!,
-            validators: ThumbnailValidators(
-              requestKey: requestKey,
-              etag: response.headers.value('etag') ?? validators!.etag,
-              lastModified:
-                  response.headers.value('last-modified') ??
-                  validators!.lastModified,
-            ),
-            notModified: true,
+          var requestUrl = (configs['url'] as String?) ?? url;
+          if (requestUrl.startsWith('cover.')) {
+            if (!resolveCover) {
+              throw OperationFailure.message('Comic cover not found');
+            }
+            final resolved = await _thumbnailCoverResolver?.call(
+              sourceKey,
+              cid,
+            );
+            scope.check();
+            if (resolved == null || resolved == url) {
+              throw OperationFailure.message('Comic cover not found');
+            }
+            return await _refreshThumbnail(
+              resolved,
+              sourceKey,
+              cid,
+              scope,
+              validators: validators,
+              cachedBytes: cachedBytes,
+              force: force,
+              createClient: createClient,
+              resolveCover: false,
+              budget: budget,
+            );
+          }
+          if (requestUrl.startsWith('//')) requestUrl = 'https:$requestUrl';
+          final headers = Map<String, dynamic>.from(configs['headers'] ?? {});
+          if (!headers.keys.any((key) => key.toLowerCase() == 'user-agent')) {
+            headers['user-agent'] = webUA;
+          }
+          final method = ((configs['method'] as String?) ?? 'GET')
+              .toUpperCase();
+          final headerKeys = headers.keys.toList()..sort();
+          final requestKey = sha256
+              .convert(
+                utf8.encode(
+                  jsonEncode([
+                    requestUrl,
+                    method,
+                    for (final key in headerKeys)
+                      [key.toLowerCase(), headers[key].toString()],
+                  ]),
+                ),
+              )
+              .toString();
+          final canValidate =
+              !force &&
+              !budget.used &&
+              method == 'GET' &&
+              configs['data'] == null &&
+              cachedBytes != null &&
+              cachedBytes.isNotEmpty &&
+              validators?.requestKey == requestKey;
+          if (canValidate) {
+            if (validators!.etag != null) {
+              headers['If-None-Match'] = validators.etag;
+            }
+            if (validators.lastModified != null) {
+              headers['If-Modified-Since'] = validators.lastModified;
+            }
+          }
+          headers['cache-time'] = 'no';
+          final options = BaseOptions(
+            headers: headers,
+            method: method,
+            responseType: ResponseType.stream,
+            validateStatus: (status) =>
+                status != null &&
+                ((status >= 200 && status < 300) ||
+                    (status == 304 && canValidate)),
           );
-          return;
-        }
-        final buffer = BytesBuilder();
-        await for (final chunk in body) {
+          final http =
+              (createClient ??
+              (options) => ImageHttpClient(AppDio.forImages(options)))(options);
+          final result = await http.run<ThumbnailRefreshResult>((dio) async* {
+            final response = await dio.request<ResponseBody>(
+              requestUrl,
+              data: configs['data'],
+              cancelToken: scope.cancelToken,
+            );
+            scope.check();
+            final body = response.data?.stream;
+            if (body == null) {
+              throw OperationFailure.message('Error: Empty response body.');
+            }
+            if (response.statusCode == 304) {
+              await body.drain<void>();
+              scope.check();
+              yield ThumbnailRefreshResult(
+                bytes: cachedBytes!,
+                validators: ThumbnailValidators(
+                  requestKey: requestKey,
+                  etag: response.headers.value('etag') ?? validators!.etag,
+                  lastModified:
+                      response.headers.value('last-modified') ??
+                      validators!.lastModified,
+                ),
+                notModified: true,
+              );
+              return;
+            }
+            final buffer = BytesBuilder();
+            await for (final chunk in body) {
+              scope.check();
+              buffer.add(chunk);
+            }
+            var bytes = buffer.takeBytes();
+            if (configs['onResponse'] is JSInvokable) {
+              bytes = Uint8List.fromList(
+                await _applyImageResponseCallback(
+                  configs['onResponse'] as JSInvokable,
+                  bytes,
+                  owner,
+                ),
+              );
+            }
+            scope.check();
+            if (bytes.isEmpty) {
+              throw OperationFailure.message('Error: Empty response body.');
+            }
+            yield ThumbnailRefreshResult(
+              bytes: bytes,
+              validators: ThumbnailValidators(
+                requestKey: requestKey,
+                etag: response.headers.value('etag'),
+                lastModified: response.headers.value('last-modified'),
+              ),
+              notModified: false,
+            );
+          }).single;
           scope.check();
-          buffer.add(chunk);
-        }
-        var bytes = buffer.takeBytes();
-        if (configs['onResponse'] is JSInvokable) {
-          bytes = Uint8List.fromList(
-            await _applyImageResponseCallback(
-              configs['onResponse'] as JSInvokable,
-              bytes,
-              owner,
-            ),
+          return result;
+        } catch (error, stack) {
+          final next = await _recoverThumbnailConfig(
+            configs,
+            owner,
+            scope,
+            budget,
+            error,
+            stack,
           );
+          if (next == null) rethrow;
+          configs = next;
         }
-        scope.check();
-        if (bytes.isEmpty) {
-          throw OperationFailure.message('Error: Empty response body.');
-        }
-        yield ThumbnailRefreshResult(
-          bytes: bytes,
-          validators: ThumbnailValidators(
-            requestKey: requestKey,
-            etag: response.headers.value('etag'),
-            lastModified: response.headers.value('last-modified'),
-          ),
-          notModified: false,
-        );
-      }).single;
-      scope.check();
-      return result;
+      }
     } catch (error, stack) {
       final result = _imageFailure(error, stack, scope, owner);
       failure = result.error;

@@ -238,7 +238,8 @@ Fields include `url`, `method`, `data`, `headers`, `onResponse`, `modifyImage`, 
 - `comic.onImageLoad` may return a Promise; **`comic.onThumbnailLoad` must currently return synchronously**, not from an `async` function.
 - Covers/thumbnails do not inherit body-image headers. Configure `onThumbnailLoad` separately.
 - `onResponse(bytes)` transforms response bytes; `modifyImage` is a script string executed in a separate image-processing engine.
-- `onLoadFailed()` supplies a new configuration for bounded body-image recovery. Thumbnails support neither it nor `modifyImage`.
+- `onLoadFailed()` supplies a replacement configuration for bounded body-image and thumbnail recovery. Thumbnails do not support `modifyImage`.
+- Thumbnail recovery is a new, unreleased capability. Each thumbnail download or cover refresh allows at most two additional recovery attempts. A replacement may retain `onLoadFailed`; returning `null` or a non-configuration result stops recovery for that attempt. The hook covers download and `onResponse` failures, not subsequent Flutter decoding. Cancellation, resource cleanup and cache-write failures do not invoke it.
 - `comic.loadThumbnails(id, next)` returns `{thumbnails: string[], next}`. It lists thumbnails, while `onThumbnailLoad` configures their requests. Cropped thumbnail references can use `url@x=start-end&y=start-end`.
 
 Let the app download, cache, and preload images. Do not download an entire comic into memory during detail loading.
