@@ -96,59 +96,41 @@ Keep IDs consistent across search, details, favorites, downloads, and history. E
 
 ### Chapters and reading order
 
-For an unchaptered comic, use `chapters: null` and handle `epId == null` in `loadEp`. An empty chapter object is not a substitute.
+For an unchaptered comic, use `chapters: null` and handle `epId == null` in `loadEp`. An empty object or array is an empty directory, not an unchaptered comic.
 
-Flat chapters:
-
-```json
-{
-  "ep_1": "Chapter 1",
-  "ep_2": "Chapter 2"
-}
-```
-
-Grouped chapters:
-
-```json
-{
-  "Main": {
-    "main_1": "Chapter 1",
-    "main_2": "Chapter 2"
-  },
-  "Extras": {
-    "extra_1": "Extra 1"
-  }
-}
-```
-
-- Return chapters in reading order, normally oldest first, and images in their reading order.
-- Do not mix flat and grouped values. Chapter IDs should also be unique across groups.
-- JavaScript enumerates integer-like object keys in numeric order. Use stable non-integer keys when custom ordering matters, mapping back to service IDs in `loadEp`; the template uses an `ep_` prefix.
-- The details-page ascending/descending setting changes presentation. Do not reverse the source's underlying order to match it.
-- Waterfall preloads neighboring chapters. Return only the requested chapter's images from `loadEp`.
-
-- Requests can run concurrently. Use supplied `comicId`/`epId` parameters rather than global “current comic/chapter” variables.
-- Split spreads, night dimming, E-Ink refresh, automatic reading, and recognition from original image proportions are reader responsibilities. No per-mode source implementation is needed.
-
-#### When the service returns newest-first chapters
-
-The reader uses the source's chapter order for previous/next navigation, automatic chapter transitions, and waterfall continuity. It does not infer order from chapter titles. Ascending/descending controls in chapter lists change presentation only, not the continuous reading direction. Normalize the service's chapters into the intended reading order in `loadComicInfo` before returning `chapters`; fix newest-first service listings in the source first.
-
-Once the API is confirmed to return a newest-first array, copy and reverse it before constructing the chapter object:
+**Ordered arrays are a new, unreleased API; validate them with a commit test build first.** The host preserves source group order, chapter order, and stable IDs, without inferring order from titles or IDs. A flat directory can use:
 
 ```javascript
-// apiChapters: [{ id: "2", title: "Chapter 2" }, { id: "1", title: "Chapter 1" }]
-const chapters = {};
-for (const chapter of [...apiChapters].reverse()) {
-    chapters[`ep_${chapter.id}`] = chapter.title;
-}
-// Return chapters: { ep_1: "Chapter 1", ep_2: "Chapter 2" }
-// In loadEp(comicId, epId), use epId.slice(3) to recover the service ID.
+chapters: [
+    { id: "20", title: "Opening" },
+    { id: "3", title: "Continuation" }
+]
 ```
 
-The `ep_` prefix is for new sources that adopt it from the start, as in the minimal template. When correcting an existing source, preserve its chapter IDs: do not renumber chapters using reversed array indices or change every ID prefix just to reorder them. JavaScript reorders integer-like keys numerically, so reversing insertion order alone cannot fix that case. If existing ID formats must change, design a separate compatibility migration and validate old records.
+Grouped directories use group titles and ordered chapter arrays:
 
-For grouped chapters, check group order and chapter order within each group separately. Reverse only each group's chapters if that is the only incorrect order. Do not unconditionally reverse groups, sort title strings, or reverse chapter images. Validate first/last chapters, manual and automatic transitions, waterfall reading, existing history resume, and offline downloads after updating the source. Stable IDs are necessary for compatibility but do not replace validation of previously saved positions.
+```javascript
+chapters: [
+    { title: "Main", chapters: [
+        { id: "20", title: "Opening" },
+        { id: "3", title: "Continuation" }
+    ] },
+    { title: "Extras", chapters: [
+        { id: "extra", title: "Extra" }
+    ] }
+]
+```
+
+- `id` is a nonempty string and `title` is a string. Group titles must be nonempty and unique; chapter IDs must be unique within each group. An ID should always identify the same chapter, independently of directory positions or signed URLs.
+- Do not mix flat and grouped entries. Limits are 100,000 total chapters, 10,000 groups, 8,192 characters per ID, and 65,536 per chapter/group title, measured by JavaScript `String.length`. Invalid entries fail the read instead of being silently removed or reordered.
+- Local serialization also preserves array order. Integer IDs need no prefix or renumbering. Legacy `{id: title}` and `{group: {id: title}}` objects remain supported, but JavaScript enumerates integer object keys numerically before the host receives them.
+- The reader uses source order for previous/next navigation, automatic chapter transitions, and waterfall continuity. Ascending/descending chapter controls reverse presentation only; sources do not need to reverse underlying data for that preference.
+- Sources also define image reading order. Return only the requested chapter's images from `loadEp`.
+- Requests can run concurrently. Use the supplied `comicId`/`epId`, rather than global “current comic/chapter” variables.
+
+When migrating an existing source to arrays, keep its chapter IDs and check saved history resume and offline downloads. The source chooses the intended reading sequence; the host does not unconditionally reverse service data or renumber chapters from title strings.
+
+Split spreads, night dimming, E-Ink refresh, automatic reading, and recognition from original image proportions are reader responsibilities.
 
 ### Update dates and author tags
 
@@ -294,7 +276,38 @@ These belong to `comic`. Loaders and submission callbacks may return Promises.
 | `archive.getArchives(comicId)` | `[{id: string, title: string, description: string}]` |
 | `archive.getDownloadUrl(comicId, archiveId)` | Nonempty URL string, not `{url: ...}` |
 
-`Comment` supplies `userName` and `content`, with optional `avatar`, `time`, `id`, `replyCount`, `isLiked`, `score`, and `voteStatus` (1/0/-1). Chapter reply buttons require both `id` and `replyCount`. Comment rich text supports `a/b/i/u/s/br/span/img`, limited font styles on spans, and images placed at the end; it is not full HTML rendering.
+`Comment` supplies `userName` and `content`, with optional `avatar`, `time`, `id`, `replyCount`, `isLiked`, `score`, and `voteStatus` (1/0/-1). Chapter reply buttons require both `id` and `replyCount`. Send-comment APIs still receive the user's input as a string.
+
+`content` accepts either a legacy string or ordered blocks. **Structured comments are a new, unreleased API; validate them with a commit test build first.**
+
+```javascript
+new Comment({
+    userName: "Reader",
+    content: [
+        { type: "text", text: "Before the image" },
+        { type: "image", url: "https://example.invalid/comment.png", alt: "Comment illustration" },
+        { type: "text", text: "After the image" },
+        { type: "break" },
+        { type: "text", text: "Source", link: "https://example.invalid/book" },
+        { type: "spoiler", children: [
+            { type: "text", text: "Spoiler content" }
+        ] }
+    ]
+})
+```
+
+| Type | Fields and rendering |
+| --- | --- |
+| `text` | Required string `text`, optional `link`. Text is literal; adjacent text fragments join without automatic HTML or URL parsing. |
+| `image` | Required `url`, optional `alt` and `link`. Images appear as blocks at their original positions. A link opens its target; otherwise tapping opens a closable, zoomable image preview. |
+| `break` | Inserts a newline; no other fields required. |
+| `spoiler` | Required block array `children`. Collapsed initially; text and images are rendered only after the user expands it. |
+
+Sources define content, order, and link targets. The App controls typography, themes, spacing, image dimensions, and interaction. Compact details previews continue omitting images and keep spoilers collapsed. User keyword filters inspect text, including spoiler text, without treating image URLs as comment text.
+
+Each structured comment allows 1,000 blocks, 64 images, and 8 spoiler nesting levels, including hidden children. The `text`, `url`, `link`, and `alt` fields together allow `256 * 1024` JavaScript `String.length` units. Images and links require absolute HTTP(S) URLs without user information, whitespace, or control characters, at most 8,192 characters per URL. Unknown fields cannot alter styling. Unknown types, invalid fields, cycles, or exceeded limits fail the read instead of guessing replacement content.
+
+Legacy strings retain the existing `a/b/i/u/s/br/span/img` parser, limited font styles, and images at the end. Ordered blocks do not pass through that parser.
 
 ## 6. Settings and translations
 

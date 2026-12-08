@@ -588,11 +588,7 @@ class _ChapterCommentTileState extends State<_ChapterCommentTile> {
                 Text(comment.userName, style: ts.bold),
                 if (comment.time != null) Text(comment.time!, style: ts.s12),
                 const SizedBox(height: 4),
-                if (!comment.content.contains('<') &&
-                    !comment.content.contains('http'))
-                  SelectableText(comment.content)
-                else
-                  RichCommentContent(text: comment.content),
+                CommentContent.source(body: comment.body),
                 if (widget.showActions)
                   Align(
                     alignment: Alignment.centerRight,

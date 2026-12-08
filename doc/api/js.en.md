@@ -219,6 +219,8 @@ Read loaders may be retried by the app. Do not perform remote writes inside them
 See the [Comic Source Guide](comic_source.en.md#2-data-and-chapter-rules) for Comic, ComicDetails, Comment, chapters, pagination wrappers, and navigation targets. In particular:
 
 - Details require object-shaped tags, using `{}` when empty; list tags are arrays.
+- `chapters` accepts ordered `{id, title}` arrays or `{title, chapters}` group arrays, preserving source order and integer IDs. Legacy chapter objects remain supported. The array API is unreleased; see [Chapters and reading order](comic_source.en.md#chapters-and-reading-order).
+- `Comment.content` accepts legacy strings or ordered `text/image/break/spoiler` blocks. Blocks preserve source order without automatically interpreting text as HTML; see [Comments, ratings, and archives](comic_source.en.md#comments-ratings-and-archives) for examples and resource limits.
 - `loadEp` returns `{images: string[]}`.
 - `onThumbnailLoad` is synchronous; `onImageLoad` may be asynchronous.
 - `search.loadNext` returns `next`; `addOrDelFavorite` currently receives three arguments.
