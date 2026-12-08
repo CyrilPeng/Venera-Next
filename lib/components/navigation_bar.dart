@@ -356,7 +356,9 @@ class NaviPaneState extends State<NaviPane>
 
   Widget buildLeft() {
     final value = controller.value;
-    final topPadding = MediaQuery.paddingOf(context).top;
+    final media = MediaQuery.of(context);
+    final topPadding = media.padding.top;
+    final bottomPadding = media.viewPadding.bottom;
     final dividerColor = Theme.of(context).colorScheme.outlineVariant;
     const paddingHorizontal = 12.0;
     return Material(
@@ -368,37 +370,54 @@ class NaviPaneState extends State<NaviPane>
         child: Stack(
           children: [
             Padding(
-              padding: const EdgeInsets.symmetric(
-                horizontal: paddingHorizontal,
+              padding: EdgeInsets.fromLTRB(
+                paddingHorizontal,
+                topPadding + 16,
+                paddingHorizontal,
+                bottomPadding + 16,
               ),
-              child: Column(
-                children: [
-                  const SizedBox(height: 16),
-                  SizedBox(height: topPadding),
-                  ...List<Widget>.generate(
-                    widget.paneItems.length,
-                    (index) => _SideNaviWidget(
-                      autofocus: TvNavigation.enabledOf(context) && index == 0,
-                      enabled: currentPage == index,
-                      entry: widget.paneItems[index],
-                      showTitle: value == 3,
-                      onTap: () {
-                        updatePage(index);
-                      },
-                      key: ValueKey(index),
+              child: LayoutBuilder(
+                builder: (context, constraints) => SingleChildScrollView(
+                  primary: false,
+                  child: ConstrainedBox(
+                    constraints: BoxConstraints(
+                      minHeight: constraints.maxHeight,
+                    ),
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: List<Widget>.generate(
+                            widget.paneItems.length,
+                            (index) => _SideNaviWidget(
+                              autofocus:
+                                  TvNavigation.enabledOf(context) && index == 0,
+                              enabled: currentPage == index,
+                              entry: widget.paneItems[index],
+                              showTitle: value == 3,
+                              onTap: () {
+                                updatePage(index);
+                              },
+                              key: ValueKey(index),
+                            ),
+                          ),
+                        ),
+                        Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: List<Widget>.generate(
+                            widget.paneActions.length,
+                            (index) => _PaneActionWidget(
+                              entry: widget.paneActions[index],
+                              showTitle: value == 3,
+                              key: ValueKey(index + widget.paneItems.length),
+                            ),
+                          ),
+                        ),
+                      ],
                     ),
                   ),
-                  const Spacer(),
-                  ...List<Widget>.generate(
-                    widget.paneActions.length,
-                    (index) => _PaneActionWidget(
-                      entry: widget.paneActions[index],
-                      showTitle: value == 3,
-                      key: ValueKey(index + widget.paneItems.length),
-                    ),
-                  ),
-                  const SizedBox(height: 16),
-                ],
+                ),
               ),
             ),
             Positioned(
@@ -440,23 +459,31 @@ class _SideNaviWidget extends StatelessWidget {
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
     final icon = Icon(enabled ? entry.activeIcon : entry.icon);
-    return ClickInkWell(
-      autofocus: autofocus,
-      borderRadius: BorderRadius.circular(12),
-      onTap: onTap,
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 180),
-        padding: const EdgeInsets.symmetric(horizontal: 12),
-        height: TvNavigation.enabledOf(context) ? 48 : 38,
-        decoration: BoxDecoration(
-          color: enabled ? colorScheme.primaryContainer : null,
-          borderRadius: BorderRadius.circular(12),
+    return Tooltip(
+      message: entry.label,
+      excludeFromSemantics: showTitle,
+      child: ClickInkWell(
+        autofocus: autofocus,
+        borderRadius: BorderRadius.circular(12),
+        onTap: onTap,
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 180),
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+          constraints: const BoxConstraints(minHeight: 48),
+          decoration: BoxDecoration(
+            color: enabled ? colorScheme.primaryContainer : null,
+            borderRadius: BorderRadius.circular(12),
+          ),
+          child: showTitle
+              ? Row(
+                  children: [
+                    icon,
+                    const SizedBox(width: 12),
+                    Expanded(child: Text(entry.label)),
+                  ],
+                )
+              : Align(alignment: Alignment.centerLeft, child: icon),
         ),
-        child: showTitle
-            ? Row(
-                children: [icon, const SizedBox(width: 12), Text(entry.label)],
-              )
-            : Align(alignment: Alignment.centerLeft, child: icon),
       ),
     ).paddingVertical(4);
   }
@@ -476,18 +503,26 @@ class _PaneActionWidget extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final icon = Icon(entry.icon);
-    return ClickInkWell(
-      onTap: entry.onTap,
-      borderRadius: BorderRadius.circular(12),
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 180),
-        padding: const EdgeInsets.symmetric(horizontal: 12),
-        height: TvNavigation.enabledOf(context) ? 48 : 38,
-        child: showTitle
-            ? Row(
-                children: [icon, const SizedBox(width: 12), Text(entry.label)],
-              )
-            : Align(alignment: Alignment.centerLeft, child: icon),
+    return Tooltip(
+      message: entry.label,
+      excludeFromSemantics: showTitle,
+      child: ClickInkWell(
+        onTap: entry.onTap,
+        borderRadius: BorderRadius.circular(12),
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 180),
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+          constraints: const BoxConstraints(minHeight: 48),
+          child: showTitle
+              ? Row(
+                  children: [
+                    icon,
+                    const SizedBox(width: 12),
+                    Expanded(child: Text(entry.label)),
+                  ],
+                )
+              : Align(alignment: Alignment.centerLeft, child: icon),
+        ),
       ),
     ).paddingVertical(4);
   }

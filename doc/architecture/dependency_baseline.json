@@ -536,6 +536,7 @@
     "components/side_bar.dart",
     "components/structured_comment_content.dart",
     "components/summary_header.dart",
+    "components/system_bar_insets.dart",
     "components/tv_navigation.dart",
     "components/window_frame.dart",
     "components/window_hotkey_scope.dart",

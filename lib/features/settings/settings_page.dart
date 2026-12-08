@@ -139,7 +139,14 @@ class _SettingsPageState extends State<SettingsPage> {
                   ),
                 ),
                 const SizedBox(width: 24),
-                Text("Settings".tl, style: ts.s20),
+                Expanded(
+                  child: Text(
+                    "Settings".tl,
+                    style: ts.s20,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
               ],
             ),
           ),
