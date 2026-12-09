@@ -1517,6 +1517,9 @@ let UI = {
  * @since 1.2.1
  */
 let APP = {
+    get supportsSourceTools() {
+        return true;
+    },
     /**
      * Get the app version
      * @returns {string} - The app version

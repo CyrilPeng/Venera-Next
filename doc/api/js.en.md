@@ -110,6 +110,7 @@ The lexical `sendMessage` in a parsed source script is bound to that script inst
 | Global API | Result |
 |---|---|
 | `APP.version` | App version string |
+| `APP.supportsSourceTools` | `true` when the host supports [native source tools](comic_source.en.md#native-source-tools-unreleased) (unreleased). |
 | `APP.locale` | Host language/region string; simplified/traditional Chinese are `zh_CN`/`zh_TW` |
 | `APP.platform` | `android`, `ios`, `windows`, `macos`, or `linux` |
 | `setClipboard(text)` | `Promise<void>` |

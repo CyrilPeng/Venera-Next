@@ -18,6 +18,7 @@ import 'normalization.dart';
 import 'source_mutation_failure.dart';
 import 'source_data_storage.dart';
 import 'source_parser_context.dart';
+import 'source_tool.dart';
 import 'types.dart';
 
 typedef ComicSourceListResolver = List<ComicSource> Function();
@@ -144,6 +145,17 @@ class ComicSource {
 
   bool get isLogged => data["account"] != null;
 
+  int _accountRevision = 0;
+  int get accountRevision => _accountRevision;
+
+  void _replaceData(Map<String, dynamic> draft) {
+    final next = _snapshot(draft);
+    if (jsonEncode(_data['account']) != jsonEncode(next['account'])) {
+      _accountRevision++;
+    }
+    _data = next;
+  }
+
   final String filePath;
 
   final String url;
@@ -208,7 +220,7 @@ class ComicSource {
             jsonDecode(await file.readAsString()),
           );
           _checkDataAdmission(epoch);
-          _data = _snapshot(loaded);
+          _replaceData(loaded);
         }
       }),
     );
@@ -292,7 +304,7 @@ class ComicSource {
   void _applyDataEdit(void Function(Map<String, dynamic>) edit) {
     final draft = Map<String, dynamic>.from(jsonDecode(jsonEncode(_data)));
     edit(draft);
-    _data = _snapshot(draft);
+    _replaceData(draft);
   }
 
   Future<void> _saveEdit(SourceDataEdit edit) {
@@ -347,7 +359,7 @@ class ComicSource {
             _acceptedSaves.isNotEmpty) {
           throw StateError('Source data already has pending writes');
         }
-        if (initialData != null) _data = _snapshot(initialData);
+        if (initialData != null) _replaceData(initialData);
         _dataPath ??= App.dataPath;
         _stagingPath = App.dataPath;
         _stagingData = true;
@@ -735,6 +747,45 @@ class ComicSource {
   /// This allows sources to use getters for dynamic settings that can change at runtime.
   JsCallbackScope createSettingsCallbackScope() =>
       _runtimeCallbacks?.fork() ?? JsCallbackScope();
+
+  SourceTool? readTool(String settingKey, JsCallbackScope callbacks) {
+    final context = _runtimeContext;
+    if (context == null) return null;
+    return context.consumeSynchronous(
+      () => context.runOwnedCode('''(() => {
+        const source = ${context.sourceExpression};
+        const setting = source.settings?.[${jsonEncode(settingKey)}];
+        if (setting?.type !== 'tool') return null;
+        const { title, requiresLogin, load, onAction } = setting;
+        if (typeof load !== 'function' ||
+            (onAction != null && typeof onAction !== 'function')) return null;
+        const jsonResult = async (fn, args) =>
+            JSON.stringify(await fn.apply(source, args)) ?? null;
+        return {
+          type: 'tool',
+          title,
+          requiresLogin: requiresLogin === true,
+          load: () => jsonResult(load, []),
+          onAction: onAction == null ? null : id => jsonResult(onAction, [id]),
+        };
+      })()'''),
+      (value) {
+        if (value is! Map || !SourceTool.isSetting(value)) return null;
+        if (value['requiresLogin'] == true && !isLogged) return null;
+        final action = value['onAction'] as JSInvokable?;
+        return SourceTool(
+          value['title'] as String,
+          context.retainCallback(
+            value['load'] as JSInvokable,
+            scope: callbacks,
+          ),
+          action == null
+              ? null
+              : context.retainCallback(action, scope: callbacks),
+        );
+      },
+    );
+  }
 
   Map<String, Map<String, dynamic>>? getSettingsDynamic({
     required JsCallbackScope callbacks,

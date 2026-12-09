@@ -347,6 +347,27 @@ The app translates configured source labels. Strings passed to `UI` require expl
 
 Set `comic.enableTagsTranslate: true` to use the app's existing Chinese tag translations when the service uses matching namespaces and terms. This is separate from the source's own `translation` dictionary; unmatched tags remain unchanged.
 
+### Native source tools (unreleased)
+
+Add a `type: "tool"` item to source settings to open a native page. Check `APP.supportsSourceTools === true` and return an existing `callback` item under the same key for older hosts. The [account and check-in and route speed demo](../examples/source_tools.js) can be imported as a source. It uses fictional data to show both ways to refresh a tool.
+
+| Setting | Use |
+| --- | --- |
+| `title` | Label in source settings and title of the page. |
+| `requiresLogin` | Optional. Set to `true` to enable the entry only while logged in. |
+| `load()` | Required. Returns the display data below or a Promise when the page opens or refreshes. Keep this read-only. |
+| `onAction(id)` | Required if the tool provides buttons. Called once with the displayed action ID when pressed. Return `{message?, data?}` or a Promise. Return a complete `data` object to replace the page content or omit it to make the app call `load()` separately. |
+
+| Display data | Use |
+| --- | --- |
+| `profile: {name, avatar?}` | Account name and optional public HTTPS avatar URL. |
+| `fields: [{label, value, detail?}]` | Up to 12 text rows for values such as level, points, and streak. |
+| `list: {title, items: [{label, value, detail?}]}` | Up to 60 text rows, in the order returned by the source. |
+| `calendar: {today, days?: [{date, status}]}` | Use `YYYY-MM-DD` dates in the site's time zone. Each date in `days` must be unique and in the current month through `today`. Use `checkedIn` or `missed`. Missing dates are shown as unknown. |
+| `actions: [{id, label, enabled?}]` | Up to three buttons in the order provided. IDs must be unique and start with an ASCII letter. They can contain ASCII letters, digits, underscores, and hyphens and can be up to 40 characters long. |
+
+Display fields are optional. Use plain text and `this.translate()` for source strings. Return a JSON object with bounded strings and arrays. Use the site's state for points and calendar records, and throw on action failure. If an action succeeded but you could not fetch the new data, return its success message and let the app refresh separately. If refresh fails or an action outcome is unknown, the tool keeps the previous data and requires a fresh read before the user can act again. Retrying that read never invokes the action. Page closure or source replacement discards late display results. An operation already sent to a site may complete, so use the site's state to handle repeated requests.
+
 ## 7. Publishing scripts and repositories
 
 Distribute individual raw JS URLs/files, or a UTF-8 JSON **array** catalog:
