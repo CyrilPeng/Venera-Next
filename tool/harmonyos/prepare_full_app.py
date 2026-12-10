@@ -379,6 +379,11 @@ def prepare_project(args):
     shutil.copy2(NATIVE_NOTICE_SOURCE, notice)
     fixtures = require_within(project / "packages/venera_native/test/fixtures", project)
     shutil.copytree(ROOT / "packages/venera_native/test/fixtures", fixtures, dirs_exist_ok=True)
+    # Run the native tool test against the documented importable example.
+    tool_example = "doc/examples/source_tools.js"
+    example_destination = require_within(project / tool_example, project)
+    example_destination.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copy2(ROOT / tool_example, example_destination)
     # Only relocate repository-relative test imports; runtime source is unchanged.
     for name, original, source in (
         ("test/foundation/photo_view_controller_lifecycle_test.dart",

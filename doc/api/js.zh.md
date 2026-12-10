@@ -110,6 +110,7 @@ Cookie 与登录状态由不同 API 管理；自行设置 Cookie 不等同于完
 | 全局 API | 返回 |
 |---|---|
 | `APP.version` | 应用版本字符串 |
+| `APP.supportsSourceTools` | 支持[原生工具页](comic_source.zh.md#原生工具页待发布)时为 `true`（待发布）。 |
 | `APP.locale` | 当前宿主的语言/地区字符串，简繁中文为 `zh_CN`、`zh_TW` |
 | `APP.platform` | `android`、`ios`、`windows`、`macos`、`linux` |
 | `setClipboard(text)` | `Promise<void>` |

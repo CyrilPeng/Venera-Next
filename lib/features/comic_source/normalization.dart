@@ -1,6 +1,7 @@
 import 'package:flutter_qjs/flutter_qjs.dart';
 
 import 'models.dart';
+import 'source_tool.dart';
 
 Map<String, dynamic>? normalizeComicSourceLoadingConfig(dynamic value) {
   return normalizeComicSourceStringKeyedMap(value);
@@ -170,6 +171,17 @@ Map<String, Map<String, dynamic>>? normalizeComicSourceSettings(
     final key = e.key;
     final value = e.value;
     if (key is! String || value is! Map) {
+      continue;
+    }
+    if (value['type'] == 'tool') {
+      if (SourceTool.isSetting(value)) {
+        // Resolve this tool's callbacks only when its page is opened.
+        newMap[key] = {
+          'type': 'tool',
+          'title': value['title'],
+          'requiresLogin': value['requiresLogin'] == true,
+        };
+      }
       continue;
     }
     var v = <String, dynamic>{};

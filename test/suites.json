@@ -32,6 +32,8 @@
         "test/foundation/js_result_descendants_test.dart",
         "test/routing/webview_menu_test.dart",
         "test/features/comic_source/source_web_login_test.dart",
+        "test/features/comic_source/source_tool_native_test.dart",
+        "test/features/comic_source/source_tool_page_test.dart",
         "test/network/rhttp_active_cancellation_test.dart",
         "test/features/local_comics/import_export/comic_import_service_test.dart"
       ],
@@ -52,6 +54,8 @@
         "test/foundation/comment_body_test.dart",
         "test/features/comic_source/ordered_chapters_test.dart",
         "test/features/comic_source/source_comments_completion_test.dart",
+        "test/features/comic_source/source_tool_native_test.dart",
+        "test/features/comic_source/source_tool_page_test.dart",
         "test/features/comic_source/source_comic_completion_test.dart",
         "test/components/context_menu_test.dart",
         "test/components/application_update_prompt_test.dart",
@@ -151,6 +155,7 @@
       "include": [
         "test/app_runtime/tv_build_profile_test.dart",
         "test/components/navigation_bar_insets_test.dart",
+        "test/features/comic_source/source_tool_page_test.dart",
         "test/components/tv_navigation_test.dart",
         "test/components/application_update_prompt_test.dart",
         "test/features/favorites/favorite_folder_browser_test.dart",
