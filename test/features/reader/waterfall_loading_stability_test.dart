@@ -219,29 +219,33 @@ void main() {
     }
   });
 
-  testWidgets('a short final image reaches the real end after cold resume', (
-    tester,
-  ) async {
-    final fixture = _Fixture(initialPage: 4, pages: 4, crossChapter: false);
-    try {
-      await fixture.mount(tester);
-      for (final page in [4, 3, 2, 1]) {
-        fixture.frame(1, page, width: 40, height: 20);
-        await fixture.settle(tester);
+  // At 400 logical pixels wide, a 40x30 image keeps the loading tile's
+  // exact height (300). No layout size notification is emitted in that case.
+  for (final height in [20, 30]) {
+    testWidgets('a short final image reaches the real end: height=$height', (
+      tester,
+    ) async {
+      final fixture = _Fixture(initialPage: 4, pages: 4, crossChapter: false);
+      try {
+        await fixture.mount(tester);
+        for (final page in [4, 3, 2, 1]) {
+          fixture.frame(1, page, width: 40, height: height);
+          await fixture.settle(tester);
+        }
+        await tester.pumpAndSettle();
+        expect(
+          tester.getBottomLeft(fixture.image(1, 4)).dy,
+          closeTo(_Fixture.size.height, 0.1),
+        );
+        expect(
+          fixture.state.scrollController.position.extentAfter,
+          closeTo(0, 0.1),
+        );
+      } finally {
+        await fixture.dispose(tester);
       }
-      await tester.pumpAndSettle();
-      expect(
-        tester.getBottomLeft(fixture.image(1, 4)).dy,
-        closeTo(_Fixture.size.height, 0.1),
-      );
-      expect(
-        fixture.state.scrollController.position.extentAfter,
-        closeTo(0, 0.1),
-      );
-    } finally {
-      await fixture.dispose(tester);
-    }
-  });
+    });
+  }
 
   testWidgets('a failed resume image does not prevent a new page selection', (
     tester,

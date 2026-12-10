@@ -1105,6 +1105,8 @@ class ContinuousModeState extends State<ReaderContinuousView>
             : null,
         onInit: (state) => imageStates.add(state),
         onDispose: (state) => imageStates.remove(state),
+        // A cached or failed image can keep the placeholder's exact size.
+        onLoadSettled: _reserveResumeSpace ? _schedulePositionUpdate : null,
       ),
     );
 
