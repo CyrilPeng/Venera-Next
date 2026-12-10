@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 from pathlib import Path
+import re
 import subprocess
 import sys
 
@@ -50,8 +51,21 @@ def changed_blobs(diff: bytes):
             yield path.decode("utf-8", "surrogateescape"), oid.decode("ascii")
 
 
+def resolve_base(root: Path, base: str) -> str:
+    try:
+        return git(root, "rev-parse", "--verify", "--end-of-options", f"{base}^{{commit}}").decode().strip()
+    except subprocess.CalledProcessError:
+        if not re.fullmatch(r"[0-9a-f]{40}", base):
+            raise
+        # After an amend/force push, checkout's advertised refs may no longer
+        # include event.before. Fetch that exact commit with its full ancestry;
+        # a shallow base could make existing binaries look newly introduced.
+        git(root, "fetch", "--no-tags", "origin", base)
+        return git(root, "rev-parse", "--verify", "--end-of-options", f"{base}^{{commit}}").decode().strip()
+
+
 def introduced_blobs(root: Path, base: str, head: str) -> dict[tuple[str, str], str]:
-    base = git(root, "rev-parse", "--verify", "--end-of-options", f"{base}^{{commit}}").decode().strip()
+    base = resolve_base(root, base)
     head = git(root, "rev-parse", "--verify", "--end-of-options", f"{head}^{{commit}}").decode().strip()
     blobs = {}
     diff_args = ("diff-tree", "-r", "--raw", "-z", "--no-abbrev", "--no-commit-id", "--no-renames")

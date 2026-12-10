@@ -106,6 +106,7 @@ class ContinuousModeState extends State<ReaderContinuousView>
   bool _positionUpdateScheduled = false;
   ContinuousScrollController? _scrollController;
   bool _disposed = false;
+  late bool _reserveResumeSpace;
   Timer? _initialCacheTimer;
   Timer? _scrollActivityTimer;
   ScrollPosition? _smoothPosition;
@@ -426,6 +427,7 @@ class ContinuousModeState extends State<ReaderContinuousView>
 
   @override
   void initState() {
+    _reserveResumeSpace = currentPage > 1;
     _scrollController = ContinuousScrollController(
       itemPositionsListener.itemPositions,
       canAnchor: _canAnchorFlowImage,
@@ -463,6 +465,7 @@ class ContinuousModeState extends State<ReaderContinuousView>
       unawaited(_waterfall.dispose());
       _waterfall = _createWaterfall();
       _scrollController?.resetLayoutAnchor();
+      _reserveResumeSpace = currentPage > 1;
       _isRestoringPrependedSegmentPosition = false;
       _isNavigatingWaterfallLocation = false;
       _releaseWaterfallLoading?.call();
@@ -613,6 +616,11 @@ class ContinuousModeState extends State<ReaderContinuousView>
     final scrolling =
         _scrollController?.hasClients == true &&
         _scrollController!.position.isScrollingNotifier.value;
+    if (_reserveResumeSpace &&
+        (scrolling ||
+            (current != null && visible.every((image) => !image.loading)))) {
+      setState(() => _reserveResumeSpace = false);
+    }
     // An idle placeholder must not rewrite the requested page from temporary
     // dimensions. Gestures and explicit navigation can still change location.
     final keepLoadingPage =
@@ -1001,9 +1009,19 @@ class ContinuousModeState extends State<ReaderContinuousView>
     return false;
   }
 
-  @override
-  Widget build(BuildContext context) {
-    Widget widget = ScrollablePositionedList.builder(
+  Widget _buildFlowList(BuildContext context, BoxConstraints viewport) {
+    // Keep the saved page's leading edge reachable while the short placeholders
+    // at the end of a chapter are being replaced by images of known size.
+    final padding = !_reserveResumeSpace
+        ? null
+        : switch ((data.vertical, data.reverse)) {
+            (true, false) => EdgeInsets.only(bottom: viewport.maxHeight),
+            (true, true) => EdgeInsets.only(top: viewport.maxHeight),
+            (false, false) => EdgeInsets.only(right: viewport.maxWidth),
+            (false, true) => EdgeInsets.only(left: viewport.maxWidth),
+          };
+    return ScrollablePositionedList.builder(
+      padding: padding,
       initialScrollIndex: currentPage,
       itemScrollController: itemScrollController,
       itemPositionsListener: itemPositionsListener,
@@ -1027,16 +1045,19 @@ class ContinuousModeState extends State<ReaderContinuousView>
         );
       },
     );
+  }
 
-    widget = ScrollConfiguration(
+  @override
+  Widget build(BuildContext context) {
+    final list = ScrollConfiguration(
       behavior: const MaterialScrollBehavior().copyWith(
         scrollbars: false,
         dragDevices: _kTouchLikeDeviceTypes,
       ),
-      child: widget,
+      child: LayoutBuilder(builder: _buildFlowList),
     );
 
-    return _buildReaderGestures(context, widget);
+    return _buildReaderGestures(context, list);
   }
 
   Widget _buildFlowItem(BuildContext context, int index) {
@@ -1084,6 +1105,8 @@ class ContinuousModeState extends State<ReaderContinuousView>
             : null,
         onInit: (state) => imageStates.add(state),
         onDispose: (state) => imageStates.remove(state),
+        // A cached or failed image can keep the placeholder's exact size.
+        onLoadSettled: _reserveResumeSpace ? _schedulePositionUpdate : null,
       ),
     );
 

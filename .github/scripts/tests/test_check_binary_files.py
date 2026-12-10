@@ -47,6 +47,31 @@ class BinaryFileGuardTest(unittest.TestCase):
         for path in paths:
             self.assertTrue(any(introduced[:12] in row and path in row for row in violations), violations)
 
+    def test_force_push_fetches_exact_missing_base_with_its_ancestry(self):
+        self.write("site/downloads/existing.cbz", b"previously tracked")
+        common = self.commit("Existing history")
+        self.write("README.md", b"old display name\n")
+        old_head = self.commit()
+        self.git("update-ref", "refs/retained/previous", old_head)
+        self.git("config", "transfer.hideRefs", "refs/retained")
+        self.git("config", "uploadpack.allowReachableSHA1InWant", "true")
+        self.git("reset", "--hard", common)
+        self.write("README.md", b"new display name\n")
+        self.write("scratch/new.apk", b"new installer")
+        head = self.commit()
+
+        with tempfile.TemporaryDirectory() as directory:
+            checkout = Path(directory) / "checkout"
+            subprocess.run(["git", "clone", "--no-local", str(self.root), str(checkout)],
+                           check=True, capture_output=True, timeout=30)
+            missing = subprocess.run(["git", "-C", str(checkout), "cat-file", "-e", old_head],
+                                     capture_output=True, timeout=30)
+            self.assertNotEqual(missing.returncode, 0)
+            violations = guard.check_range(checkout, old_head, head)
+            self.assertEqual(len(violations), 1)
+            self.assertIn("scratch/new.apk", violations[0])
+            self.assertNotIn("existing.cbz", violations[0])
+
     def test_fixture_allowance_is_small_and_never_applies_to_installers(self):
         self.write("test/fixtures/valid.zip", b"x" * guard.FIXTURE_LIMIT)
         self.write("packages/venera_native/test/fixtures/bad-crc.7z", b"fixture")
