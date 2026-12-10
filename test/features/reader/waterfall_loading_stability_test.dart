@@ -13,6 +13,8 @@ import 'package:venera_next/foundation/image_provider/reader_image.dart';
 import 'package:venera_next/foundation/image_work.dart';
 
 class _Stream extends ImageStreamCompleter {
+  void failLoad() => reportError(exception: StateError('test image failure'));
+
   void frame(int width, int height) {
     final recorder = ui.PictureRecorder();
     ui.Canvas(recorder).drawColor(Colors.grey, ui.BlendMode.src);
@@ -27,11 +29,14 @@ class _Fixture {
     this.chapter = 1,
     this.vertical = true,
     this.reverse = false,
+    this.crossChapter = true,
+    this.pages = count,
+    this.screen = size,
     int initialPage = 1,
   }) {
     navigation =
         ReaderController(
-            pageCount: () => count,
+            pageCount: () => pages,
             chapterCount: () => chapter,
             animationEnabled: () => false,
             viewport: () => viewport.current,
@@ -43,7 +48,7 @@ class _Fixture {
           ..replaceChapterImages(keys(chapter))
           ..reportPage(initialPage);
     for (var ch = 1; ch <= chapter; ch++) {
-      for (var page = 1; page <= count; page++) {
+      for (var page = 1; page <= pages; page++) {
         final provider = ReaderImageProvider(
           keys(ch)[page - 1],
           null,
@@ -60,8 +65,9 @@ class _Fixture {
 
   static const count = 8;
   static const size = Size(400, 600);
-  final int chapter;
-  final bool vertical, reverse;
+  final int chapter, pages;
+  final Size screen;
+  final bool vertical, reverse, crossChapter;
   final work = ImageWork();
   final viewport = ReaderViewportBinding();
   final previous = Completer<List<String>>();
@@ -69,7 +75,7 @@ class _Fixture {
   late final ReaderController navigation;
   ContinuousModeState get state => viewport.current! as ContinuousModeState;
   List<String> keys(int chapter) =>
-      List.generate(count, (i) => 'file://controlled-$chapter-$i');
+      List.generate(pages, (i) => 'file://controlled-$chapter-$i');
   void frame(int chapter, int page, {int width = 40, int height = 60}) =>
       streams[(chapter, page)]!.frame(width, height);
   Finder image(int chapter, int page) => find.byWidgetPredicate(
@@ -82,7 +88,7 @@ class _Fixture {
   );
 
   Future<void> mount(WidgetTester tester) async {
-    tester.view.physicalSize = size;
+    tester.view.physicalSize = screen;
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
@@ -93,7 +99,7 @@ class _Fixture {
             data: ReaderContinuousData(
               vertical: vertical,
               reverse: reverse,
-              crossChapter: true,
+              crossChapter: crossChapter,
               firstChapter: chapter == 1,
               lastChapter: true,
               maxChapter: chapter,
@@ -121,7 +127,7 @@ class _Fixture {
             onContentLoading: (_) {},
             onPreviousError: (error, _) => fail('$error'),
             onNavigationError: (_, error, _) => fail('$error'),
-            readerSize: () => size,
+            readerSize: () => screen,
             readImage: (_) async => null,
           ),
         ),
@@ -150,6 +156,129 @@ class _Fixture {
 }
 
 void main() {
+  for (final rtl in [false, true]) {
+    final mode = rtl ? 'RTL continuous' : 'waterfall';
+    for (final order in [
+      [1, 2, 3, 4],
+      [3, 4, 2, 1],
+    ]) {
+      testWidgets(
+        'cold $mode resume aligns page three in a short book: $order',
+        (tester) async {
+          final fixture = _Fixture(
+            initialPage: 3,
+            pages: 4,
+            vertical: !rtl,
+            reverse: rtl,
+            crossChapter: !rtl,
+            screen: rtl ? const Size(1280, 800) : const Size(800, 1280),
+          );
+          try {
+            await fixture.mount(tester);
+            for (final page in order) {
+              fixture.frame(
+                1,
+                page,
+                width: rtl ? 68 : 48,
+                height: rtl ? 48 : 68,
+              );
+              await fixture.settle(tester);
+              expect(fixture.navigation.state.page, 3);
+            }
+            final bounds = tester.getRect(fixture.image(1, 3));
+            final leading = rtl
+                ? fixture.screen.width - bounds.right
+                : bounds.top;
+            expect(leading, closeTo(0, 0.1));
+          } finally {
+            await fixture.dispose(tester);
+          }
+        },
+      );
+    }
+  }
+
+  testWidgets('a known short resume page followed by a late tall image', (
+    tester,
+  ) async {
+    final fixture = _Fixture(
+      initialPage: 3,
+      pages: 4,
+      screen: const Size(800, 1280),
+    );
+    try {
+      fixture.frame(1, 3, width: 80, height: 20);
+      await fixture.mount(tester);
+      for (final page in [1, 2, 4]) {
+        fixture.frame(1, page, width: 40, height: 100);
+        await fixture.settle(tester);
+      }
+      expect(tester.getTopLeft(fixture.image(1, 3)).dy, closeTo(0, 0.1));
+    } finally {
+      await fixture.dispose(tester);
+    }
+  });
+
+  // At 400 logical pixels wide, a 40x30 image keeps the loading tile's
+  // exact height (300). No layout size notification is emitted in that case.
+  for (final height in [20, 30]) {
+    testWidgets('a short final image reaches the real end: height=$height', (
+      tester,
+    ) async {
+      final fixture = _Fixture(initialPage: 4, pages: 4, crossChapter: false);
+      try {
+        await fixture.mount(tester);
+        for (final page in [4, 3, 2, 1]) {
+          fixture.frame(1, page, width: 40, height: height);
+          await fixture.settle(tester);
+        }
+        await tester.pumpAndSettle();
+        expect(
+          tester.getBottomLeft(fixture.image(1, 4)).dy,
+          closeTo(_Fixture.size.height, 0.1),
+        );
+        expect(
+          fixture.state.scrollController.position.extentAfter,
+          closeTo(0, 0.1),
+        );
+      } finally {
+        await fixture.dispose(tester);
+      }
+    });
+  }
+
+  testWidgets('a failed resume image does not prevent a new page selection', (
+    tester,
+  ) async {
+    final fixture = _Fixture(initialPage: 3, pages: 4);
+    try {
+      await fixture.mount(tester);
+      final image =
+          tester.widget<ComicImage>(fixture.image(1, 3)).image
+              as ReaderDisplayImageProvider;
+      fixture.streams[(1, 3)]!.failLoad();
+      // A page jump can remount the failed tile after its stream was evicted.
+      // Keep that new request under the same test's control.
+      PaintingBinding.instance.imageCache.putIfAbsent(image.image, _Stream.new);
+      await fixture.settle(tester);
+      expect(find.textContaining('test image failure'), findsOneWidget);
+      expect(fixture.navigation.toPage(1, animated: false), isTrue);
+      for (final page in [1, 2, 4]) {
+        fixture.frame(1, page);
+        await fixture.settle(tester);
+      }
+      expect(fixture.navigation.state.page, 1);
+      expect(
+        tester
+            .getRect(fixture.image(1, 1))
+            .contains(_Fixture.size.center(Offset.zero)),
+        isTrue,
+      );
+    } finally {
+      await fixture.dispose(tester);
+    }
+  });
+
   testWidgets('initial loading keeps the page requested from history', (
     tester,
   ) async {
