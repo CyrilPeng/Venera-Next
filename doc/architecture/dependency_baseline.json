@@ -654,6 +654,7 @@
     "features/reader/menu_lock_geometry.dart",
     "features/reader/menu_lock_position_dialog.dart",
     "features/reader/platform_effects.dart",
+    "features/reader/preparation_frame.dart",
     "features/reader/progress_bar.dart",
     "features/reader/reader.dart",
     "features/reader/reader_exit_save.dart",

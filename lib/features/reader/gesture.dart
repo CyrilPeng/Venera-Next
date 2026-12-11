@@ -414,14 +414,15 @@ class ReaderGestureDetectorState extends State<ReaderGestureDetector>
   }
 
   void _tap(ReaderGestureRequest request, Offset global, Offset local) {
-    if (!_accepts(request) || request.viewport == null) return;
-    if (request.viewport!.handleOnTap(global) || !_accepts(request)) return;
+    if (!_accepts(request)) return;
+    final viewport = request.viewport;
+    if (viewport?.handleOnTap(global) == true || !_accepts(request)) return;
     if (widget.isMenuOpen()) {
       widget.toggleMenu();
       return;
     }
     if (request.onCommentsPage) return;
-    if (request.preferences.enableTapToTurnPages) {
+    if (viewport != null && request.preferences.enableTapToTurnPages) {
       final size = (context.findRenderObject()! as RenderBox).size;
       final coordinate = request.vertical ? local.dy : local.dx;
       final extent = request.vertical ? size.height : size.width;
