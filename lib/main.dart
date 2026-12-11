@@ -33,6 +33,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:venera_next/app_runtime/app_runtime.dart';
 import 'package:venera_next/app_shell/app_shell.dart';
+import 'package:venera_next/app_shell/application_update_completion.dart';
 import 'package:venera_next/app_shell/startup_failure.dart';
 import 'package:venera_next/foundation/log.dart';
 import 'package:venera_next/foundation/file_interaction.dart';
@@ -177,6 +178,10 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
   ApplicationMount? _mount;
   late final _followUpdates = createFollowUpdatesRuntime(_dataSync);
   late final _backgroundSync = BackgroundSync.platform(_dataSync);
+  late final _updateCompletion = ApplicationUpdateCompletionPrompt(
+    completion: widget.host.updateCompletion,
+    isActive: () => mounted && !widget.host.isClosing,
+  );
   late final _startupUpdates = createStartupUpdateCheck(
     sources: widget.host.sourceUpdates,
     checkApplication: (scope) async {
@@ -189,9 +194,24 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
         service: widget.host.applicationUpdates,
         parent: scope,
         isActive: () => mounted && !widget.host.isClosing,
+        shouldShowAutomatically: () =>
+            !widget.host.updateCompletion.suppressesAutomaticReminder,
       ).check(silent: true, delay: const Duration(seconds: 2));
     },
   );
+
+  void _cancelStartupUpdates() {
+    _startupUpdates.cancel();
+    _updateCompletion.cancel();
+  }
+
+  Future<void> _closeStartupUpdates() {
+    _cancelStartupUpdates();
+    return Future.wait<void>([
+      _startupUpdates.closeAndWait(),
+      _updateCompletion.closeAndWait(),
+    ]).then((_) {});
+  }
 
   @override
   void initState() {
@@ -200,12 +220,12 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
     _mount = widget.host.attach(
       stop: () {
         _backgroundSync.stop();
-        _startupUpdates.cancel();
+        _cancelStartupUpdates();
       },
       close: () => closeApplicationMountBindings(
         followUpdates: _followUpdates,
         interactive: _interactiveBindings,
-        closeStartupUpdates: _startupUpdates.closeAndWait,
+        closeStartupUpdates: _closeStartupUpdates,
       ),
     );
     mountWebDavLibrary(_library);
@@ -215,6 +235,7 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
         _interactiveBindings.start();
         _backgroundSync.start();
         _followUpdates.start();
+        _updateCompletion.start();
         unawaited(
           _startupUpdates.start().catchError((Object error, StackTrace stack) {
             Log.error('Startup update check', error, stack);
@@ -449,11 +470,14 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
     ).read(AppPreferences.authorizationRequired)) {
       home = AuthPage(
         onSuccessfulAuth: () {
-          appNavigation.rootContext.toReplacement(() => const MainPage());
+          appNavigation.rootContext.toReplacement(
+            () =>
+                MainPage(additionalObservers: [_updateCompletion.mainObserver]),
+          );
         },
       );
     } else {
-      home = const MainPage();
+      home = MainPage(additionalObservers: [_updateCompletion.mainObserver]);
     }
     return DynamicColorBuilder(
       builder: (light, dark) {
@@ -474,6 +498,7 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
           debugShowCheckedModeBanner: false,
           theme: getTheme(primary, secondary, tertiary, Brightness.light),
           navigatorKey: appNavigation.rootNavigatorKey,
+          navigatorObservers: [_updateCompletion.rootObserver],
           darkTheme: getTheme(primary, secondary, tertiary, Brightness.dark),
           themeMode: switch (GlobalPreferenceStore(
             appdata.settings,
@@ -541,8 +566,8 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
                             ),
                         prepareWebDavLibrary: _library.source.prepareForExit,
                         prepareImages: prepareImageLoadingForExit,
-                        cancelStartupUpdates: _startupUpdates.cancel,
-                        closeStartupUpdates: _startupUpdates.closeAndWait,
+                        cancelStartupUpdates: _cancelStartupUpdates,
+                        closeStartupUpdates: _closeStartupUpdates,
                         child: widget,
                       ),
                     ),

@@ -1,5 +1,12 @@
 {
   "zh_CN": {
+    "VeneraNext updated": "VeneraNext 已更新",
+    "View this update": "查看本次更新",
+    "Star on GitHub": "在 GitHub 上点星",
+    "Report an issue": "反馈问题",
+    "Could not save dismissal. Please try again.": "无法保存关闭状态，请重试。",
+    "Unable to open the link. Please try again.": "无法打开链接，请重试。",
+    "No release notes available for @version.": "未找到 @version 的更新说明。",
     "Show spoiler": "显示剧透内容",
     "Hide spoiler": "隐藏剧透内容",
     "Comment image": "评论图片",
@@ -1198,6 +1205,13 @@
     "Nicknames: @count": "共 @count 个昵称"
   },
   "zh_TW": {
+    "VeneraNext updated": "VeneraNext 已更新",
+    "View this update": "查看本次更新",
+    "Star on GitHub": "在 GitHub 上給星",
+    "Report an issue": "回報問題",
+    "Could not save dismissal. Please try again.": "無法儲存關閉狀態，請重試。",
+    "Unable to open the link. Please try again.": "無法開啟連結，請重試。",
+    "No release notes available for @version.": "找不到 @version 的更新說明。",
     "Show spoiler": "顯示劇透內容",
     "Hide spoiler": "隱藏劇透內容",
     "Comment image": "評論圖片",
@@ -2396,6 +2410,13 @@
     "Nicknames: @count": "共 @count 個暱稱"
   },
   "de_DE": {
+    "VeneraNext updated": "VeneraNext aktualisiert",
+    "View this update": "Dieses Update ansehen",
+    "Star on GitHub": "Auf GitHub einen Stern geben",
+    "Report an issue": "Problem melden",
+    "Could not save dismissal. Please try again.": "Das Schließen konnte nicht gespeichert werden. Bitte erneut versuchen.",
+    "Unable to open the link. Please try again.": "Der Link konnte nicht geöffnet werden. Bitte erneut versuchen.",
+    "No release notes available for @version.": "Für @version sind keine Update-Hinweise verfügbar.",
     "Show spoiler": "Spoiler anzeigen",
     "Hide spoiler": "Spoiler ausblenden",
     "Comment image": "Kommentarbild",
@@ -3594,6 +3615,13 @@
     "Nicknames: @count": "@count Nicknames"
   },
   "ja_JP": {
+    "VeneraNext updated": "VeneraNext を更新しました",
+    "View this update": "今回の更新を見る",
+    "Star on GitHub": "GitHub でスターを付ける",
+    "Report an issue": "問題を報告する",
+    "Could not save dismissal. Please try again.": "閉じた状態を保存できませんでした。もう一度お試しください。",
+    "Unable to open the link. Please try again.": "リンクを開けませんでした。もう一度お試しください。",
+    "No release notes available for @version.": "@version の更新内容が見つかりません。",
     "Show spoiler": "ネタバレを表示",
     "Hide spoiler": "ネタバレを隠す",
     "Comment image": "コメント画像",
