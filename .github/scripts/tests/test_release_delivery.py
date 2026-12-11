@@ -117,6 +117,46 @@ class ReleaseDeliveryTests(unittest.TestCase):
             github.assert_called_once()
         self.assertEqual(json.loads(self.receipt.read_text())["state"], "published_verified")
 
+    def test_production_accepts_only_the_original_notes_or_removal_of_the_legacy_guide(self):
+        tag = "v1.2.3-rc.1"
+        summary = "### 新增\n\n- 更新提示。"
+        footer = (
+            "鸿蒙安装指南 / HarmonyOS installation: "
+            f"[简体中文](https://github.com/CyrilPeng/Venera-Next/blob/{tag}/doc/distribution/harmonyos-reader.zh.md) · "
+            f"[English](https://github.com/CyrilPeng/Venera-Next/blob/{tag}/doc/distribution/harmonyos-reader.en.md)"
+        )
+        legacy = summary + "\n\n" + footer
+        expected = {"schema": 3, "tagged": True, "preview": False, "source_mode": "release_commit",
+                    "distribution": "independent_beta", "release_commit": "a" * 40,
+                    "tag": tag, "version": self.context["version"]}
+        self.remote.update(tag_name=tag, draft=False, prerelease=True)
+        for path in self.paths.values():
+            self.upload(99, path)
+        notes = self.root / "notes.md"
+        for original, actual, accepted in (
+            (legacy, legacy, True), (legacy, summary, True), (summary, summary, True),
+            (summary, legacy, False), (legacy, summary.replace("更新提示", "其他正文"), False),
+            (legacy, summary + "\n\n" + footer.replace(tag, "main"), False),
+        ):
+            notes.write_text(original, encoding="utf-8")
+            self.remote["body"] = actual
+            with self.subTest(original=original, actual=actual), \
+                    patch.object(delivery, "production_inputs", return_value=(self.context, self.paths, self.records, expected, {})), \
+                    patch.object(delivery, "find_release", side_effect=lambda tag: copy.deepcopy(self.remote)), \
+                    patch.object(delivery.harmony, "check_runtime", return_value=True), \
+                    patch.object(delivery, "gh") as github:
+                operations = (
+                    lambda: delivery.prepare_production(self.root, self.root, self.root, self.manifest, notes, self.receipt, {}),
+                    lambda: delivery.production(self.root, self.root, self.root, self.manifest, notes, self.receipt, {}, publish=True),
+                )
+                for operation in operations:
+                    if accepted:
+                        operation()
+                    else:
+                        with self.assertRaisesRegex(ValueError, "Release source"):
+                            operation()
+                github.assert_not_called()
+
     def test_production_uses_the_real_runtime_policy_and_preserves_original_packages_without_a_report(self):
         for version, policy, ready in (("1.18.4", "optional", True), ("1.18.4-rc.1", "optional", True),
                                       ("1.18.4", "stable_required", False), ("1.18.4-rc.1", "required", False)):

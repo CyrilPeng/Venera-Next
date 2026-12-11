@@ -14,6 +14,7 @@ from urllib.request import Request, urlopen
 
 import harmonyos_release as harmony
 import release_assets as assets
+from release_notes import release_notes_match
 from release_security import check_report
 
 
@@ -198,7 +199,7 @@ def prepare_production(root, source, directory, manifest, notes, receipt, enviro
         gh(*arguments)
         remote = find_release(expected["tag"])
     assets.require(remote is not None and remote.get("target_commitish") == context["source_commit"]
-                   and isinstance(remote.get("body"), str) and remote["body"].replace("\r\n", "\n").strip() == notes.read_text().strip()
+                   and release_notes_match(remote.get("body"), notes.read_text(encoding="utf-8-sig"), expected["tag"])
                    and remote.get("prerelease") is ("-" in context["version"]), "Release source, notes or channel differs")
     optional = (harmony.RUNTIME_REPORT,) if harmony.bundles_harmonyos(expected) else ()
     if remote.get("draft") is True:
@@ -215,7 +216,7 @@ def production(root, source, directory, manifest, notes, receipt, environ, *, pu
     context, paths, records, expected, hap = production_inputs(root, source, directory, manifest, environ, security)
     remote = find_release(expected["tag"])
     assets.require(remote is not None and remote.get("target_commitish") == context["source_commit"]
-                   and isinstance(remote.get("body"), str) and remote["body"].replace("\r\n", "\n").strip() == notes.read_text().strip(),
+                   and release_notes_match(remote.get("body"), notes.read_text(encoding="utf-8-sig"), expected["tag"]),
                    "Release source or notes differ from the original build")
     published = remote.get("draft") is False
     harmony.check_remote_release(remote, expected, hap, published=published)
@@ -227,7 +228,7 @@ def production(root, source, directory, manifest, notes, receipt, environ, *, pu
         gh("release", "edit", expected["tag"], "--repo", REPOSITORY, "--draft=false",
            "--latest=false" if "-" in context["version"] else "--latest=true")
         remote = read_release(remote["id"])
-        assets.require(remote.get("body", "").replace("\r\n", "\n").strip() == notes.read_text().strip(),
+        assets.require(release_notes_match(remote.get("body"), notes.read_text(encoding="utf-8-sig"), expected["tag"]),
                        "Release notes changed during publication")
         harmony.check_remote_release(remote, expected, hap, published=True)
         published = True

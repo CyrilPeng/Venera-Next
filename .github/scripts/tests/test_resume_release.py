@@ -86,6 +86,15 @@ class RecoverySourceTests(unittest.TestCase):
             git(root, 'commit', '-qm', 'fixture')
             run = build_run() | {'head_sha': git(root, 'rev-parse', 'HEAD')}
             (root / 'CHANGELOG.md').write_text('Tooling repair\n')
+            for name in (
+                'ENGINEERING_CHANGELOG.md', '.github/scripts/release_notes.py',
+                '.github/scripts/validate_release.py', '.github/scripts/tests/test_release_notes.py',
+                '.github/scripts/tests/test_validate_release.py', '.github/workflows/pr_build.yml',
+                '.github/workflows/windows_flutter_sdk.yml',
+            ):
+                target = root / name
+                target.parent.mkdir(parents=True, exist_ok=True)
+                target.write_text('Reviewed release tooling\n')
             git(root, 'add', '.')
             git(root, 'commit', '-qm', 'tooling')
             def api(*args):
@@ -104,9 +113,38 @@ class RecoverySourceTests(unittest.TestCase):
                     (root / name).write_text('original\n')
                     git(root, 'add', name)
                     git(root, 'commit', '-qm', 'restore fixture')
+                unexpected = root / '.github/scripts/unreviewed.py'
+                unexpected.write_text('Unexpected tooling\n')
+                git(root, 'add', str(unexpected.relative_to(root)))
+                git(root, 'commit', '-qm', 'unreviewed tooling')
+                with self.assertRaisesRegex(ValueError, 'must not change runtime'):
+                    resume.original_build(root, 123)
+                unexpected.unlink()
+                git(root, 'add', '.github/scripts/unreviewed.py')
+                git(root, 'commit', '-qm', 'restore reviewed tooling')
                 (root / 'untracked.dart').write_text('unexpected source\n')
                 with self.assertRaisesRegex(ValueError, 'untracked'):
                     resume.original_build(root, 123)
+
+    def test_recovery_notes_allow_only_removal_of_the_original_tag_guide_footer(self):
+        expected = {'release_commit': 'a' * 40, 'tag': 'v1.20.0'}
+        summary = '### 修复\n\n- 修复更新提示。'
+        footer = (
+            '鸿蒙安装指南 / HarmonyOS installation: '
+            '[简体中文](https://github.com/CyrilPeng/Venera-Next/blob/v1.20.0/doc/distribution/harmonyos-reader.zh.md) · '
+            '[English](https://github.com/CyrilPeng/Venera-Next/blob/v1.20.0/doc/distribution/harmonyos-reader.en.md)'
+        )
+        notes = summary + '\n\n' + footer
+        for body in (notes, summary, summary.replace('\n', '\r\n')):
+            with self.subTest(body=body):
+                resume.check_identity_and_notes({'target_commitish': 'a' * 40, 'body': body}, expected, notes)
+        for remote in (
+            {'target_commitish': 'b' * 40, 'body': summary},
+            {'target_commitish': 'a' * 40, 'body': summary.replace('修复更新提示', '其他改动')},
+            {'target_commitish': 'a' * 40, 'body': summary + '\n\n' + footer.replace('v1.20.0', 'main')},
+        ):
+            with self.subTest(remote=remote), self.assertRaisesRegex(ValueError, 'source or notes differ'):
+                resume.check_identity_and_notes(remote, expected, notes)
 
     def test_independent_beta_skips_only_the_harmonyos_gate(self):
         jobs = [job | {'conclusion': 'skipped'} if job['name'] == 'HarmonyOS / unsigned-hap'

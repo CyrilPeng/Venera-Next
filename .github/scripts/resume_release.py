@@ -12,6 +12,7 @@ import android_tv_build as android
 import harmonyos_release as release
 import release_delivery as delivery
 from release_assets import committed_policy
+from release_notes import release_notes_match
 from release_security import check_report
 
 
@@ -35,7 +36,10 @@ TOOLING_FILES = {
     ".github/workflows/main.yml", ".github/workflows/build.yml", ".github/workflows/dependency_review.yml", ".github/workflows/analyze.yml",
     ".github/actions/download-release/action.yml", ".github/release-policy.json", "test/tool/ci_workflow_contract_test.dart",
     # Channel indexing is outside the original compiler inputs.
-    "alt_store.json",
+    "alt_store.json", "ENGINEERING_CHANGELOG.md",
+    ".github/scripts/release_notes.py", ".github/scripts/tests/test_release_notes.py",
+    ".github/scripts/validate_release.py", ".github/scripts/tests/test_validate_release.py",
+    ".github/workflows/pr_build.yml", ".github/workflows/windows_flutter_sdk.yml",
     "doc/development/build.zh.md", "doc/development/build.en.md",
 }
 RELEASE_ARTIFACTS = {
@@ -150,8 +154,7 @@ def collect_artifacts(downloaded, output, *, bundled_harmonyos=True, verificatio
 
 def check_identity_and_notes(remote, expected, notes):
     if (remote.get("target_commitish") != expected["release_commit"]
-            or not isinstance(remote.get("body"), str)
-            or remote["body"].replace("\r\n", "\n").strip() != notes.strip()):
+            or not release_notes_match(remote.get("body"), notes, expected["tag"])):
         raise ValueError("Release source or notes differ from the original tag")
 
 
