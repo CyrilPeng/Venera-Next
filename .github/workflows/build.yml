@@ -224,6 +224,8 @@ jobs:
       - uses: actions/checkout@v7
       - name: 安装 Inno Setup
         run: choco install innosetup --version=6.7.1 --no-progress -y
+      - name: 准备 Flutter SDK 解压工具
+        run: choco install unzip --version=6.0.0.20250209 --no-progress -y
       - uses: subosito/flutter-action@v2
         with:
           channel: "stable"

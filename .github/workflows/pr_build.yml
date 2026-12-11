@@ -120,6 +120,8 @@ jobs:
       GIT_CONFIG_VALUE_0: 'true'
     steps:
       - uses: actions/checkout@v7
+      - name: 准备 Flutter SDK 解压工具
+        run: choco install unzip --version=6.0.0.20250209 --no-progress -y
       - uses: subosito/flutter-action@v2
         with:
           channel: stable
