@@ -112,7 +112,12 @@ void main() {
             final reader = fixture.readerKey.currentState!;
             await pumpReaderUntil(
               tester,
-              () => !reader.isDetectingLayout && reader.mode == mode,
+              () =>
+                  !reader.isDetectingLayout &&
+                  reader.mode == mode &&
+                  (mode.isGallery
+                      ? reader.imageViewController is GalleryModeState
+                      : reader.imageViewController is ContinuousModeState),
             );
             expect(
               reader.layoutProbe,

@@ -8,6 +8,7 @@ import re
 import shutil
 import subprocess
 import tarfile
+import time
 from pathlib import Path
 
 from native_build import CONFIG, ROOT, digest, require_within
@@ -201,12 +202,35 @@ def export_git(name, spec):
     if not (repository / ".git").exists():
         if repository.exists():
             raise ValueError("Refusing an unknown dependency checkout")
-        command(["git", "clone", "--filter=blob:none", "--no-checkout", spec["repository"], repository])
+        # A partial clone can defer blob downloads until checkout/archive.
+        # Fetch the complete pinned tree once, without unrelated history.
+        command(["git", "init", "--quiet", repository])
+        command(["git", "-C", repository, "remote", "add", "origin", spec["repository"]])
         if os.name == "nt":
             command(["git", "-C", repository, "config", "--local", "core.longpaths", "true"])
-        command(["git", "-C", repository, "fetch", "--depth", "1", "origin", spec["ref"]])
+    origin = subprocess.check_output(
+        ["git", "-C", repository, "remote", "get-url", "origin"], text=True).strip()
+    if origin != spec["repository"]:
+        raise ValueError(f"Unexpected pinned {name} repository")
+    try:
+        head = subprocess.check_output(
+            ["git", "-C", repository, "rev-parse", "--verify", "HEAD"],
+            text=True, stderr=subprocess.DEVNULL).strip()
+    except subprocess.CalledProcessError:
+        for attempt in range(3):
+            try:
+                command(["git", "-C", repository, "-c", "http.version=HTTP/1.1",
+                         "-c", "http.lowSpeedLimit=1024", "-c", "http.lowSpeedTime=60",
+                         "fetch", "--depth", "1", "--no-tags", "origin", spec["ref"]])
+                break
+            except subprocess.CalledProcessError:
+                if attempt == 2:
+                    raise
+                print(f"Retrying pinned {name} dependency fetch ({attempt + 2}/3)", flush=True)
+                time.sleep(2 ** attempt)
         command(["git", "-C", repository, "checkout", "--detach", "FETCH_HEAD"])
-    head = subprocess.check_output(["git", "-C", repository, "rev-parse", "HEAD"], text=True).strip()
+        head = subprocess.check_output(
+            ["git", "-C", repository, "rev-parse", "HEAD"], text=True).strip()
     if head != spec["revision"]:
         raise ValueError(f"Unexpected pinned {name} revision")
     command(["git", "-C", repository, "diff", "--exit-code", "HEAD"])
