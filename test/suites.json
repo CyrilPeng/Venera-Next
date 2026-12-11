@@ -33,7 +33,11 @@
         "test/routing/webview_menu_test.dart",
         "test/features/comic_source/source_web_login_test.dart",
         "test/network/rhttp_active_cancellation_test.dart",
-        "test/features/local_comics/import_export/comic_import_service_test.dart"
+        "test/features/local_comics/import_export/comic_import_service_test.dart",
+        "test/foundation/application_update_completion_test.dart",
+        "test/app_runtime/application_update_completion_test.dart",
+        "test/app_shell/application_update_completion_test.dart",
+        "test/components/application_update_completion_dialog_test.dart"
       ],
       "source_matches": [
         "Platform\\.isWindows",
@@ -137,7 +141,11 @@
         "test/features/reader/reader_image_exit_integration_test.dart",
         "test/features/favorites/favorites_manager_lifecycle_test.dart",
         "test/features/favorites/favorites_manager_compatibility_test.dart",
-        "test/features/favorites/favorites_manager_tracking_test.dart"
+        "test/features/favorites/favorites_manager_tracking_test.dart",
+        "test/foundation/application_update_completion_test.dart",
+        "test/app_runtime/application_update_completion_test.dart",
+        "test/app_shell/application_update_completion_test.dart",
+        "test/components/application_update_completion_dialog_test.dart"
       ],
       "arguments": []
     },
@@ -158,7 +166,11 @@
         "test/features/favorites/favorite_hierarchy_management_test.dart",
         "test/features/reader/tv_input_test.dart",
         "test/foundation/tv_reader_policy_test.dart",
-        "test/foundation/application_update_service_test.dart"
+        "test/foundation/application_update_service_test.dart",
+        "test/foundation/application_update_completion_test.dart",
+        "test/app_runtime/application_update_completion_test.dart",
+        "test/app_shell/application_update_completion_test.dart",
+        "test/components/application_update_completion_dialog_test.dart"
       ],
       "arguments": [
         "--flavor",
@@ -176,6 +188,7 @@
         "macos"
       ],
       "include": [
+        "test/app_runtime/application_update_completion_test.dart",
         "test/app_runtime/core_bootstrap_shutdown_test.dart",
         "test/app_runtime/core_bootstrap_test.dart",
         "test/app_runtime/headless_shutdown_test.dart",
@@ -185,6 +198,8 @@
         "test/app_runtime/interactive_bindings_test.dart",
         "test/app_runtime/interactive_window_hotkey_test.dart",
         "test/app_runtime/source_installation_shutdown_test.dart",
+        "test/app_shell/application_update_completion_test.dart",
+        "test/components/application_update_completion_dialog_test.dart",
         "test/features/comic_source/chapter_position_test.dart",
         "test/features/comic_source/source_catalog_test.dart",
         "test/features/comic_source/source_installation_test.dart",
@@ -212,6 +227,7 @@
         "test/foundation/app_data_operations_test.dart",
         "test/foundation/app_data_preparation_test.dart",
         "test/foundation/app_profile_test.dart",
+        "test/foundation/application_update_completion_test.dart",
         "test/foundation/discovery_preferences_test.dart",
         "test/foundation/event_subscription_test.dart",
         "test/foundation/favorite_preferences_test.dart",
@@ -224,8 +240,8 @@
         "test/foundation/image_work_test.dart",
         "test/foundation/keyword_filter_test.dart",
         "test/foundation/reader_gesture_settings_test.dart",
-        "test/foundation/reader_mode_settings_test.dart",
         "test/foundation/reader_menu_lock_preferences_test.dart",
+        "test/foundation/reader_mode_settings_test.dart",
         "test/foundation/reader_settings_snapshot_test.dart",
         "test/foundation/res_failure_test.dart",
         "test/foundation/startup_update_check_test.dart",

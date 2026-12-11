@@ -1,5 +1,8 @@
+import 'dart:async';
+
 import 'reader_session_scope.dart';
 import 'reader_entry_loader.dart';
+import 'preparation_frame.dart';
 import 'package:venera_next/network/request_scope.dart';
 import 'package:flutter/material.dart';
 import 'package:venera_next/components/loading.dart';
@@ -8,6 +11,7 @@ import 'package:venera_next/features/history/history_manager.dart';
 import 'package:venera_next/features/local_comics/local.dart';
 import 'package:venera_next/features/reader/reader_page.dart';
 import 'package:venera_next/foundation/res.dart';
+import 'package:venera_next/foundation/navigation_admission.dart';
 
 class ReaderWithLoading extends StatefulWidget {
   const ReaderWithLoading({
@@ -32,6 +36,8 @@ class ReaderWithLoading extends StatefulWidget {
 
 class _ReaderWithLoadingState
     extends LoadingState<ReaderWithLoading, ReaderProps> {
+  RequestScope? _entryScope;
+
   final _entryLoader = ReaderEntryLoader(
     resolveComicLoader: (key) {
       final source = ComicSource.find(key);
@@ -52,9 +58,33 @@ class _ReaderWithLoadingState
   }
 
   @override
-  Widget buildFrame(BuildContext context, Widget child) => Material(
-    color: Theme.of(context).colorScheme.surface,
-    child: SizedBox.expand(child: child),
+  Widget buildFrame(BuildContext context, Widget child) => PopScope(
+    onPopInvokedWithResult: (didPop, _) {
+      // Retire metadata immediately, before the outgoing route's animation
+      // finishes, so a late response cannot create a reader on that route.
+      if (didPop) _entryScope?.cancel();
+    },
+    child: Material(
+      color: Theme.of(context).colorScheme.surface,
+      child: SizedBox.expand(child: child),
+    ),
+  );
+
+  void _requestBack() {
+    if (!NavigationAdmission.allows(context) ||
+        ModalRoute.of(context)?.isCurrent == false) {
+      return;
+    }
+    unawaited(Navigator.of(context).maybePop());
+  }
+
+  @override
+  Widget buildLoading() => ReaderPreparationFrame(onBack: _requestBack);
+
+  @override
+  Widget buildError() => ReaderPreparationFrame(
+    onBack: _requestBack,
+    child: NetworkError(message: error!, retry: retry, withAppbar: false),
   );
 
   @override
@@ -75,9 +105,16 @@ class _ReaderWithLoadingState
   }
 
   @override
-  Future<Res<ReaderProps>> loadData(RequestScope scope) => _entryLoader.load(
-    id: widget.id,
-    sourceKey: widget.sourceKey,
-    scope: scope,
-  );
+  Future<Res<ReaderProps>> loadData(RequestScope scope) async {
+    _entryScope = scope;
+    try {
+      return await _entryLoader.load(
+        id: widget.id,
+        sourceKey: widget.sourceKey,
+        scope: scope,
+      );
+    } finally {
+      if (identical(_entryScope, scope)) _entryScope = null;
+    }
+  }
 }

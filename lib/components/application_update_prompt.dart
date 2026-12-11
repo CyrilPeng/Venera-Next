@@ -40,6 +40,7 @@ class ApplicationUpdatePrompt {
     required this.service,
     RequestScope? parent,
     bool Function()? isActive,
+    this.shouldShowAutomatically,
   }) : _context = context,
        _navigator = Navigator.of(context, rootNavigator: true),
        _route = ModalRoute.of(context),
@@ -54,6 +55,7 @@ class ApplicationUpdatePrompt {
   final WindowFrameController? _window;
   final RequestScope _scope;
   final bool Function()? _isActive;
+  final bool Function()? shouldShowAutomatically;
   DialogRoute<ApplicationUpdateInstallRequest>? _dialog;
   Future<void> Function()? _dialogCloseTask;
   ApplicationUpdateReminderLease? _reminderLease;
@@ -114,8 +116,12 @@ class ApplicationUpdatePrompt {
         }
         return;
       }
+      // A completed upgrade gets this startup's attention. The network check
+      // still runs, and manual checks retain their normal presentation policy.
+      if (silent && shouldShowAutomatically?.call() == false) return;
       if (delay > Duration.zero) await _scope.wait(delay);
       if (!context.mounted || !_active) return;
+      if (silent && shouldShowAutomatically?.call() == false) return;
       var packages = <ApplicationUpdatePackage>[];
       final platform = service.installation;
       if (platform != null) {

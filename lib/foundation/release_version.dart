@@ -17,6 +17,11 @@ bool shouldNotifyRelease(String remoteVersion, String currentVersion) {
       _compareVersion(remoteVersion, currentVersion);
 }
 
+/// Version ordering without a download channel policy. Installed prereleases
+/// also need to be distinguishable from the subsequent stable application.
+bool isNewerReleaseVersion(String version, String previousVersion) =>
+    _compareVersion(version, previousVersion);
+
 bool _canNotifyChannel(String remoteVersion, String currentVersion) {
   return !_isPrerelease(remoteVersion) || _isPrerelease(currentVersion);
 }

@@ -2,6 +2,7 @@ import 'package:flutter/widgets.dart';
 import 'package:venera_next/foundation/event_subscription.dart';
 import 'package:venera_next/foundation/log.dart';
 import 'package:venera_next/foundation/navigation_admission.dart';
+import 'package:venera_next/foundation/application_update_completion.dart';
 import 'package:app_links/app_links.dart';
 import 'package:venera_next/routing/app_navigation.dart';
 import 'package:venera_next/foundation/context.dart';
@@ -40,6 +41,12 @@ Future<bool> _dismissRootOverlays({bool Function()? isActive}) async {
   while (canNavigate() && rootNavigator.canPop()) {
     final route = _currentTopRoute(rootNavigator);
     if (route == null || route.isFirst) return false;
+    if (route.settings.name == applicationUpdateCompletionRouteName) {
+      // An incoming comic link temporarily retires the notice; it is not an
+      // explicit acknowledgment. The notice can return on the main page.
+      rootNavigator.removeRoute(route, false);
+      continue;
+    }
     final readerExit = ReaderExitGuard.requestRouteExit(route);
     if (readerExit != null) {
       await readerExit;

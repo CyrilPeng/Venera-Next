@@ -147,7 +147,9 @@ class _AboutSettingsState extends State<AboutSettings> {
 }
 
 class ChangelogPage extends StatefulWidget {
-  const ChangelogPage({super.key});
+  const ChangelogPage({this.initialVersion, super.key});
+
+  final String? initialVersion;
 
   @override
   State<ChangelogPage> createState() => _ChangelogPageState();
@@ -205,6 +207,7 @@ class _ChangelogPageState extends State<ChangelogPage> {
                 return _ChangelogVersions(
                   key: ObjectKey(sections),
                   sections: sections,
+                  initialVersion: widget.initialVersion,
                 );
               },
             ),
@@ -216,9 +219,14 @@ class _ChangelogPageState extends State<ChangelogPage> {
 }
 
 class _ChangelogVersions extends StatefulWidget {
-  const _ChangelogVersions({required this.sections, super.key});
+  const _ChangelogVersions({
+    required this.sections,
+    this.initialVersion,
+    super.key,
+  });
 
   final List<ChangelogSection> sections;
+  final String? initialVersion;
 
   @override
   State<_ChangelogVersions> createState() => _ChangelogVersionsState();
@@ -226,6 +234,26 @@ class _ChangelogVersions extends StatefulWidget {
 
 class _ChangelogVersionsState extends State<_ChangelogVersions> {
   var _selected = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    _selectInitialVersion();
+  }
+
+  @override
+  void didUpdateWidget(_ChangelogVersions oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.initialVersion != widget.initialVersion) {
+      _selectInitialVersion();
+    }
+  }
+
+  void _selectInitialVersion() {
+    _selected = widget.initialVersion == null
+        ? 0
+        : findChangelogVersion(widget.sections, widget.initialVersion!) ?? -1;
+  }
 
   String _title(ChangelogSection section) => section.isUnreleased
       ? 'Unreleased'.tl
@@ -235,7 +263,7 @@ class _ChangelogVersionsState extends State<_ChangelogVersions> {
 
   @override
   Widget build(BuildContext context) {
-    final section = widget.sections[_selected];
+    final section = _selected < 0 ? null : widget.sections[_selected];
     final tabHeight = math.max(
       64.0,
       MediaQuery.textScalerOf(context).scale(16) * 1.5 + 32,
@@ -283,35 +311,48 @@ class _ChangelogVersionsState extends State<_ChangelogVersions> {
           ),
           const Divider(height: 1),
           Expanded(
-            child: LayoutBuilder(
-              builder: (context, constraints) => SelectionArea(
-                // A new scroll owner resets position without keeping old pages
-                // alive. Both the version strip and body are lazily constructed.
-                key: ValueKey(_selected),
-                child: SmoothCustomScrollView(
-                  slivers: [
-                    SliverPadding(
-                      padding: EdgeInsets.symmetric(
-                        horizontal: math.max(
-                          16,
-                          (constraints.maxWidth - 960) / 2,
-                        ),
-                        vertical: 16,
-                      ),
-                      sliver: SliverList.builder(
-                        itemCount: section.lines.length + 1,
-                        addAutomaticKeepAlives: false,
-                        itemBuilder: (context, index) => ChangelogMarkdownBlock(
-                          index == 0
-                              ? '## ${_title(section)}'
-                              : section.lines[index - 1],
-                        ),
+            child: section == null
+                ? Center(
+                    child: Padding(
+                      padding: const EdgeInsets.all(24),
+                      child: Text(
+                        'No release notes available for @version.'.tlParams({
+                          'version': widget.initialVersion!,
+                        }),
+                        textAlign: TextAlign.center,
                       ),
                     ),
-                  ],
-                ),
-              ),
-            ),
+                  )
+                : LayoutBuilder(
+                    builder: (context, constraints) => SelectionArea(
+                      // A new scroll owner resets position without keeping old pages
+                      // alive. Both the version strip and body are lazily constructed.
+                      key: ValueKey(_selected),
+                      child: SmoothCustomScrollView(
+                        slivers: [
+                          SliverPadding(
+                            padding: EdgeInsets.symmetric(
+                              horizontal: math.max(
+                                16,
+                                (constraints.maxWidth - 960) / 2,
+                              ),
+                              vertical: 16,
+                            ),
+                            sliver: SliverList.builder(
+                              itemCount: section.lines.length + 1,
+                              addAutomaticKeepAlives: false,
+                              itemBuilder: (context, index) =>
+                                  ChangelogMarkdownBlock(
+                                    index == 0
+                                        ? '## ${_title(section)}'
+                                        : section.lines[index - 1],
+                                  ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
           ),
         ],
       ),

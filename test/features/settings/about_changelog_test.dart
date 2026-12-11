@@ -75,6 +75,62 @@ void main() {
     );
   });
 
+  testWidgets(
+    'upgrade entry selects the exact installed version and retains selection across theme changes',
+    (tester) async {
+      final bundle = _ChangelogBundle(
+        () async =>
+            '## Unreleased\n- Future work\n## v2.0.0-rc.1\n- Candidate work\n'
+            '## v2.0.0\n- Installed work\n## v1.0.0\n- Older work',
+      );
+      await tester.pumpWidget(_host(bundle, initialVersion: 'v2.0.0+300'));
+      await tester.pumpAndSettle();
+      expect(find.text('Installed work'), findsOneWidget);
+      expect(find.text('Future work'), findsNothing);
+      expect(find.text('Candidate work'), findsNothing);
+      expect(
+        tester
+            .widget<ChoiceChip>(
+              find.byKey(const ValueKey('changelog-version-2')),
+            )
+            .selected,
+        isTrue,
+      );
+      await tester.pumpWidget(
+        _host(
+          bundle,
+          initialVersion: 'v2.0.0+300',
+          brightness: Brightness.dark,
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Installed work'), findsOneWidget);
+      expect(bundle.loads, 1);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'missing installed version is explicit and does not present unrelated notes as this update',
+    (tester) async {
+      final bundle = _ChangelogBundle(
+        () async => '## Unreleased\n- Future work\n## v1.0.0\n- Older work',
+      );
+      await tester.pumpWidget(_host(bundle, initialVersion: '2.0.0'));
+      await tester.pumpAndSettle();
+      expect(
+        find.text('No release notes available for 2.0.0.'),
+        findsOneWidget,
+      );
+      expect(find.text('Older work'), findsNothing);
+      expect(find.text('Future work'), findsNothing);
+      await tester.tap(find.byKey(const ValueKey('changelog-version-1')));
+      await tester.pumpAndSettle();
+      expect(find.text('Older work'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
   testWidgets('only builds selected version and visible markdown lines', (
     tester,
   ) async {
@@ -200,6 +256,7 @@ Widget _host(
   AssetBundle bundle, {
   Brightness brightness = Brightness.light,
   double textScale = 1,
+  String? initialVersion,
 }) => MaterialApp(
   theme: ThemeData(brightness: brightness),
   home: DefaultAssetBundle(
@@ -211,7 +268,7 @@ Widget _host(
           disableAnimations: true,
           padding: const EdgeInsets.only(bottom: 24),
         ),
-        child: const ChangelogPage(),
+        child: ChangelogPage(initialVersion: initialVersion),
       ),
     ),
   ),

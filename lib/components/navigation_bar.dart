@@ -52,6 +52,7 @@ class NaviPane extends StatefulWidget {
     this.onPageChanged,
     required this.observer,
     required this.navigatorKey,
+    this.additionalObservers = const [],
     this.pageOwnsAppBar = false,
     super.key,
   });
@@ -69,6 +70,8 @@ class NaviPane extends StatefulWidget {
   final NaviObserver observer;
 
   final GlobalKey<NavigatorState> navigatorKey;
+
+  final List<NavigatorObserver> additionalObservers;
 
   /// A root page can place its selector in its own fixed toolbar.
   final bool pageOwnsAppBar;
@@ -277,7 +280,7 @@ class NaviPaneState extends State<NaviPane>
             return false;
           },
           child: Navigator(
-            observers: [widget.observer],
+            observers: [widget.observer, ...widget.additionalObservers],
             key: widget.navigatorKey,
             onGenerateRoute: (settings) => AppPageRoute(
               preventRebuild: false,
