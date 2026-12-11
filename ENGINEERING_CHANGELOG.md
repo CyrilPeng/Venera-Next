@@ -2,6 +2,12 @@
 
 记录实现、协议、构建与验证方面的变更。面向用户的摘要见 [CHANGELOG.md](CHANGELOG.md)。
 
+## 未发布
+
+### 构建
+
+- Windows 正式与 PR 构建在安装 Flutter SDK 前准备固定的 `unzip 6.0.0.20250209`，兼容不再附带该命令的 Git Bash。工具由 Chocolatey 的 Info-ZIP 包提供，采用 Info-ZIP（BSD 类）许可，仅解压受控的 Flutter SDK；其他可选方案为系统 PowerShell 或 7-Zip 解压。新增独立 SDK 预热工作流，验证 Git Bash 命令与 `pubspec.yaml` 固定版本；先完成首次工具初始化，再读取机器格式版本，兼容 CRLF 文本。在主分支保存 SDK 缓存供原标签构建复用，保留原标签源码和安装包核验要求。
+
 ## v1.20.0
 
 ### 新增
