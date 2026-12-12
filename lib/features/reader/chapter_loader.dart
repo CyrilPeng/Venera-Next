@@ -1,3 +1,4 @@
+import 'package:dio/dio.dart' show DioException;
 import 'package:venera_next/features/comic_source/comic_source_api.dart';
 import 'package:venera_next/features/local_comics/local.dart';
 import 'package:venera_next/foundation/comic_type.dart';
@@ -59,13 +60,19 @@ Future<List<String>> loadReaderChapterImages({
             final result = await source!.loadComicPages!(comicId, chapterId);
             if (result.error) {
               final failure = result.failure;
-              if (failure != null) {
-                final cause = failure.cause ?? failure;
-                final stack = failure.stackTrace;
-                if (stack != null) Error.throwWithStackTrace(cause, stack);
-                throw cause;
+              final cause = failure is OperationFailure
+                  ? failure.cause ?? failure
+                  : failure ?? OperationFailure.message(result.errorMessage!);
+              final stack = failure?.stackTrace ?? StackTrace.current;
+              final request = RequestScope.current;
+              if (request?.isCancelled == true && _isSourceReadFailure(cause)) {
+                // The original call has finished. A late HTTP/JS rejection is
+                // still diagnostic, but cannot become an unsaved-data error.
+                // Resource release and persistence failures retain their type.
+                Log.error('Cancelled chapter read', cause, stack);
+                request!.check();
               }
-              result.throwIfError();
+              Error.throwWithStackTrace(cause, stack);
             }
             return result.data;
           },
@@ -84,4 +91,26 @@ Future<List<String>> loadReaderChapterImages({
       kind: FailureKind.unsupported,
     ),
   ).load(scope: scope, onOnlineFallback: onOnlineFallback);
+}
+
+bool _isSourceReadFailure(Object error) {
+  final visited = Set<Object>.identity();
+  while (visited.add(error)) {
+    if (error is OperationFailure) {
+      final cause = error.cause;
+      if (cause == null) return true;
+      error = cause;
+    } else if (error is DioException) {
+      final cause = error.error;
+      if (cause == null) return true;
+      error = cause;
+    } else {
+      break;
+    }
+  }
+  return error is String ||
+      error is StateError ||
+      error is ArgumentError ||
+      error is FormatException ||
+      error is UnsupportedError;
 }

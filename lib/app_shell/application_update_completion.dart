@@ -9,6 +9,7 @@ import 'package:venera_next/foundation/app_page_route.dart';
 import 'package:venera_next/foundation/application_update_completion.dart';
 import 'package:venera_next/foundation/log.dart';
 import 'package:venera_next/foundation/navigation_admission.dart';
+import 'package:venera_next/network/request_scope.dart';
 import 'package:venera_next/routing/app_navigation.dart';
 
 /// One mounted application's notice. Observes both navigators independently
@@ -36,6 +37,9 @@ class ApplicationUpdateCompletionPrompt with WidgetsBindingObserver {
   NavigatorObserver get mainObserver => _mainObserver;
 
   Timer? _timer;
+  Timer? _readinessTimer;
+  final _readinessWaiters = <Completer<void>>{};
+  bool _readinessFrameQueued = false;
   bool _started = false;
   bool _closed = false;
   bool _prepared = false;
@@ -77,6 +81,53 @@ class ApplicationUpdateCompletionPrompt with WidgetsBindingObserver {
         NavigationAdmission.allows(root.context);
   }
 
+  /// Startup checks may fetch while locked. Presentation shares the notice's
+  /// main-page, foreground and navigation policy without taking the comic-link
+  /// queue's single pending slot.
+  bool get isReadyForPrompt => _canPresent;
+
+  Future<void> waitUntilReady(RequestScope scope) async {
+    do {
+      scope.check();
+      if (_closed) throw const RequestCancelled();
+      final ready = Completer<void>();
+      _readinessWaiters.add(ready);
+      _scheduleReadiness();
+      try {
+        await scope.run(() => ready.future);
+      } finally {
+        _readinessWaiters.remove(ready);
+        if (_readinessWaiters.isEmpty) {
+          _readinessTimer?.cancel();
+          _readinessTimer = null;
+        }
+      }
+      scope.check();
+      if (_closed) throw const RequestCancelled();
+    } while (!_canPresent);
+  }
+
+  void _scheduleReadiness() {
+    _readinessTimer?.cancel();
+    _readinessTimer = null;
+    if (_closed || _readinessWaiters.isEmpty || _readinessFrameQueued) return;
+    _readinessFrameQueued = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _readinessFrameQueued = false;
+      if (_closed || _readinessWaiters.isEmpty) return;
+      _bindWindow();
+      if (!_canPresent) return;
+      _readinessTimer = Timer(displayDelay, () {
+        _readinessTimer = null;
+        if (!_canPresent) return;
+        for (final waiter in _readinessWaiters.toList()) {
+          if (!waiter.isCompleted) waiter.complete();
+        }
+      });
+    });
+    WidgetsBinding.instance.ensureVisualUpdate();
+  }
+
   void _bindWindow() {
     final context = _rootObserver.navigator?.overlay?.context;
     if (context == null || !context.mounted) return;
@@ -91,6 +142,7 @@ class ApplicationUpdateCompletionPrompt with WidgetsBindingObserver {
   }
 
   void _schedule() {
+    _scheduleReadiness();
     _timer?.cancel();
     _timer = null;
     if (!_started ||
@@ -248,6 +300,11 @@ class ApplicationUpdateCompletionPrompt with WidgetsBindingObserver {
     _closed = true;
     _timer?.cancel();
     _timer = null;
+    _readinessTimer?.cancel();
+    _readinessTimer = null;
+    for (final waiter in _readinessWaiters.toList()) {
+      if (!waiter.isCompleted) waiter.complete();
+    }
     if (_started) {
       appNavigation.removeListener(_schedule);
       WidgetsBinding.instance.removeObserver(this);

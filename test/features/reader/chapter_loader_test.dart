@@ -4,6 +4,7 @@ import 'dart:ffi';
 import 'dart:io';
 
 import 'package:venera_next/network/request_scope.dart';
+import 'package:venera_next/network/owned_dio_client.dart';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:venera_next/features/comic_source/comic_source.dart';
@@ -222,28 +223,80 @@ void main() {
     second.dispose();
   });
 
-  test(
-    'structured late source failure keeps original cause and stack',
-    () async {
-      final response = Completer<Res<List<String>>>();
-      final failure = StateError('late source cause');
-      final stack = StackTrace.fromString('original chapter source stack');
-      ComicSourceManager().remove(_key);
-      ComicSourceManager().add(source((id, ep) => response.future));
-      final owner = RequestScope();
-      final checked = load(scope: owner).then<void>(
-        (_) => fail('unexpected success'),
-        onError: (Object error, StackTrace actualStack) {
-          expect(error, same(failure));
-          expect(actualStack, same(stack));
-        },
-      );
-      owner.cancel();
-      response.complete(Res.fromException(failure, stack));
-      await checked;
-      owner.dispose();
-    },
-  );
+  for (final cancelled in [false, true]) {
+    test(
+      'source read failure retains diagnostics without blocking cancelled exit; cancelled=$cancelled',
+      () async {
+        final response = Completer<Res<List<String>>>();
+        final failure = StateError('late source cause');
+        final stack = StackTrace.fromString('original chapter source stack');
+        ComicSourceManager().remove(_key);
+        ComicSourceManager().add(source((id, ep) => response.future));
+        final owner = RequestScope();
+        final checked = load(scope: owner).then<void>(
+          (_) => fail('unexpected success'),
+          onError: (Object error, StackTrace actualStack) {
+            if (cancelled) {
+              expect(error, isA<RequestCancelled>());
+            } else {
+              expect(error, same(failure));
+              expect(actualStack, same(stack));
+            }
+          },
+        );
+        if (cancelled) owner.cancel();
+        response.complete(Res.fromException(failure, stack));
+        await checked;
+        owner.dispose();
+      },
+    );
+  }
+
+  test('cancelled source resource release failure still blocks exit', () async {
+    final response = Completer<Res<List<String>>>();
+    final stack = StackTrace.fromString('source resource release stack');
+    final failure = JsResourceReleaseFailure([
+      (resource: 'chapter result', error: StateError('release'), stack: stack),
+    ]);
+    ComicSourceManager().remove(_key);
+    ComicSourceManager().add(source((id, ep) => response.future));
+    final owner = RequestScope();
+    final checked = load(scope: owner).then<void>(
+      (_) => fail('unexpected success'),
+      onError: (Object error, StackTrace actualStack) {
+        expect(error, same(failure));
+        expect(actualStack, same(stack));
+      },
+    );
+    owner.cancel();
+    response.complete(Res.fromException(failure, stack));
+    await checked;
+    owner.dispose();
+  });
+
+  test('HTTP cleanup retains its type instead of its ordinary cause', () async {
+    final response = Completer<Res<List<String>>>();
+    final stack = StackTrace.fromString('HTTP cleanup origin');
+    final failure = DioCleanupFailure(
+      [(error: StateError('transport release'), stack: stack)],
+      cause: 'Source reading page failed (HTTP 400)',
+      stackTrace: stack,
+    );
+    ComicSourceManager().remove(_key);
+    ComicSourceManager().add(source((id, ep) => response.future));
+    final owner = RequestScope();
+    final checked = load(scope: owner).then<void>(
+      (_) => fail('unexpected success'),
+      onError: (Object error, StackTrace actualStack) {
+        expect(error, same(failure));
+        expect(actualStack, same(stack));
+      },
+    );
+    owner.cancel();
+    response.complete(Res.fromException(failure, stack));
+    await checked;
+    owner.dispose();
+  });
 
   test(
     'downloaded chapter remains readable after reopening the database',
@@ -390,21 +443,10 @@ void main() {
         expect(engine.runCode('nativeChapterCalls'), 1);
         var prepared = false;
         final preparation = work.prepareForExit();
-        final checked = reject
-            ? expectLater(
-                preparation,
-                throwsA(
-                  isA<ImageWorkFailure>().having(
-                    (error) => error.failures.map((entry) => entry.error),
-                    'original JS rejection',
-                    ['Connection reset by peer'],
-                  ),
-                ),
-              ).then((_) => prepared = true)
-            : preparation.then((release) {
-                prepared = true;
-                release();
-              });
+        final checked = preparation.then((release) {
+          prepared = true;
+          release();
+        });
         await loading;
         await pumpEventQueue();
         expect(prepared, false);

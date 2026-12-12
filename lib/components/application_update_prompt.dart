@@ -41,6 +41,8 @@ class ApplicationUpdatePrompt {
     RequestScope? parent,
     bool Function()? isActive,
     this.shouldShowAutomatically,
+    this.waitUntilReady,
+    this.canPresent,
   }) : _context = context,
        _navigator = Navigator.of(context, rootNavigator: true),
        _route = ModalRoute.of(context),
@@ -56,6 +58,8 @@ class ApplicationUpdatePrompt {
   final RequestScope _scope;
   final bool Function()? _isActive;
   final bool Function()? shouldShowAutomatically;
+  final Future<void> Function(RequestScope)? waitUntilReady;
+  final bool Function()? canPresent;
   DialogRoute<ApplicationUpdateInstallRequest>? _dialog;
   Future<void> Function()? _dialogCloseTask;
   ApplicationUpdateReminderLease? _reminderLease;
@@ -135,6 +139,13 @@ class ApplicationUpdatePrompt {
         }
       }
       if (!context.mounted || !_active) return;
+      if (waitUntilReady != null) {
+        do {
+          await waitUntilReady!(_scope);
+          if (!context.mounted || !_active) return;
+        } while (canPresent?.call() == false);
+      }
+      if (silent && shouldShowAutomatically?.call() == false) return;
       if (silent && service.reminder != null) {
         _reminderLease = service.reminder!.reserve();
         if (_reminderLease == null) return;
