@@ -196,6 +196,8 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
         isActive: () => mounted && !widget.host.isClosing,
         shouldShowAutomatically: () =>
             !widget.host.updateCompletion.suppressesAutomaticReminder,
+        waitUntilReady: _updateCompletion.waitUntilReady,
+        canPresent: () => _updateCompletion.isReadyForPrompt,
       ).check(silent: true, delay: const Duration(seconds: 2));
     },
   );

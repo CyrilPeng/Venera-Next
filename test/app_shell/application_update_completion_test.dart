@@ -60,6 +60,7 @@ void main() {
   mount(
     WidgetTester tester, {
     bool window = false,
+    bool authentication = false,
     VoidCallback? onExit,
   }) async {
     final mainKey = GlobalKey<NavigatorState>();
@@ -91,7 +92,9 @@ void main() {
           bundle: _ChangelogBundle(),
           child: window ? WindowFrame(child!, onExit: onExit ?? () {}) : child!,
         ),
-        home: _MainShell(mainKey: mainKey, observer: prompt.mainObserver),
+        home: authentication
+            ? const Scaffold(body: Text('Authentication'))
+            : _MainShell(mainKey: mainKey, observer: prompt.mainObserver),
       ),
     );
     return (prompt: prompt, mainKey: mainKey);
@@ -101,6 +104,13 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 600));
     await tester.pumpAndSettle();
+  }
+
+  Future<void> waitFor(WidgetTester tester, bool Function() ready) async {
+    for (var i = 0; i < 40 && !ready(); i++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+    expect(ready(), isTrue);
   }
 
   Finder action(String id) => find.byKey(ValueKey('update-completed-$id'));
@@ -396,6 +406,229 @@ void main() {
       expect(exited, isTrue);
       expect(stored['pending'], '1.20.0');
       expect(find.byType(ApplicationUpdateCompletionDialog), findsNothing);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  for (final comicLink in [false, true]) {
+    testNoticeWidgets(
+      'startup update checks while authenticated entry waits; queued comic=$comicLink',
+      (tester) async {
+        completion = ApplicationUpdateCompletion(
+          currentVersion: '1.20.0',
+          hadExistingData: true,
+          storedState: {'version': '1.20.0', 'pending': null},
+          writeState: (_) async {},
+        );
+        final adapter = ApplicationUpdateAdapter();
+        adapter.complete({'tag_name': 'v1.21.0', 'assets': []});
+        adapter.released.complete();
+        String? remindedOn;
+        var reminders = 0;
+        final service = ApplicationUpdateService(
+          createClient: () => Dio()..httpClientAdapter = adapter,
+          currentVersion: () => '1.20.0',
+          reminder: ApplicationUpdateReminder(
+            readDate: () => remindedOn,
+            writeDate: (date) async {
+              remindedOn = date;
+              reminders++;
+            },
+          ),
+        );
+        addTearDown(service.closeAndWait);
+        final releaseAuth = appNavigation.acquireAuthLock();
+        pendingReleases.add(releaseAuth);
+        final app = await mount(tester, authentication: true);
+        app.prompt.start();
+        ApplicationUpdatePrompt check() => ApplicationUpdatePrompt(
+          context:
+              appNavigation.rootNavigatorKey.currentState!.overlay!.context,
+          service: service,
+          waitUntilReady: app.prompt.waitUntilReady,
+          canPresent: () => app.prompt.isReadyForPrompt,
+        );
+        final checking = check().check(silent: true);
+        await settle(tester);
+        expect(adapter.paths, hasLength(1));
+        expect(find.text('Authentication'), findsOneWidget);
+        expect(find.byType(ApplicationUpdateDialog), findsNothing);
+        expect(reminders, 0);
+        var linked = false;
+        if (comicLink) {
+          appNavigation.deferUntilReady(() {
+            linked = true;
+            unawaited(
+              app.mainKey.currentState!.push<void>(
+                MaterialPageRoute<void>(
+                  builder: (_) => const Scaffold(body: Text('Linked comic')),
+                ),
+              ),
+            );
+          });
+        }
+        unawaited(
+          appNavigation.rootNavigatorKey.currentState!
+              .pushReplacement<void, void>(
+                MaterialPageRoute<void>(
+                  builder: (_) => _MainShell(
+                    mainKey: app.mainKey,
+                    observer: app.prompt.mainObserver,
+                  ),
+                ),
+              ),
+        );
+        await tester.pumpAndSettle();
+        expect(find.byType(ApplicationUpdateDialog), findsNothing);
+        releaseAuth();
+        await settle(tester);
+        if (comicLink) {
+          expect(linked, isTrue);
+          expect(find.text('Linked comic'), findsOneWidget);
+          expect(find.byType(ApplicationUpdateDialog), findsNothing);
+          expect(reminders, 0);
+          app.mainKey.currentState!.pop();
+          await settle(tester);
+        }
+        await waitFor(
+          tester,
+          () => find.byType(ApplicationUpdateDialog).evaluate().isNotEmpty,
+        );
+        expect(find.byType(ApplicationUpdateDialog), findsOneWidget);
+        expect(reminders, 1);
+        expect(find.text('Cancel').hitTestable(), findsOneWidget);
+        await tester.tap(find.text('Cancel'));
+        await tester.pumpAndSettle();
+        await checking;
+        var checkedAgain = false;
+        final again = check()
+            .check(silent: true)
+            .then((_) => checkedAgain = true);
+        await waitFor(tester, () => checkedAgain);
+        await again;
+        expect(adapter.paths, hasLength(2));
+        expect(find.byType(ApplicationUpdateDialog), findsNothing);
+        expect(reminders, 1);
+        expect(tester.takeException(), isNull);
+      },
+    );
+  }
+
+  testNoticeWidgets(
+    'cancelled authentication wait leaves the daily update reminder available',
+    (tester) async {
+      completion = ApplicationUpdateCompletion(
+        currentVersion: '1.20.0',
+        hadExistingData: true,
+        storedState: {'version': '1.20.0', 'pending': null},
+        writeState: (_) async {},
+      );
+      final adapter = ApplicationUpdateAdapter();
+      adapter.complete({'tag_name': 'v1.21.0', 'assets': []});
+      adapter.released.complete();
+      var reminders = 0;
+      final service = ApplicationUpdateService(
+        createClient: () => Dio()..httpClientAdapter = adapter,
+        currentVersion: () => '1.20.0',
+        reminder: ApplicationUpdateReminder(
+          readDate: () => null,
+          writeDate: (_) async => reminders++,
+        ),
+      );
+      addTearDown(service.closeAndWait);
+      final releaseAuth = appNavigation.acquireAuthLock();
+      pendingReleases.add(releaseAuth);
+      final app = await mount(tester, authentication: true);
+      app.prompt.start();
+      ApplicationUpdatePrompt check() => ApplicationUpdatePrompt(
+        context: appNavigation.rootNavigatorKey.currentState!.overlay!.context,
+        service: service,
+        waitUntilReady: app.prompt.waitUntilReady,
+        canPresent: () => app.prompt.isReadyForPrompt,
+      );
+      final cancelled = check();
+      final checking = cancelled.check(silent: true);
+      await settle(tester);
+      expect(adapter.paths, hasLength(1));
+      final closing = cancelled.closeAndWait();
+      await tester.pumpAndSettle();
+      await Future.wait([checking, closing]);
+      expect(find.text('Authentication'), findsOneWidget);
+      expect(find.byType(ApplicationUpdateDialog), findsNothing);
+      expect(reminders, 0);
+      unawaited(
+        appNavigation.rootNavigatorKey.currentState!
+            .pushReplacement<void, void>(
+              MaterialPageRoute<void>(
+                builder: (_) => _MainShell(
+                  mainKey: app.mainKey,
+                  observer: app.prompt.mainObserver,
+                ),
+              ),
+            ),
+      );
+      releaseAuth();
+      await settle(tester);
+      final retry = check().check(silent: true);
+      await waitFor(
+        tester,
+        () => find.byType(ApplicationUpdateDialog).evaluate().isNotEmpty,
+      );
+      expect(find.byType(ApplicationUpdateDialog), findsOneWidget);
+      await waitFor(tester, () => reminders == 1);
+      expect(reminders, 1);
+      await tester.tap(find.text('Cancel'));
+      await tester.pumpAndSettle();
+      await retry;
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testNoticeWidgets(
+    'window close cancels a checked update waiting for authentication',
+    (tester) async {
+      final adapter = ApplicationUpdateAdapter();
+      adapter.complete({'tag_name': 'v1.21.0', 'assets': []});
+      adapter.released.complete();
+      var reminders = 0;
+      final service = ApplicationUpdateService(
+        createClient: () => Dio()..httpClientAdapter = adapter,
+        currentVersion: () => '1.20.0',
+        reminder: ApplicationUpdateReminder(
+          readDate: () => null,
+          writeDate: (_) async => reminders++,
+        ),
+      );
+      addTearDown(service.closeAndWait);
+      final releaseAuth = appNavigation.acquireAuthLock();
+      pendingReleases.add(releaseAuth);
+      var exited = false;
+      final app = await mount(
+        tester,
+        authentication: true,
+        window: true,
+        onExit: () => exited = true,
+      );
+      app.prompt.start();
+      final context =
+          appNavigation.rootNavigatorKey.currentState!.overlay!.context;
+      final checking = ApplicationUpdatePrompt(
+        context: context,
+        service: service,
+        waitUntilReady: app.prompt.waitUntilReady,
+        canPresent: () => app.prompt.isReadyForPrompt,
+      ).check(silent: true);
+      await settle(tester);
+      expect(adapter.paths, hasLength(1));
+      final window = context
+          .getInheritedWidgetOfExactType<WindowFrameController>()!;
+      final closed = window.closeForUpdate(() async {});
+      await tester.pumpAndSettle();
+      await checking;
+      expect(await closed, isTrue);
+      expect(exited, isTrue);
+      expect(reminders, 0);
+      expect(find.byType(ApplicationUpdateDialog), findsNothing);
       expect(tester.takeException(), isNull);
     },
   );
