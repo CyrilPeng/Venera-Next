@@ -126,6 +126,7 @@
         "test/features/reader/platform_effects_controller_test.dart",
         "test/features/reader/platform_effects_test.dart",
         "test/features/reader/reader_exit_integration_test.dart",
+        "test/features/reader/chapter_loader_test.dart",
         "test/features/reader/reader_source_exit_test.dart",
         "test/features/reader/continuous_input_test.dart",
         "test/features/reader/display_image_provider_test.dart",
