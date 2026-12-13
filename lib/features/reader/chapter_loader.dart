@@ -1,4 +1,5 @@
 import 'package:dio/dio.dart' show DioException;
+import 'package:flutter_qjs/flutter_qjs.dart' show JSError;
 import 'package:venera_next/features/comic_source/comic_source_api.dart';
 import 'package:venera_next/features/local_comics/local.dart';
 import 'package:venera_next/foundation/comic_type.dart';
@@ -108,7 +109,10 @@ bool _isSourceReadFailure(Object error) {
       break;
     }
   }
+  // QuickJS converts Error/RangeError rejections to JSError, not Dart Error.
+  // Structured cleanup failures are kept above rather than reduced to a cause.
   return error is String ||
+      error is JSError ||
       error is StateError ||
       error is ArgumentError ||
       error is FormatException ||

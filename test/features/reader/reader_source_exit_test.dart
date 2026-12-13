@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:flutter_qjs/flutter_qjs.dart' show JSError;
 import 'package:venera_next/features/comic_source/comic_source_api.dart'
     show ComicChapters, ComicSourceManager, configureComicSourceRegistry;
 import 'package:venera_next/features/local_comics/local.dart';
@@ -16,7 +17,7 @@ void main() {
   for (final waterfall in [false, true]) {
     for (final windowClose in [false, true]) {
       testWidgets(
-        '${waterfall ? 'waterfall' : 'gallery'} ${windowClose ? 'window close' : 'reader back'} survives a cancelled source HTTP failure and preserves progress',
+        '${waterfall ? 'waterfall' : 'gallery'} ${windowClose ? 'window close' : 'reader back'} survives a cancelled QuickJS source HTTP failure and preserves progress',
         (tester) async {
           final fixture = await ReaderIntegrationFixture.create(tester);
           final manager = ComicSourceManager();
@@ -63,7 +64,13 @@ void main() {
             expect(fixture.readerKey.currentState, same(reader));
             expect(fixture.exits, 0);
             response.complete(
-              const Res.error('Source reading page failed (HTTP 400)'),
+              Res.fromException(
+                JSError(
+                  'Error: Source reading page failed (HTTP 400)',
+                  'at load (chapter-source.js:581:101)',
+                ),
+                StackTrace.fromString('original source rejection stack'),
+              ),
             );
             await pumpReaderUntil(
               tester,
