@@ -17,6 +17,14 @@ abstract interface class ReaderNavigationViewport {
   bool toChapter(int chapter, {bool toLastPage = false});
 }
 
+/// Relative turns can scroll a viewport while explicit image selection keeps
+/// using [ReaderNavigationViewport.toPage].
+abstract interface class ReaderScrollNavigationViewport
+    implements ReaderNavigationViewport {
+  bool get scrollsByPage;
+  bool scrollPage(bool forward, {required bool animated});
+}
+
 class ReaderNavigationState {
   const ReaderNavigationState({
     required this.page,
@@ -260,6 +268,20 @@ class ReaderController {
   }
 
   void _notifyPageNavigation() => (onPageNavigationChanged ?? onChanged)();
+
+  bool turnPage(bool forward, {bool animated = true}) {
+    if (_disposed || content.isLoading) return false;
+    final view = viewport();
+    if (view == null) return false;
+    if (view is ReaderScrollNavigationViewport && view.scrollsByPage) {
+      final hadAnimation = _pendingPage != null;
+      resetAnimation();
+      if (hadAnimation) _notifyPageNavigation();
+      if (_disposed || !identical(viewport(), view)) return false;
+      return view.scrollPage(forward, animated: animated && animationEnabled());
+    }
+    return toPage(_page + (forward ? 1 : -1), animated: animated);
+  }
 
   bool toPage(int page, {bool animated = true}) {
     if (_disposed) return false;

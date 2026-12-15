@@ -26,6 +26,20 @@ class _Viewport implements ReaderNavigationViewport {
   }
 }
 
+class _ScrollViewport extends _Viewport
+    implements ReaderScrollNavigationViewport {
+  @override
+  bool get scrollsByPage => true;
+  final turns = <bool>[];
+  bool atEnd = false;
+
+  @override
+  bool scrollPage(bool forward, {required bool animated}) {
+    turns.add(forward);
+    return !atEnd;
+  }
+}
+
 void main() {
   late ReaderController controller;
   late _Viewport view;
@@ -48,6 +62,43 @@ void main() {
     );
   });
   tearDown(() => controller.dispose());
+
+  test(
+    'relative scroll turns preserve image selection and do not fall back at the end',
+    () {
+      final scrolling = _ScrollViewport();
+      view = scrolling;
+      expect(controller.turnPage(true, animated: false), true);
+      expect(controller.state.page, 1);
+      expect(pageChanges, 0);
+      expect(scrolling.page, isNull);
+      scrolling.atEnd = true;
+      expect(controller.turnPage(true, animated: false), false);
+      expect(controller.state.page, 1);
+      expect(scrolling.turns, [true, true]);
+      expect(controller.toPage(3, animated: false), true);
+      expect(scrolling.page, 3);
+      expect(controller.state.page, 3);
+      expect(scrolling.turns, [true, true]);
+    },
+  );
+
+  test(
+    'gallery relative turns retain image navigation and reject missing or loading viewports',
+    () {
+      expect(controller.turnPage(true, animated: false), true);
+      expect(controller.state.page, 2);
+      expect(view.page, 2);
+      expect(controller.turnPage(false, animated: false), true);
+      expect(controller.state.page, 1);
+      attached = false;
+      expect(controller.turnPage(true, animated: false), false);
+      attached = true;
+      controller.beginContentLoad();
+      expect(controller.turnPage(true, animated: false), false);
+      expect(controller.state.page, 1);
+    },
+  );
 
   test(
     'page presentation retains content notifications for chapter changes',

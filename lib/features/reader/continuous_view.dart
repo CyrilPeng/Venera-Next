@@ -85,6 +85,7 @@ class ReaderContinuousView extends StatefulWidget {
 class ContinuousModeState extends State<ReaderContinuousView>
     implements
         ReaderImageViewController,
+        ReaderScrollNavigationViewport,
         AutoReadingViewport,
         AutoReadingImageViewport {
   late var _imageDownloads = ReaderImageDownloads(work: widget.imageWork);
@@ -1392,6 +1393,95 @@ class ContinuousModeState extends State<ReaderContinuousView>
     var index = _waterfallIndexOfChapterPage(currentChapter, page) ?? page;
     itemScrollController.jumpTo(index: index);
     _futurePosition = null;
+  }
+
+  @override
+  bool get scrollsByPage => data.vertical;
+
+  @override
+  bool scrollPage(bool forward, {required bool animated}) {
+    if (_disposed || !mounted || navigation.isDisposed || !scrollsByPage) {
+      return false;
+    }
+    final scroll = _scrollController;
+    // A temporarily unavailable viewport is not the end of a chapter. Consume
+    // the turn so volume input cannot fall through to chapter navigation.
+    if (scroll == null ||
+        scroll.positions.length != 1 ||
+        navigation.content.isLoading ||
+        _isRestoringPrependedSegmentPosition ||
+        _isNavigatingWaterfallLocation ||
+        isLongPressing ||
+        fingers > 1) {
+      return true;
+    }
+    final position = scroll.position;
+    if (!position.hasPixels ||
+        !position.hasContentDimensions ||
+        position.viewportDimension <= 0) {
+      return true;
+    }
+    final scale = (photoViewController.scale ?? 1.0).clamp(1.0, 2.5);
+    final distance = position.viewportDimension * 0.85;
+    final target = (position.pixels + (forward ? distance : -distance) / scale)
+        .clamp(position.minScrollExtent, position.maxScrollExtent);
+    scroll.resetLayoutAnchor();
+    _smoothGeneration++;
+    _futurePosition = null;
+    if ((target - position.pixels).abs() <= 0.5) {
+      if (imageStates.whereType<ComicImageState>().any(
+        (image) =>
+            image.visibleInReader &&
+            image.autoReadingImageState == AutoReadingImageState.loading,
+      )) {
+        return true;
+      }
+      // Zoom clips the list's top/bottom even at a scroll boundary. Reveal that
+      // remaining part before acknowledging the end to volume navigation.
+      final pan = photoViewController.position;
+      final overflow = position.viewportDimension * (scale - 1) / 2;
+      final remaining = overflow + (forward ? pan.dy : -pan.dy);
+      if (remaining > 0.5) {
+        final shift = math.min(distance, remaining);
+        photoViewController.updateMultiple(
+          position: pan.translate(0, forward ? -shift : shift),
+        );
+        return true;
+      }
+      if (forward &&
+          crossChapter &&
+          _waterfallFlow.lastChapter! < data.maxChapter &&
+          _waterfall.afterError == null) {
+        unawaited(_ensureWaterfallImagesAfter(_flowImageCount));
+        return true;
+      }
+      return false;
+    }
+    if (!animated || MediaQuery.disableAnimationsOf(context)) {
+      scroll.jumpTo(target);
+    } else {
+      final chapter = currentChapter;
+      unawaited(
+        position
+            .animateTo(
+              target,
+              duration: const Duration(milliseconds: 200),
+              curve: Curves.easeOut,
+            )
+            .then<void>(
+              (_) {},
+              onError: (Object error, StackTrace stack) {
+                if (!_disposed &&
+                    mounted &&
+                    identical(scroll, _scrollController) &&
+                    scroll.positions.contains(position)) {
+                  widget.onNavigationError(chapter, error, stack);
+                }
+              },
+            ),
+      );
+    }
+    return true;
   }
 
   @override
