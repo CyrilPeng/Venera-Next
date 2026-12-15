@@ -18,6 +18,7 @@ import 'normalization.dart';
 import 'source_mutation_failure.dart';
 import 'source_data_storage.dart';
 import 'source_parser_context.dart';
+import 'source_comment_capabilities.dart';
 import 'types.dart';
 
 typedef ComicSourceListResolver = List<ComicSource> Function();
@@ -157,6 +158,9 @@ class ComicSource {
   final ChapterCommentsLoader? chapterCommentsLoader;
 
   final SendChapterCommentFunc? sendChapterCommentFunc;
+  final SourceCommentCapabilities? commentCapabilities;
+  int _accountRevision = 0;
+  int get accountRevision => _accountRevision;
 
   final RegExp? idMatcher;
 
@@ -208,7 +212,7 @@ class ComicSource {
             jsonDecode(await file.readAsString()),
           );
           _checkDataAdmission(epoch);
-          _data = _snapshot(loaded);
+          _replaceData(loaded);
         }
       }),
     );
@@ -292,7 +296,15 @@ class ComicSource {
   void _applyDataEdit(void Function(Map<String, dynamic>) edit) {
     final draft = Map<String, dynamic>.from(jsonDecode(jsonEncode(_data)));
     edit(draft);
-    _data = _snapshot(draft);
+    _replaceData(draft);
+  }
+
+  void _replaceData(Map<String, dynamic> value) {
+    final next = _snapshot(value);
+    if (jsonEncode(_data['account']) != jsonEncode(next['account'])) {
+      _accountRevision++;
+    }
+    _data = next;
   }
 
   Future<void> _saveEdit(SourceDataEdit edit) {
@@ -347,7 +359,7 @@ class ComicSource {
             _acceptedSaves.isNotEmpty) {
           throw StateError('Source data already has pending writes');
         }
-        if (initialData != null) _data = _snapshot(initialData);
+        if (initialData != null) _replaceData(initialData);
         _dataPath ??= App.dataPath;
         _stagingPath = App.dataPath;
         _stagingData = true;
@@ -795,6 +807,7 @@ class ComicSource {
     SourceParserContext? runtimeContext,
     Map<String, dynamic> initialData = const {},
     SourceDataStorage dataStorage = const SourceDataStorage(),
+    this.commentCapabilities,
   }) : _runtimeCallbacks = runtimeCallbacks,
        _runtimeContext = runtimeContext,
        _data = _snapshot(initialData),

@@ -1,3 +1,5 @@
+import 'comment_interaction.dart';
+
 /// Source-defined comment structure. Legacy strings keep their markup dialect;
 /// structured text is literal and is never parsed as HTML.
 class CommentBody {
@@ -78,10 +80,14 @@ final class CommentBreakBlock extends CommentBlock {
 }
 
 final class CommentSpoilerBlock extends CommentBlock {
-  CommentSpoilerBlock(List<CommentBlock> children)
-    : children = List.unmodifiable(children);
+  CommentSpoilerBlock(
+    List<CommentBlock> children, {
+    this.label,
+    this.expandedLabel,
+  }) : children = List.unmodifiable(children);
 
   final List<CommentBlock> children;
+  final String? label, expandedLabel;
 }
 
 /// Structured links and images use absolute HTTP(S) URLs. The legacy renderer
@@ -180,7 +186,15 @@ class _CommentBodyParser {
                 'Comment spoiler children must be a block list',
               );
             }
-            result.add(CommentSpoilerBlock(read(children, depth + 1)));
+            result.add(
+              CommentSpoilerBlock(
+                read(children, depth + 1),
+                label: commentOptionalLabel(_optionalString(raw, 'label')),
+                expandedLabel: commentOptionalLabel(
+                  _optionalString(raw, 'expandedLabel'),
+                ),
+              ),
+            );
           default:
             throw const FormatException('Unsupported comment block type');
         }

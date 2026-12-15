@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:venera_next/features/comic_source/models.dart';
+import 'package:venera_next/features/comic_source/source_comment_capabilities.dart';
 import 'package:venera_next/features/reader/comments_controller.dart';
 import 'package:venera_next/foundation/image_work.dart';
 import 'package:venera_next/foundation/res.dart';
@@ -13,6 +14,9 @@ void main() {
   late ReaderChapterCommentsController controller;
   late Future<Res<List<Comment>>> Function(int) load;
   late Future<Res<bool>> Function(String) send;
+  late Future<Res<bool>> Function(String, CommentSubmissionOptions)
+  enhancedSend;
+  late Future<Res<CommentActionResult>> Function(String, String) perform;
   late bool current;
   late List<Object> reports, retained;
   void Function()? changed;
@@ -26,6 +30,8 @@ void main() {
     report = null;
     load = (_) async => Res([], subData: 1);
     send = (_) async => const Res(true);
+    enhancedSend = (_, _) async => const Res(true);
+    perform = (_, _) async => const Res(CommentActionResult());
     controller = ReaderChapterCommentsController(
       request: ReaderChapterCommentsRequest(
         identity: Object(),
@@ -35,6 +41,9 @@ void main() {
         isCurrent: () => current,
         load: (page, _) => load(page),
         send: (text, _) => send(text),
+        spoiler: const CommentSpoilerOption(),
+        sendWithOptions: (text, _, options) => enhancedSend(text, options),
+        act: (id, action) => perform(id, action),
       ),
       work: work,
       includeComment: (_) => true,
@@ -148,6 +157,139 @@ void main() {
     expect(reads, 1);
     expect(controller.sending, isFalse);
   });
+
+  test(
+    'unchecked submissions use only legacy callbacks and enhanced failures are not replayed',
+    () async {
+      var plain = 0, folded = 0;
+      send = (_) async {
+        plain++;
+        return const Res(true);
+      };
+      enhancedSend = (text, options) async {
+        expect(text, 'Hidden');
+        expect(options.spoiler, isTrue);
+        folded++;
+        return const Res.error('Login expired');
+      };
+      expect(await controller.send('Plain'), isTrue);
+      expect(
+        await controller.send(
+          'Hidden',
+          options: const CommentSubmissionOptions(spoiler: true),
+        ),
+        isFalse,
+      );
+      expect(plain, 1);
+      expect(folded, 1);
+      expect(reports, ['Login expired']);
+    },
+  );
+
+  Comment actionable() => Comment.fromJson({
+    'id': 'original',
+    'userName': 'Reader',
+    'content': 'Original',
+    'actions': [
+      {'id': 'change', 'label': 'Change'},
+    ],
+  });
+
+  for (final effect in ['remove', 'replace', 'refresh']) {
+    test(
+      'custom comment action applies $effect without replaying the write',
+      () async {
+        final original = actionable();
+        var reads = 0, actions = 0;
+        load = (_) async {
+          reads++;
+          return Res([
+            reads == 1 ? original : comment('Refreshed'),
+          ], subData: 1);
+        };
+        await controller.refresh();
+        final updated = Comment.fromJson({
+          'id': 'original',
+          'userName': 'Reader',
+          'content': 'Replacement',
+        });
+        perform = (id, action) async {
+          expect(id, 'original');
+          expect(action, 'change');
+          actions++;
+          return Res(
+            CommentActionResult(
+              remove: effect == 'remove',
+              comment: effect == 'replace' ? updated : null,
+            ),
+          );
+        };
+        await controller.act(original, original.actions.single);
+        await pumpEventQueue();
+        expect(actions, 1);
+        expect(reads, effect == 'refresh' ? 2 : 1);
+        expect(controller.comments.map((row) => row.content), switch (effect) {
+          'remove' => [],
+          'replace' => ['Replacement'],
+          _ => ['Refreshed'],
+        });
+      },
+    );
+  }
+
+  test(
+    'actions reject repeats, unadvertised actions and rows without an ID',
+    () async {
+      final original = actionable(),
+          pending = Completer<Res<CommentActionResult>>();
+      var calls = 0;
+      load = (_) async => Res([original], subData: 1);
+      perform = (_, _) {
+        calls++;
+        return pending.future;
+      };
+      await controller.refresh();
+      await controller.act(
+        original,
+        const CommentAction(id: 'delete', label: 'Delete'),
+      );
+      await controller.act(comment('Unknown'), original.actions.single);
+      final job = controller.act(original, original.actions.single);
+      await controller.act(original, original.actions.single);
+      expect(calls, 1);
+      pending.complete(const Res.error('Permission denied'));
+      await job;
+      expect(controller.comments.single, same(original));
+      expect(controller.canAct(original), isTrue);
+      expect(reports, ['Permission denied']);
+    },
+  );
+
+  for (final failed in [false, true]) {
+    test(
+      'a refreshed row rejects the old action result and retains late failure=$failed',
+      () async {
+        final original = actionable(), replacement = actionable();
+        final pending = Completer<Res<CommentActionResult>>();
+        load = (_) async => Res([original], subData: 1);
+        perform = (_, _) => pending.future;
+        await controller.refresh();
+        final job = controller.act(original, original.actions.single);
+        load = (_) async => Res([replacement], subData: 1);
+        await controller.refresh();
+        final error = StateError('Original action failed');
+        if (failed) {
+          retained.add(error);
+          pending.complete(Res.fromException(error, StackTrace.current));
+        } else {
+          pending.complete(const Res(CommentActionResult(remove: true)));
+        }
+        await job;
+        expect(controller.comments.single, same(replacement));
+        expect(reports, isEmpty);
+      },
+    );
+  }
 
   for (final failed in [false, true]) {
     test('dispose retains an accepted mutation; failure=$failed', () async {

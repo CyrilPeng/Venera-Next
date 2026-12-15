@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:archive/archive_io.dart' as archive;
@@ -23,11 +24,85 @@ import 'package:venera_next/foundation/appdata.dart';
 import 'package:venera_next/foundation/app_data_operations.dart';
 import 'package:venera_next/foundation/reader_border_crop.dart';
 import 'package:venera_next/foundation/reader_menu_lock.dart';
+import 'package:venera_next/foundation/reader_settings.dart' as preferences;
 
 import 'support/reader_integration_fixture.dart';
 
 void main() {
   setUpReaderIntegration();
+
+  testWidgets(
+    'chapter boundary toggle updates the live reader and survives serialized settings',
+    (tester) async {
+      final previous = appdata.settings['showChapterDividers'];
+      final fixture = await ReaderIntegrationFixture.create(tester);
+      try {
+        appdata.settings['readerMode'] = ReaderMode.waterfallTopToBottom.key;
+        appdata.settings['showChapterDividers'] = true;
+        await fixture.mount(tester, pushed: false);
+        final reader = fixture.readerKey.currentState!;
+        final initialPage = reader.page;
+        final shell = tester.state<ReaderScaffoldState>(
+          find.byType(ReaderScaffold),
+        );
+        shell.openSetting();
+        await tester.pumpAndSettle();
+        final label = find.text('Show chapter boundary hints');
+        await tester.scrollUntilVisible(
+          label,
+          250,
+          scrollable: find
+              .descendant(
+                of: find.byType(ReaderSettingsPanel),
+                matching: find.byType(Scrollable),
+              )
+              .first,
+        );
+        final row = find
+            .ancestor(of: label, matching: find.byType(ListTile))
+            .first;
+        final toggle = find.descendant(of: row, matching: find.byType(Switch));
+        expect(tester.widget<Switch>(toggle).value, isTrue);
+        await tester.tap(toggle);
+        final stored = File('${fixture.directory.path}/appdata.json');
+        await pumpReaderUntil(
+          tester,
+          () =>
+              stored.existsSync() &&
+              (jsonDecode(stored.readAsStringSync())
+                      as Map)['settings']['showChapterDividers'] ==
+                  false,
+        );
+        await pumpReaderUntil(
+          tester,
+          () => !tester
+              .widget<ReaderContinuousView>(find.byType(ReaderContinuousView))
+              .data
+              .showChapterDividers,
+        );
+        final data = jsonDecode(stored.readAsStringSync()) as Map;
+        expect(
+          preferences.ReaderSettings.resolve(
+            global: data['settings'],
+          ).showChapterDividers,
+          isFalse,
+        );
+        expect(reader.preferences.showChapterDividers, isFalse);
+        expect(
+          tester
+              .widget<ReaderContinuousView>(find.byType(ReaderContinuousView))
+              .data
+              .showChapterDividers,
+          isFalse,
+        );
+        expect(reader.page, initialPage);
+        expect(tester.takeException(), isNull);
+      } finally {
+        await fixture.dispose(tester);
+        appdata.settings['showChapterDividers'] = previous;
+      }
+    },
+  );
 
   testWidgets(
     'page layout keeps live scope fallback and rejects old requests',

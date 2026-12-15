@@ -27,6 +27,7 @@ import 'package:venera_next/features/comic_source/comic_source_api.dart'
 import 'package:venera_next/foundation/res.dart';
 import 'package:venera_next/foundation/selection_operation.dart';
 import 'package:venera_next/features/comic_source/models.dart';
+import 'package:venera_next/features/comic_source/source_comment_capabilities.dart';
 import 'package:venera_next/features/favorites/favorites_manager.dart';
 import 'package:venera_next/features/history/history.dart';
 import 'package:venera_next/features/local_comics/local_comics.dart';
@@ -571,6 +572,12 @@ Comment readerFixtureComment(String text) =>
     Comment.fromJson({'id': text, 'userName': 'Reader', 'content': text});
 
 class ReaderFixtureCommentSource extends Fake implements ComicSource {
+  SourceCommentCapabilities? capabilities;
+  @override
+  SourceCommentCapabilities? get commentCapabilities => capabilities;
+  int revision = 0;
+  @override
+  int get accountRevision => revision;
   Future<Res<List<Comment>>> Function() load = () async => Res([], subData: 1);
   Future<Res<bool>> Function() send = () async => const Res(true);
   @override

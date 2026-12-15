@@ -309,6 +309,55 @@ new Comment({
 
 旧字符串仍使用原来的 `a/b/i/u/s/br/span/img` 解析与有限字体样式，图片仍集中显示在评论末尾；新有序块不会经过这套解析。
 
+### 可选的折叠发布与单条评论操作
+
+以下扩展属于待发布版本，需使用对应 commit 测试包验证。未声明的源不显示新控件，原来的四参数发评接口保持兼容。
+
+```javascript
+comic = {
+    commentOptions: {
+        spoiler: {
+            label: "默认折叠此评论",       // 发评选项，默认未选中
+            collapsedLabel: "展开评论",  // 默认收起态
+            expandedLabel: "收起评论"
+        }
+    },
+    sendComment: async (comicId, subId, content, replyTo, options) => {
+        // options 只在用户明确勾选时存在，此时为 {spoiler: true}。
+        // 将该状态写入站点接口的独立字段；不要只在本机折叠。
+        await submitToSite({comicId, subId, content, replyTo,
+            collapsed: options?.spoiler === true});
+    },
+    performCommentAction: async (comicId, subId, commentId, actionId) => {
+        await performOnSite(comicId, commentId, actionId);
+        return {remove: true, message: "操作完成"};
+    }
+};
+
+// 按站点权限为每条评论独立提供动作；没有权限时传 [] 或省略 actions。
+new Comment({id: "comment-17", userName: "Reader", content: "评论正文",
+    actions: [{id: "remove", label: "删除自己的评论", confirmation: "确认删除此评论？"}]});
+```
+
+`comic.commentOptions.spoiler` 可以是 `true`，也可以是上述对象；省略或 `false` 不启用发评选项。三个文案字段均可省略，使用 App 的本地化默认文案。需要源的多语言文案时，先用 `this.translate(...)` 生成字符串。
+
+详情评论及其回复沿用 `sendComment`；章节评论及其回复沿用 `sendChapterComment(comicId, epId, content, replyTo, options)`。正文始终是用户输入的字符串。**仅在勾选选项时追加第五个参数 `{spoiler: true}`**，未勾选时仍只传原来的四个参数。成功发布后，独立重新读取评论应能读到站点保存的折叠状态；源需将其映射为 `spoiler` 内容块。App 不分析正文，也不替源判断剧透。
+
+`spoiler` 内容块可另附 `label` / `expandedLabel`，优先于源的 `collapsedLabel` / `expandedLabel`；仍未提供时使用默认文案。标签是纯文本，不解析 HTML，不能展开时提前暴露隐藏正文。源级别标签也用于详情页的紧凑评论预览。
+
+每条评论的 `actions` 最多 8 项，列表内 `id` 唯一并匹配 `^[a-zA-Z][a-zA-Z0-9_-]{0,39}$`。`label` 是非空纯文本，最多 120 个 JavaScript 字符；可选 `confirmation` 是非空确认提示，最多 512 字符。所有折叠文案最多 120 字符；内容块上的标签计入评论文本总长度预算。未知动作、越权或站点拒绝应由源抛错，App 不按菜单名称推断权限或破坏性。
+
+| 操作回调 | 对应列表 |
+| --- | --- |
+| `performCommentAction(comicId, subId, commentId, actionId)` | 详情评论及回复 |
+| `performChapterCommentAction(comicId, epId, commentId, actionId)` | 章节评论及回复 |
+
+只有评论有有效 `id`、非空 `actions`，且该列表对应的操作回调存在时，App 才展示「评论操作」入口；点赞、投票和回复入口继续保留。操作回调可以返回 `null` / `undefined`，表示成功后刷新读取；也可返回 `{message?, remove?, comment?}`。`message` 为最多 512 字符的非空纯文本提示，`remove: true` 移除原评论，`comment` 用完整新评论替换原行且必须保留原 `id`。不能同时移除和替换；只提供提示仍会刷新读取。失败保留原行，不会假装操作成功。
+
+折叠发布及自定义评论操作都等待原调用实际结束，**不自动重新登录或重放写入**。连接断开、超时等不确定结果可能已经到达服务端，应先刷新核对，再由用户决定是否重试。菜单和确认框绑定原评论、原源实例及原账号；刷新、换源或换账号后不能操作旧行。
+
+[完整内存示例](../examples/comment_capabilities_source.js)同时演示详情／章节发布、独立读取、折叠标签、本人删除与他人举报。示例不连接真实站点，实际跨客户端效果仍需源按站点服务端协议验证。
+
 ## 6. 设置与翻译
 
 ```javascript

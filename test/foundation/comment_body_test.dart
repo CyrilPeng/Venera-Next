@@ -12,6 +12,46 @@ void main() {
     expect(body.blocks, isEmpty);
   });
 
+  test(
+    'spoiler labels are detached, validated and included in the text budget',
+    () {
+      final raw = {
+        'type': 'spoiler',
+        'label': 'Read',
+        'expandedLabel': 'Fold',
+        'children': [
+          {'type': 'text', 'text': 'Secret'},
+        ],
+      };
+      final body = CommentBody.fromSource([raw]);
+      raw['label'] = 'Changed';
+      final block = body.blocks.single as CommentSpoilerBlock;
+      expect(block.label, 'Read');
+      expect(block.expandedLabel, 'Fold');
+      expect(body.text, contains('Secret'));
+      expect(body.text, isNot(contains('Read')));
+      for (final label in <Object>['', 'x' * 121, 1]) {
+        expect(
+          () => CommentBody.fromSource([
+            {'type': 'spoiler', 'label': label, 'children': []},
+          ]),
+          throwsFormatException,
+        );
+      }
+      CommentBody budget(int length) => CommentBody.fromSource([
+        {
+          'type': 'spoiler',
+          'label': 'x' * 120,
+          'children': [
+            {'type': 'text', 'text': 'x' * length},
+          ],
+        },
+      ]);
+      expect(budget(256 * 1024 - 120).isStructured, isTrue);
+      expect(() => budget(256 * 1024 - 119), throwsFormatException);
+    },
+  );
+
   test('structured blocks preserve order and detach nested source data', () {
     final hidden = <Object?>[
       {'type': 'text', 'text': 'Hidden'},

@@ -309,6 +309,55 @@ Each structured comment allows 1,000 blocks, 64 images, and 8 spoiler nesting le
 
 Legacy strings retain the existing `a/b/i/u/s/br/span/img` parser, limited font styles, and images at the end. Ordered blocks do not pass through that parser.
 
+### Optional collapsed submissions and per-comment actions
+
+These extensions are unreleased; validate them with the corresponding commit build. Sources that do not declare them keep the existing UI and four-argument submission contract.
+
+```javascript
+comic = {
+    commentOptions: {
+        spoiler: {
+            label: "Post collapsed",           // Unchecked by default
+            collapsedLabel: "Expand comment",
+            expandedLabel: "Collapse comment"
+        }
+    },
+    sendComment: async (comicId, subId, content, replyTo, options) => {
+        // options exists only when explicitly selected: {spoiler: true}.
+        // Persist the state in the site's API, rather than folding locally.
+        await submitToSite({comicId, subId, content, replyTo,
+            collapsed: options?.spoiler === true});
+    },
+    performCommentAction: async (comicId, subId, commentId, actionId) => {
+        await performOnSite(comicId, commentId, actionId);
+        return {remove: true, message: "Done"};
+    }
+};
+
+// Derive each comment's actions from site permissions. Omit or use [] otherwise.
+new Comment({id: "comment-17", userName: "Reader", content: "Comment text",
+    actions: [{id: "remove", label: "Delete my comment", confirmation: "Delete this comment?"}]});
+```
+
+`comic.commentOptions.spoiler` accepts `true` or the object above; omitting it or setting `false` disables the submission option. All three labels are optional and fall back to localized App text. Generate source translations with `this.translate(...)` before returning labels.
+
+Comic comments and their replies use `sendComment`; chapter comments and their replies use `sendChapterComment(comicId, epId, content, replyTo, options)`. Content remains the user's string. **The fifth argument `{spoiler: true}` is appended only when selected**; otherwise exactly the original four arguments are sent. An independent read after successful submission should return the state persisted by the site. Map that state to a `spoiler` content block; the App does not infer spoilers from text.
+
+A `spoiler` block may also specify `label` / `expandedLabel`. Block labels override the source's `collapsedLabel` / `expandedLabel`, followed by App defaults. Labels are plain text, never HTML, and must not reveal the hidden content. Source-wide labels also apply to compact comic comment previews.
+
+Each comment accepts at most eight `actions`. IDs must be unique within the list and match `^[a-zA-Z][a-zA-Z0-9_-]{0,39}$`. Each `label` is nonempty plain text of at most 120 JavaScript characters; an optional `confirmation` is nonempty text of at most 512 characters. All folding labels are limited to 120 characters; block labels count toward the comment text budget. Throw on unknown actions, permission failures or site rejection. The App does not infer permissions or destructive behavior from labels.
+
+| Action callback | Corresponding list |
+| --- | --- |
+| `performCommentAction(comicId, subId, commentId, actionId)` | Comic comments and replies |
+| `performChapterCommentAction(comicId, epId, commentId, actionId)` | Chapter comments and replies |
+
+The App shows a comment actions menu only with a valid comment `id`, nonempty `actions`, and the matching callback. Existing like, vote and reply controls remain. Return `null` / `undefined` to refresh after success, or `{message?, remove?, comment?}`. `message` is nonempty plain text limited to 512 characters; `remove: true` removes the original row, while `comment` replaces it with a complete new comment retaining the original ID. Removal and replacement cannot be combined. A message alone still refreshes reads. Failures leave the original row intact.
+
+Collapsed submissions and custom actions wait for the original call to actually finish and **never automatically log in again or replay a write**. A disconnected or timed-out request may have reached the server: refresh first, then let the user decide whether to retry. Menus and confirmations bind to the original comment, source instance and account; stale rows cannot be acted on after refresh, source replacement or account changes.
+
+The [complete in-memory example](../examples/comment_capabilities_source.js) demonstrates comic/chapter submissions, independent reads, folding labels, deleting one's own comments and reporting others. It does not connect to a real site; source authors must validate persistence across clients against their site's server protocol.
+
 ## 6. Settings and translations
 
 Place these fields inside the source class:

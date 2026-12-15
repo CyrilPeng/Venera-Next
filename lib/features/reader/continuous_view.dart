@@ -947,6 +947,7 @@ class ContinuousModeState extends State<ReaderContinuousView>
     if (!crossChapter || !imageRef.isFirstInSegment) {
       return const SizedBox();
     }
+    if (!data.showChapterDividers) return const SizedBox(height: 8);
     // The first loaded segment is not stable: prefetch can prepend an earlier
     // chapter. Always reserve its title before any image finishes decoding.
     return Padding(

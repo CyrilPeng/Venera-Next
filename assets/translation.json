@@ -1,5 +1,9 @@
 {
   "zh_CN": {
+    "Show chapter boundary hints": "显示章节交界提示",
+    "Post as spoiler": "默认折叠此评论",
+    "Comment actions": "评论操作",
+    "The source or account changed. Reopen comments.": "漫画源或账号已更改，请重新打开评论。",
     "VeneraNext updated": "VeneraNext 已更新",
     "View this update": "查看本次更新",
     "Star on GitHub": "在 GitHub 上点星",
@@ -1205,6 +1209,10 @@
     "Nicknames: @count": "共 @count 个昵称"
   },
   "zh_TW": {
+    "Show chapter boundary hints": "顯示章節交界提示",
+    "Post as spoiler": "預設摺疊此評論",
+    "Comment actions": "評論操作",
+    "The source or account changed. Reopen comments.": "漫畫來源或帳號已變更，請重新開啟評論。",
     "VeneraNext updated": "VeneraNext 已更新",
     "View this update": "查看本次更新",
     "Star on GitHub": "在 GitHub 上給星",
@@ -2410,6 +2418,10 @@
     "Nicknames: @count": "共 @count 個暱稱"
   },
   "de_DE": {
+    "Show chapter boundary hints": "Kapitelübergänge anzeigen",
+    "Post as spoiler": "Kommentar eingeklappt veröffentlichen",
+    "Comment actions": "Kommentaraktionen",
+    "The source or account changed. Reopen comments.": "Quelle oder Konto geändert. Bitte Kommentare erneut öffnen.",
     "VeneraNext updated": "VeneraNext aktualisiert",
     "View this update": "Dieses Update ansehen",
     "Star on GitHub": "Auf GitHub einen Stern geben",
@@ -3615,6 +3627,10 @@
     "Nicknames: @count": "@count Nicknames"
   },
   "ja_JP": {
+    "Show chapter boundary hints": "章の境界に案内を表示",
+    "Post as spoiler": "折りたたんだ状態で投稿",
+    "Comment actions": "コメントの操作",
+    "The source or account changed. Reopen comments.": "ソースまたはアカウントが変更されました。コメントを開き直してください。",
     "VeneraNext updated": "VeneraNext を更新しました",
     "View this update": "今回の更新を見る",
     "Star on GitHub": "GitHub でスターを付ける",

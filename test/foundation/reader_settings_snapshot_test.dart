@@ -6,6 +6,34 @@ import 'package:venera_next/foundation/comic_layout.dart';
 import 'package:venera_next/foundation/reader_settings.dart';
 
 void main() {
+  test('chapter boundary hints default on and persist each enabled scope', () {
+    expect(ReaderSettings.resolve(global: {}).showChapterDividers, isTrue);
+    expect(
+      ReaderSettings.resolve(
+        global: {'showChapterDividers': 'invalid'},
+      ).showChapterDividers,
+      isTrue,
+    );
+    final stored =
+        jsonDecode(
+              jsonEncode({
+                'global': {'showChapterDividers': false},
+                'device': {'enabled': true, 'showChapterDividers': true},
+                'comic': {'enabled': true, 'showChapterDividers': false},
+              }),
+            )
+            as Map;
+    ReaderSettings resolve() => ReaderSettings.resolve(
+      global: stored['global'],
+      device: stored['device'],
+      comic: stored['comic'],
+    );
+    expect(resolve().showChapterDividers, isFalse);
+    stored['comic']['enabled'] = false;
+    expect(resolve().showChapterDividers, isTrue);
+    stored['device']['enabled'] = false;
+    expect(resolve().showChapterDividers, isFalse);
+  });
   test(
     'unavailable image policy defaults off and inherits validated scope settings',
     () {

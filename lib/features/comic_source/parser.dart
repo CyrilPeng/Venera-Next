@@ -341,6 +341,7 @@ class ComicSourceParser {
       runtimeCallbacks: callbacks,
       runtimeContext: context,
       dataStorage: dataStorage,
+      commentCapabilities: comments.parseCapabilities(),
     );
 
     await source.loadData();
