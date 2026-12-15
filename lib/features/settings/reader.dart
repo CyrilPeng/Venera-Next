@@ -772,6 +772,17 @@ class _ReaderSettingsState extends SettingsSaveState<ReaderSettings> {
             comicSource: isEnabledSpecificSettings ? widget.comicSource : null,
             useDeviceSettings: useDeviceSpecificSettings,
           ).toSliver(),
+          if (_usesMode((mode) => mode == 'waterfallTopToBottom'))
+            SwitchSetting.reader(
+              title: 'Show chapter boundary hints'.tl,
+              preference: ReaderPreferences.showChapterDividers,
+              onChanged: () => widget.onChanged?.call('showChapterDividers'),
+              comicId: isEnabledSpecificSettings ? widget.comicId : null,
+              comicSource: isEnabledSpecificSettings
+                  ? widget.comicSource
+                  : null,
+              useDeviceSettings: useDeviceSpecificSettings,
+            ).toSliver(),
           SliverAnimatedVisibility(
             visible: _isChapterCommentsAtEndSupported(),
             child: SwitchSetting.reader(

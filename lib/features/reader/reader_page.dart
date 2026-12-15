@@ -513,6 +513,8 @@ class ReaderState extends State<Reader>
     final send = source.sendChapterCommentFunc,
         like = source.likeCommentFunc,
         vote = source.voteCommentFunc;
+    final capabilities = source.commentCapabilities;
+    final accountRevision = source.accountRevision;
     final sources = ComicSourceManager.current;
     final comicTitle = widget.name;
     bool current() =>
@@ -528,6 +530,7 @@ class ReaderState extends State<Reader>
         widget.name == comicTitle &&
         identical(widget.chapters, chapters) &&
         identical(ComicSource.find(sourceKey), source) &&
+        source.accountRevision == accountRevision &&
         (sources == null || identical(ComicSourceManager.current, sources)) &&
         listEquals(chapters.ids.toList(growable: false), ids) &&
         listEquals(chapters.titles.toList(growable: false), titles);
@@ -540,6 +543,7 @@ class ReaderState extends State<Reader>
         ep,
         widget.name,
         titles[ep - 1],
+        accountRevision,
       ),
       sourceKey: sourceKey,
       comicTitle: widget.name,
@@ -552,6 +556,20 @@ class ReaderState extends State<Reader>
       send: send == null
           ? null
           : (text, reply) => send(comic, chapterId, text, reply),
+      spoiler: capabilities?.spoiler,
+      sendWithOptions: capabilities?.sendChapter == null
+          ? null
+          : (text, reply, options) => capabilities!.sendChapter!(
+              comic,
+              chapterId,
+              text,
+              reply,
+              options,
+            ),
+      act: capabilities?.actChapter == null
+          ? null
+          : (id, action) =>
+                capabilities!.actChapter!(comic, chapterId, id, action),
       like: like == null
           ? null
           : (id, liked) => like(comic, chapterId, id, liked),

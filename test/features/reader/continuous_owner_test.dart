@@ -20,6 +20,57 @@ void main() {
 
   for (final compact in [false, true]) {
     testWidgets(
+      'hidden chapter hints preserve prefetch anchors and chapter navigation; compact=$compact',
+      (tester) async {
+        final fixture = _Fixture(
+          chapter: 2,
+          showChapterDividers: false,
+          size: compact ? const Size(375, 667) : const Size(800, 600),
+          textScale: compact ? 2 : 1,
+        );
+        tester.view.physicalSize = fixture.size;
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+        final previous = Completer<List<String>>();
+        fixture.load = (_, _) => previous.future;
+        try {
+          await fixture.mount(tester);
+          expect(find.text('Continue to Title 2'), findsNothing);
+          expect(fixture.loads, [1]);
+          Finder firstImage() => find.byWidgetPredicate(
+            (widget) =>
+                widget is ComicImage &&
+                widget.image is ReaderDisplayImageProvider &&
+                (widget.image as ReaderDisplayImageProvider).image.eid ==
+                    'id-2' &&
+                (widget.image as ReaderDisplayImageProvider).image.page == 1,
+          );
+          final before = tester.getRect(firstImage());
+          previous.complete(List.filled(3, fixture.imageKey));
+          await fixture.waitForImages(tester);
+          expect(tester.getRect(firstImage()).top, closeTo(before.top, .01));
+          expect(fixture.navigation.state.chapter, 2);
+          expect(fixture.navigation.toChapter(1), isTrue);
+          await fixture.waitForImages(tester);
+          expect(fixture.state.currentChapter, 1);
+          expect(fixture.state.currentPage, 1);
+          expect(find.text('Continue to Title 1'), findsNothing);
+          fixture.showChapterDividers = true;
+          await tester.pumpWidget(fixture.build());
+          await fixture.waitForImages(tester);
+          expect(find.text('Continue to Title 1'), findsOneWidget);
+          expect(fixture.navigation.state.chapter, 1);
+          expect(fixture.state.currentPage, 1);
+          expect(tester.takeException(), isNull);
+        } finally {
+          if (!previous.isCompleted) previous.complete([fixture.imageKey]);
+          await fixture.dispose(tester);
+        }
+      },
+    );
+
+    testWidgets(
       'chapter title exists before previous prefetch and does not shift the first image: compact=$compact',
       (tester) async {
         final fixture = _Fixture(
@@ -401,6 +452,7 @@ class _Fixture {
     this.sideMargin = 0,
     this.size = const Size(800, 600),
     this.textScale = 1.0,
+    this.showChapterDividers = true,
   }) {
     navigation =
         ReaderController(
@@ -421,6 +473,7 @@ class _Fixture {
   final double sideMargin;
   final Size size;
   final double textScale;
+  bool showChapterDividers;
   var comicId = 'book';
   final reads = <ReaderImageAddress>[];
   late final File file = File('${directory.path}/page.png')
@@ -476,6 +529,7 @@ class _Fixture {
           centerLongPressZoom: true,
           sourceKey: null,
           comicId: comicId,
+          showChapterDividers: showChapterDividers,
         ),
         navigation: navigation,
         loadChapter: (chapter, scope) {

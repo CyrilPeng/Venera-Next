@@ -15,11 +15,14 @@ class StructuredCommentContent extends StatefulWidget {
     required this.blocks,
     this.showImages = true,
     this.imageProvider,
+    this.spoilerLabel,
+    this.expandedSpoilerLabel,
   });
 
   final List<CommentBlock> blocks;
   final bool showImages;
   final ImageProvider<Object> Function(String)? imageProvider;
+  final String? spoilerLabel, expandedSpoilerLabel;
 
   @override
   State<StructuredCommentContent> createState() =>
@@ -226,6 +229,8 @@ class _StructuredCommentContentState extends State<StructuredCommentContent> {
               block: block,
               showImages: widget.showImages,
               imageProvider: widget.imageProvider,
+              spoilerLabel: widget.spoilerLabel,
+              expandedSpoilerLabel: widget.expandedSpoilerLabel,
             ),
           );
       }
@@ -248,11 +253,14 @@ class _CommentSpoiler extends StatefulWidget {
     required this.block,
     required this.showImages,
     this.imageProvider,
+    this.spoilerLabel,
+    this.expandedSpoilerLabel,
   });
 
   final CommentSpoilerBlock block;
   final bool showImages;
   final ImageProvider<Object> Function(String)? imageProvider;
+  final String? spoilerLabel, expandedSpoilerLabel;
 
   @override
   State<_CommentSpoiler> createState() => _CommentSpoilerState();
@@ -268,6 +276,8 @@ class _CommentSpoilerState extends State<_CommentSpoiler> {
             blocks: widget.block.children,
             showImages: widget.showImages,
             imageProvider: widget.imageProvider,
+            spoilerLabel: widget.spoilerLabel,
+            expandedSpoilerLabel: widget.expandedSpoilerLabel,
           ),
         )
       : const SizedBox(width: double.infinity);
@@ -295,7 +305,13 @@ class _CommentSpoilerState extends State<_CommentSpoiler> {
                   children: [
                     Expanded(
                       child: Text(
-                        (_expanded ? 'Hide spoiler' : 'Show spoiler').tl,
+                        _expanded
+                            ? widget.block.expandedLabel ??
+                                  widget.expandedSpoilerLabel ??
+                                  'Hide spoiler'.tl
+                            : widget.block.label ??
+                                  widget.spoilerLabel ??
+                                  'Show spoiler'.tl,
                       ),
                     ),
                     ExcludeSemantics(

@@ -214,6 +214,7 @@ class ReaderImagesHost extends StatelessWidget {
           limitImageWidth: preferences.limitImageWidth == true,
           sideMargin: preferences.readerSideMargin,
           borderCrop: preferences.borderCrop,
+          showChapterDividers: preferences.showChapterDividers,
           showImageDimensions: preferences.showImageDimensions,
           doubleTapCollect:
               appdata.settings.globalReaderSettings.quickCollectImage ==

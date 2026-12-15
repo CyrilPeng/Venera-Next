@@ -21,6 +21,7 @@ class ReaderContinuousData {
     required this.sourceKey,
     required this.comicId,
     this.showImageDimensions = false,
+    this.showChapterDividers = true,
     this.borderCrop = ReaderBorderCrop.off,
     this.decodePixelBudget,
   });
@@ -42,6 +43,7 @@ class ReaderContinuousData {
   final String? sourceKey;
   final String comicId;
   final bool showImageDimensions;
+  final bool showChapterDividers;
   final ReaderBorderCrop borderCrop;
   final int? decodePixelBudget;
 }

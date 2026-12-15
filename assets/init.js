@@ -1096,7 +1096,10 @@ function ComicDetails({title, subtitle, subTitle, cover, description, tags, chap
 /**
  * @typedef {{id: string, title: string}} SourceChapter
  * @typedef {{title: string, chapters: SourceChapter[]}} SourceChapterGroup
- * @typedef {{type: "text", text: string, link?: string} | {type: "image", url: string, link?: string, alt?: string} | {type: "break"} | {type: "spoiler", children: SourceCommentBlock[]}} SourceCommentBlock
+ * @typedef {{type: "text", text: string, link?: string} | {type: "image", url: string, link?: string, alt?: string} | {type: "break"} | {type: "spoiler", children: SourceCommentBlock[], label?: string, expandedLabel?: string}} SourceCommentBlock
+ * @typedef {{id: string, label: string, confirmation?: string}} SourceCommentAction
+ * @typedef {{spoiler: boolean}} SourceCommentSubmissionOptions
+ * @typedef {{message?: string, remove?: boolean, comment?: Comment}} SourceCommentActionResult
  */
 
 /**
@@ -1111,9 +1114,10 @@ function ComicDetails({title, subtitle, subTitle, cover, description, tags, chap
  * @param isLiked {boolean?}
  * @param score {number?}
  * @param voteStatus {number?} - 1: upvote, -1: downvote, 0: none
+ * @param actions {SourceCommentAction[]?} - optional actions for this original comment (at most 8)
  * @constructor
  */
-function Comment({userName, avatar, content, time, replyCount, id, isLiked, score, voteStatus}) {
+function Comment({userName, avatar, content, time, replyCount, id, isLiked, score, voteStatus, actions}) {
     this.userName = userName;
     this.avatar = avatar;
     this.content = content;
@@ -1123,6 +1127,7 @@ function Comment({userName, avatar, content, time, replyCount, id, isLiked, scor
     this.isLiked = isLiked;
     this.score = score;
     this.voteStatus = voteStatus;
+    this.actions = actions;
 }
 
 /**

@@ -393,7 +393,8 @@ def prepare_project(args):
     if not (project / ".venera-harmonyos-owned").exists():
         raise ValueError("Missing generated-project ownership marker")
     records = verify_dependencies()
-    for name in ("lib", "assets", "test"):
+    # Host integration tests read the same canonical examples as source authors.
+    for name in ("lib", "assets", "test", "doc/examples"):
         destination = require_within(project / name, project)
         if destination.exists():
             shutil.rmtree(destination)

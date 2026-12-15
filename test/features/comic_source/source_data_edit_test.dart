@@ -33,6 +33,33 @@ void main() {
           as Map;
 
   test(
+    'comment account identity detects replacement and ABA but ignores unrelated edits',
+    () async {
+      expect(source.accountRevision, 0);
+      await source.editData(
+        (draft) => draft['account'] = ['first', 'test-only'],
+      );
+      expect(source.accountRevision, 1);
+      await source.editData((draft) => draft['other'] = true);
+      expect(source.accountRevision, 1);
+      await source.editData(
+        (draft) => draft['account'] = ['second', 'test-only'],
+      );
+      await source.editData(
+        (draft) => draft['account'] = ['first', 'test-only'],
+      );
+      expect(source.accountRevision, 3);
+      await source.editData(
+        (draft) => draft['account'] = ['first', 'test-only'],
+      );
+      expect(source.accountRevision, 3);
+      await source.editData((draft) => draft.remove('account'));
+      expect(source.accountRevision, 4);
+      expect(source.isLogged, isFalse);
+    },
+  );
+
+  test(
     'published nested data and retained drafts cannot mutate the source',
     () async {
       Map<String, dynamic>? retained;
