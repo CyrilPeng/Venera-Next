@@ -269,7 +269,7 @@ class ComicSourceManager with ChangeNotifier, Init {
   Future<void> doInit() => _mutate(_loadSources, acceptedInitialization: true);
 
   Future<void> _loadSources({
-    Set<String> existingFiles = const {},
+    Map<String, String> existingFiles = const {},
     Set<ComicSource> preservedSources = const {},
   }) async {
     await SourceRepositories.instance.migrate();
@@ -289,27 +289,60 @@ class ComicSourceManager with ChangeNotifier, Init {
       if (!(await Directory(path).exists())) {
         await Directory(path).create();
       } else {
+        final candidates = <({File file, String? expectedKey})>[];
         await for (var entity in Directory(path).list()) {
           if (entity is File && entity.path.endsWith(".js")) {
-            try {
-              final parser = ComicSourceParser(dataStorage: _dataStorage);
-              final source = await parser.parse(
-                await entity.readAsString(),
-                entity.absolute.path,
-                retainRollback: true,
-              );
-              parsers.add(parser);
-              _sources.add(source);
-              source.bindDataOwner();
-              loaded.add(source);
-            } catch (e, s) {
-              if (existingFiles.any(
-                (existing) => p.equals(existing, entity.absolute.path),
-              )) {
-                rethrow;
+            candidates.add((
+              file: entity,
+              expectedKey: existingFiles.entries
+                  .where((entry) => p.equals(entry.key, entity.absolute.path))
+                  .firstOrNull
+                  ?.value,
+            ));
+          }
+        }
+        // A backup can contain inactive copies of a script with the same key.
+        // Rebuild the original active sources before considering those copies;
+        // directory enumeration order must not decide which script is kept.
+        candidates.sort((first, second) {
+          if ((first.expectedKey != null) != (second.expectedKey != null)) {
+            return first.expectedKey != null ? -1 : 1;
+          }
+          return p
+              .basename(first.file.path)
+              .compareTo(p.basename(second.file.path));
+        });
+        for (final candidate in candidates) {
+          final entity = candidate.file;
+          try {
+            final parser = ComicSourceParser(dataStorage: _dataStorage);
+            final source = await parser.parse(
+              await entity.readAsString(),
+              entity.absolute.path,
+              expectedKey: candidate.expectedKey,
+              retainRollback: true,
+            );
+            parsers.add(parser);
+            _sources.add(source);
+            source.bindDataOwner();
+            loaded.add(source);
+          } catch (e, s) {
+            // Active script/identity errors still fail the reload and let the
+            // import restore its original files and runtime. Only an inactive
+            // duplicate confirmed by the parser may be skipped.
+            if (candidate.expectedKey != null) rethrow;
+            if (e is SourceAlreadyInstalledException) {
+              final active = find(e.key);
+              if (active != null) {
+                Log.warning(
+                  'ComicSource',
+                  'Skipped duplicate source ${e.key} in ${p.basename(entity.path)}; '
+                      'using ${p.basename(active.filePath)}.',
+                );
+                continue;
               }
-              Log.error("ComicSource", "$e\n$s");
             }
+            Log.error("ComicSource", "$e\n$s");
           }
         }
       }
@@ -448,10 +481,11 @@ class ComicSourceManager with ChangeNotifier, Init {
               as JSInvokable;
       _sources.clear();
       await _loadSources(
-        existingFiles: previous
-            .where((source) => source.filePath.isNotEmpty)
-            .map((source) => File(source.filePath).absolute.path)
-            .toSet(),
+        existingFiles: {
+          for (final source in previous)
+            if (source.filePath.isNotEmpty)
+              File(source.filePath).absolute.path: source.key,
+        },
         preservedSources: preserved,
       );
     } catch (error, stack) {
