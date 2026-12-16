@@ -48,7 +48,9 @@
         "test/features/reader/continuous_owner_test.dart",
         "test/features/reader/reader_comments_integration_test.dart",
         "test/features/reader/reader_settings_integration_test.dart",
-        "test/foundation/reader_settings_snapshot_test.dart"
+        "test/foundation/reader_settings_snapshot_test.dart",
+        "test/features/comic_source/source_duplicate_reload_test.dart",
+        "test/features/sync/app_data_source_reload_test.dart"
       ],
       "source_matches": [
         "Platform\\.isWindows",
@@ -166,7 +168,9 @@
         "test/features/comic_details/comment_capabilities_layout_test.dart",
         "test/features/reader/comments_controller_test.dart",
         "test/features/reader/continuous_owner_test.dart",
-        "test/foundation/reader_settings_snapshot_test.dart"
+        "test/foundation/reader_settings_snapshot_test.dart",
+        "test/features/comic_source/source_duplicate_reload_test.dart",
+        "test/features/sync/app_data_source_reload_test.dart"
       ],
       "arguments": []
     },
