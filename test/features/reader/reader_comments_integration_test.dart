@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:venera_next/features/comic_source/comic_source_api.dart'
     show ComicSourceManager;
@@ -66,6 +67,16 @@ void main() {
             find.byKey(const ValueKey('comment-spoiler-option')),
           );
           await tester.enterText(find.byType(TextField), 'Folded draft');
+          // Page Up moves the caret using the last laid-out text.
+          await tester.pump();
+          final pageBeforeTyping = reader.page;
+          await tester.sendKeyEvent(LogicalKeyboardKey.space);
+          await tester.sendKeyEvent(LogicalKeyboardKey.keyM);
+          await tester.sendKeyEvent(LogicalKeyboardKey.pageUp);
+          await tester.pumpAndSettle();
+          expect(reader.page, pageBeforeTyping);
+          expect(reader.scaffoldKey.currentState!.isOpen, isFalse);
+          expect(find.text('Folded draft'), findsOneWidget);
           await tester.tap(find.byIcon(Icons.send));
           await tester.pumpAndSettle();
           expect(sends, [('book', 'one', 'Folded draft', null, true)]);

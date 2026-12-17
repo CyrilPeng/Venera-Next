@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:image/image.dart' as img;
 import 'package:venera_next/features/comic_source/comic_source_api.dart'
@@ -43,6 +44,42 @@ void main() {
     ReaderMode.continuousTopToBottom,
     ReaderMode.waterfallTopToBottom,
   ]) {
+    testWidgets('desktop keys scroll a long image once in ${mode.key}', (
+      tester,
+    ) async {
+      final fixture = await ReaderIntegrationFixture.create(tester);
+      try {
+        await writeLongImages(tester, fixture);
+        configurePaging(mode);
+        appdata.settings['enableTapToTurnPages'] = false;
+        await fixture.mount(tester, pushed: true, withWindow: false);
+        final reader = fixture.readerKey.currentState!;
+        final flow = reader.imageViewController! as ContinuousModeState;
+        final scroll = flow.scrollController;
+        final start = scroll.offset;
+        final screen = scroll.position.viewportDimension;
+        await tester.sendKeyDownEvent(LogicalKeyboardKey.space);
+        await tester.sendKeyRepeatEvent(LogicalKeyboardKey.space);
+        await tester.sendKeyUpEvent(LogicalKeyboardKey.space);
+        await tester.pumpAndSettle();
+        expect(scroll.offset - start, closeTo(screen * 0.85, 1));
+        expect(reader.page, 1);
+        await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+        await tester.sendKeyEvent(LogicalKeyboardKey.space);
+        await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+        await tester.pumpAndSettle();
+        expect(scroll.offset, closeTo(start, 1));
+        await tester.sendKeyEvent(LogicalKeyboardKey.pageDown);
+        await tester.pumpAndSettle();
+        expect(scroll.offset - start, closeTo(screen * 0.85, 1));
+        await tester.sendKeyEvent(LogicalKeyboardKey.pageUp);
+        await tester.pumpAndSettle();
+        expect(scroll.offset, closeTo(start, 1));
+      } finally {
+        await fixture.dispose(tester);
+      }
+    });
+
     for (final animated in [false, true]) {
       testWidgets(
         'edge taps read a long image before advancing in ${mode.key}; animated=$animated',
