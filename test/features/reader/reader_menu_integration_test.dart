@@ -355,6 +355,94 @@ void main() {
     );
   }
 
+  testWidgets('desktop shortcuts respect gallery order, focus and menu lock', (
+    tester,
+  ) async {
+    final fixture = await ReaderIntegrationFixture.create(tester);
+    try {
+      appdata.settings['readerMode'] = ReaderMode.galleryRightToLeft.key;
+      appdata.settings['enablePageAnimation'] = false;
+      await fixture.mount(tester, pushed: true, withWindow: false);
+      final reader = fixture.readerKey.currentState!;
+      final menu = reader.scaffoldKey.currentState!;
+      await tester.sendKeyEvent(LogicalKeyboardKey.space);
+      await tester.pumpAndSettle();
+      expect(reader.page, 2);
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+      await tester.sendKeyEvent(LogicalKeyboardKey.space);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+      expect(reader.page, 2);
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.keyM);
+      await tester.sendKeyRepeatEvent(LogicalKeyboardKey.keyM);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.keyM);
+      await tester.pumpAndSettle();
+      expect(menu.isOpen, isTrue);
+      await tester.sendKeyEvent(LogicalKeyboardKey.pageDown);
+      expect(reader.page, 2);
+      final help = find.byIcon(Icons.keyboard_outlined);
+      Focus.of(tester.element(help)).requestFocus();
+      await tester.pump();
+      reader.autoReading.start();
+      await tester.sendKeyEvent(LogicalKeyboardKey.space);
+      await tester.pumpAndSettle();
+      expect(find.text('Keyboard shortcuts'), findsOneWidget);
+      expect(find.text('Next page'), findsOneWidget);
+      expect(reader.autoReading.status, AutoReadingStatus.paused);
+      await tester.sendKeyEvent(LogicalKeyboardKey.keyM);
+      await tester.sendKeyEvent(LogicalKeyboardKey.pageDown);
+      expect(menu.isOpen, isTrue);
+      expect(reader.page, 2);
+      await tester.tap(find.text('Close'));
+      // Auto reading requests frames continuously once the dialog is dismissed.
+      await tester.pump();
+      expect(
+        reader.autoReading.status,
+        isIn([AutoReadingStatus.running, AutoReadingStatus.waiting]),
+      );
+      reader.autoReading.stop();
+      await tester.pumpAndSettle();
+      expect(Focus.of(tester.element(help)).hasFocus, isTrue);
+      await tester.sendKeyEvent(LogicalKeyboardKey.keyM);
+      await tester.pumpAndSettle();
+      expect(menu.isOpen, isFalse);
+      menu.lockMenu();
+      await tester.pumpAndSettle();
+      await tester.sendKeyEvent(LogicalKeyboardKey.keyM);
+      expect(menu.isOpen, isFalse);
+      expect(menu.isMenuLocked, isTrue);
+      await tester.sendKeyEvent(LogicalKeyboardKey.pageUp);
+      await tester.pumpAndSettle();
+      expect(reader.page, 1);
+    } finally {
+      await fixture.dispose(tester);
+    }
+  });
+
+  testWidgets(
+    'leaving the foreground cancels held keys and ignores page turns',
+    (tester) async {
+      final fixture = await ReaderIntegrationFixture.create(tester);
+      try {
+        appdata.settings['enablePageAnimation'] = false;
+        await fixture.mount(tester, pushed: false);
+        final reader = fixture.readerKey.currentState!;
+        await tester.sendKeyDownEvent(LogicalKeyboardKey.arrowRight);
+        await tester.sendKeyRepeatEvent(LogicalKeyboardKey.arrowRight);
+        expect(reader.page, 2);
+        reader.didChangeAppLifecycleState(AppLifecycleState.inactive);
+        await tester.pump(const Duration(milliseconds: 700));
+        await tester.sendKeyUpEvent(LogicalKeyboardKey.arrowRight);
+        await tester.sendKeyEvent(LogicalKeyboardKey.pageUp);
+        expect(reader.page, 2);
+        reader.didChangeAppLifecycleState(AppLifecycleState.resumed);
+        await tester.sendKeyEvent(LogicalKeyboardKey.pageUp);
+        expect(reader.page, 1);
+      } finally {
+        await fixture.dispose(tester);
+      }
+    },
+  );
+
   testWidgets('moving keyboard focus into the menu stops held gallery paging', (
     tester,
   ) async {

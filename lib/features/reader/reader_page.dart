@@ -1537,6 +1537,7 @@ class ReaderState extends State<Reader>
         ),
       ),
       pauseAutoReading: (paused) {
+        if (paused) imageViewController?.cancelKeyboardInput();
         _screenAwakePaused = paused;
         autoReading.pause('lifecycle', paused);
         _updateScreenAwake();
@@ -2082,10 +2083,10 @@ class ReaderState extends State<Reader>
         excluding: _sessionFrozen,
         child: AbsorbPointer(
           absorbing: _sessionFrozen,
-          child: KeyboardListener(
+          child: Focus(
             focusNode: focusNode,
             autofocus: true,
-            onKeyEvent: onKeyEvent,
+            onKeyEvent: _onKeyEvent,
             child: Overlay.wrap(
               child: Material(
                 color: Theme.of(context).colorScheme.surface,
@@ -2109,14 +2110,65 @@ class ReaderState extends State<Reader>
     );
   }
 
-  void onKeyEvent(KeyEvent event) {
-    if (AppProfile.current.isTv) return;
-    if (_sessionFrozen) return;
+  KeyEventResult _onKeyEvent(FocusNode node, KeyEvent event) {
+    if (AppProfile.current.isTv ||
+        !_volumeForeground ||
+        _sessionFrozen ||
+        _session.isHeld ||
+        ModalRoute.of(context)?.isCurrent == false) {
+      return KeyEventResult.ignored;
+    }
     if (event.logicalKey == LogicalKeyboardKey.f12 && event is KeyUpEvent) {
       fullscreen();
     }
-    if (!focusNode.hasPrimaryFocus) return;
-    imageViewController?.handleKeyEvent(event);
+    if (App.isDesktop && !isOnChapterCommentsPage && _desktopShortcut(event)) {
+      return KeyEventResult.handled;
+    }
+    if (node.hasPrimaryFocus) imageViewController?.handleKeyEvent(event);
+    return KeyEventResult.ignored;
+  }
+
+  bool _desktopShortcut(KeyEvent event) {
+    final keyboard = HardwareKeyboard.instance;
+    final shell = scaffoldKey.currentState;
+    if (shell == null ||
+        keyboard.isAltPressed ||
+        keyboard.isControlPressed ||
+        keyboard.isMetaPressed) {
+      return false;
+    }
+    final key = event.logicalKey;
+    final shift = keyboard.isShiftPressed;
+    if (shift && key != LogicalKeyboardKey.space) return false;
+    if (key == LogicalKeyboardKey.keyM) {
+      // A menu button may still have focus after returning from a dialog.
+      if (!focusNode.hasPrimaryFocus &&
+          (!shell.isOpen ||
+              primaryFocus?.context
+                      ?.findAncestorWidgetOfExactType<EditableText>() !=
+                  null)) {
+        return false;
+      }
+      if (event is KeyDownEvent) {
+        imageViewController?.cancelKeyboardInput();
+        shell.openOrClose();
+      }
+      return true;
+    }
+    if (!focusNode.hasPrimaryFocus) return false;
+    final forward = switch (key) {
+      LogicalKeyboardKey.space => !shift,
+      LogicalKeyboardKey.pageDown => true,
+      LogicalKeyboardKey.pageUp => false,
+      _ => null,
+    };
+    if (forward == null) return false;
+    // Consume repeats too, so Flutter's default scroll actions cannot double-turn.
+    if (event is KeyDownEvent && !shell.isOpen) {
+      imageViewController?.cancelKeyboardInput();
+      controller.turnPage(forward);
+    }
+    return true;
   }
 
   void onTvKeyEvent(KeyEvent event) {

@@ -27,6 +27,7 @@ List<Widget> buildReaderBottomActions(
   VoidCallback? onRetryImageStatus,
   bool imageCollecting = false,
   VoidCallback? onFullscreen,
+  VoidCallback? onKeyboardShortcuts,
   required ReaderOrientation orientation,
   VoidCallback? onRotate,
   required bool brightnessEnabled,
@@ -97,6 +98,12 @@ List<Widget> buildReaderBottomActions(
           onPressed: onFullscreen,
         ),
       ),
+    if (onKeyboardShortcuts != null)
+      IconButton(
+        tooltip: 'Keyboard shortcuts'.tl,
+        icon: const Icon(Icons.keyboard_outlined),
+        onPressed: onKeyboardShortcuts,
+      ),
     if (onRotate != null)
       Tooltip(
         message: "Screen Rotation".tl,
@@ -165,4 +172,68 @@ List<Widget> buildReaderBottomActions(
       ),
     ),
   ];
+}
+
+class ReaderShortcutsDialog extends StatelessWidget {
+  const ReaderShortcutsDialog({
+    super.key,
+    required this.vertical,
+    required this.gallery,
+  });
+
+  final bool vertical;
+  final bool gallery;
+
+  @override
+  Widget build(BuildContext context) {
+    final byScreen = vertical && !gallery;
+    final shortcuts = [
+      (
+        byScreen ? 'Next screen'.tl : 'Next page'.tl,
+        "${'Space'.tl} / Page Down",
+      ),
+      (
+        byScreen ? 'Previous screen'.tl : 'Previous page'.tl,
+        "Shift + ${'Space'.tl} / Page Up",
+      ),
+      (
+        gallery ? 'Turn pages'.tl : 'Scroll in small steps'.tl,
+        vertical ? '↑  ↓' : '←  →',
+      ),
+      ('Toggle reading menu'.tl, 'M'),
+      ('Full Screen'.tl, 'F12'),
+    ];
+    return AlertDialog(
+      scrollable: true,
+      title: Text('Keyboard shortcuts'.tl),
+      content: SizedBox(
+        width: 400,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            for (final (description, keys) in shortcuts)
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 8),
+                child: OverflowBar(
+                  alignment: MainAxisAlignment.spaceBetween,
+                  spacing: 16,
+                  overflowSpacing: 4,
+                  children: [
+                    Text(description),
+                    Text(keys, style: Theme.of(context).textTheme.titleSmall),
+                  ],
+                ),
+              ),
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: Text('Close'.tl),
+        ),
+      ],
+    );
+  }
 }
