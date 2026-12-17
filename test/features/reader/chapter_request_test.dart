@@ -28,7 +28,10 @@ void main() {
             () => snapshot.getGroup('second')['same'] = 'mutated',
             throwsUnsupportedError,
           );
-          expect(() => snapshot.toJson().clear(), throwsUnsupportedError);
+          expect(
+            () => (snapshot.toJson() as Map).clear(),
+            throwsUnsupportedError,
+          );
           return [snapshot.positionAt(chapter).id];
         },
       );

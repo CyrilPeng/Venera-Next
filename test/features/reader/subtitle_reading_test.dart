@@ -169,6 +169,26 @@ void main() {
     },
   );
 
+  test('asymmetric crops keep the original seam and center each half', () {
+    List<Rect> halves(bool invert) => projectSubtitleArea(
+      area: (left: 160, top: 20, right: 240, bottom: 60),
+      original: const Size(400, 200),
+      decoded: const Size(200, 100),
+      crop: const Rect.fromLTRB(40, 0, 180, 100),
+      destination: const Rect.fromLTWH(10, 20, 160, 400),
+      split: true,
+      invert: invert,
+    );
+    expect(halves(false), [
+      const Rect.fromLTRB(10, 40, 50, 80),
+      const Rect.fromLTRB(110, 240, 150, 280),
+    ]);
+    expect(halves(true), [
+      const Rect.fromLTRB(110, 40, 150, 80),
+      const Rect.fromLTRB(10, 240, 50, 280),
+    ]);
+  });
+
   testWidgets(
     'search scrolls the lower bubble into view and original mode removes text',
     (tester) async {

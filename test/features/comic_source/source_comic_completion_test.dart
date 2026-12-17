@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -123,6 +124,54 @@ void main() {
           expect(details.thumbnails, ['thumb']);
           expect(details.recommend!.single.tags, ['rec']);
           expect(details.comments!.single.content, 'Text');
+        },
+      );
+
+      test(
+        'source arrays keep numeric chapter IDs in source order through JS and JSON round trips',
+        () async {
+          install('''
+          const extra = () => 42;
+          return new ComicDetails({title: "Ordered", cover: "cover", tags: {},
+            chapters: [
+              {id: "20", title: "First", extra},
+              {id: "3", title: "Second", extra},
+              {id: "1", title: "Third", extra}
+            ], comments: [new Comment({userName: "Reader", content: [
+              {type: "text", text: "Literal <b>text</b>", extra}
+            ]})]});
+        ''');
+          final result = await parser.parseLoadComicFunc()!('book');
+          expect(result.error, false);
+          final chapters = result.data.chapters!;
+          expect(chapters.ids, ['20', '3', '1']);
+          expect(chapters.titles, ['First', 'Second', 'Third']);
+          expect(result.data.comments!.single.body.isStructured, true);
+          expect(result.data.comments!.single.content, 'Literal <b>text</b>');
+          final serialized = jsonEncode(chapters.toJson());
+          expect(
+            engine.runCode(
+              'JSON.parse(${jsonEncode(serialized)}).map(chapter => chapter.id)',
+            ),
+            ['20', '3', '1'],
+          );
+          expect(engine.debugOwnedReferenceCount, 0);
+        },
+      );
+
+      test(
+        'malformed ordered chapters release nested unused native references',
+        () async {
+          install('''
+          const extra = () => 42;
+          return {title: "Invalid", cover: "cover", tags: {},
+            chapters: [{id: "one", title: "One", extra},
+              {id: "one", title: "Duplicate", extra}], unused: [extra]};
+        ''');
+          final result = await parser.parseLoadComicFunc()!('book');
+          expect(result.error, true);
+          expect(result.failure, isNotNull);
+          expect(engine.debugOwnedReferenceCount, 0);
         },
       );
 

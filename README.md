@@ -11,6 +11,7 @@
   ![License](https://img.shields.io/badge/License-GPL--3.0-10B981?style=flat-square)
   <br>
   [![Downloads](https://img.shields.io/github/downloads/CyrilPeng/venera-next/total?style=flat-square&color=2ea44f&logo=github)](https://tooomm.github.io/github-release-stats/?user=CyrilPeng&repo=venera-next)
+  [![Ko-fi 赞助项目](https://img.shields.io/badge/Ko--fi-赞助项目-FF5E5B?style=flat-square&logo=kofi&logoColor=white)](https://ko-fi.com/cyrilpeng)
   [![爱发电](https://img.shields.io/badge/爱发电-赞助项目-ff69b4?style=flat-square&logo=data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCIgZmlsbD0id2hpdGUiPjxwYXRoIGQ9Ik0xMiAyMS4zNWwtMS40NS0xLjMyQzUuNCAxNS4zNiAyIDEyLjI4IDIgOC41IDIgNS40MiA0LjQyIDMgNy41IDNjMS43NCAwIDMuNDEuODEgNC41IDIuMDlDMTMuMDkgMy44MSAxNC43NiAzIDE2LjUgMyAxOS41OCAzIDIyIDUuNDIgMjIgOC41YzAgMy43OC0zLjQgNi44Ni04LjU1IDExLjU0TDEyIDIxLjM1eiIvPjwvc3ZnPg==)](https://ifdian.net/a/cyril/plan)
 
   <a href="https://trendshift.io/repositories/140830?utm_source=repository-badge&amp;utm_medium=badge&amp;utm_campaign=badge-repository-140830" target="_blank" rel="noopener noreferrer"><img src="https://trendshift.io/api/badge/repositories/140830" alt="VeneraNext 的 Trendshift 项目徽章" width="250" height="55" /></a>
@@ -55,13 +56,18 @@
 
 [VeneraNext](https://github.com/CyrilPeng/venera-next) 是基于 [Venera](https://github.com/venera-app/venera) 持续开发的 Flutter 漫画阅读器，支持 **Android、Android TV、Windows、Linux、iOS、macOS 和 HarmonyOS**。
 
+> [!WARNING]
+> **`veneranext.click` 与 VeneraNext 项目无关。请勿从该网站或其他来源不明的渠道下载安装包。**
+>
+> 本项目目前唯一的官方网站是 [cyrilpeng.github.io/Venera-Next/](https://cyrilpeng.github.io/Venera-Next/)，由 GitHub Pages 托管。请从 [GitHub Releases](https://github.com/CyrilPeng/Venera-Next/releases/latest) 下载正式安装包。
+
 本分支围绕“少一点打断，多一点阅读”打磨日常体验：瀑布流跨章连读不用退出，长按收藏省去选择收藏夹的步骤，夜间和墨水屏设备各有阅读设置。本地导入、离线下载、阅读统计与多设备同步，让找书、看漫画和追连载更方便。
 
 应用支持 JavaScript 漫画源扩展、本地阅读、搜索与分类、收藏和下载。登录、评论和评分取决于具体漫画源。
 
 界面支持简体中文、繁体中文、英文、德语和日语，可在 **设置 → 应用 → 语言** 中切换。
 
-**快速入口：** [下载安装](#下载安装) · [使用说明](#使用说明) · [编写漫画源](doc/api/comic_source.zh.md) · [JavaScript API](doc/api/js.zh.md) · [更新日志](CHANGELOG.md)
+**快速入口：** [项目主页](https://cyrilpeng.github.io/Venera-Next/) · [下载安装](#下载安装) · [使用说明](#使用说明) · [编写漫画源](doc/api/comic_source.zh.md) · [JavaScript API](doc/api/js.zh.md) · [更新日志](CHANGELOG.md)
 
 > [!IMPORTANT]
 > 本仓库只维护阅读器本体和扩展运行环境，不提供、内置、托管或推荐漫画源。网络漫画源需由用户自行合法配置，具体内容及源站可用性由相应扩展和服务决定。
@@ -99,7 +105,7 @@
 
 - **瀑布流跨章阅读（非 TV 默认模式）**：看完整章不用退出再选下一章——接近章末自动接上下一章，往上滚也能回到已加载的上一章，进度记录在你实际看到的位置。
 - **Android TV 与盒子**：独立电视安装包、横屏启动入口、遥控器方向键导航与可见焦点；默认启用单页低内存阅读，可与手机版共存。
-- **纵向拆分双页**：横向双页图在手机上会被压得很小？在纵向连续/瀑布流模式里开启“拆分双页”，把左右两半上下排列着看，顺序不合适还可以交换。
+- 在纵向连续或瀑布流模式里开启 **拆分双页**，即可把横向跨页的左右两页上下排列成条漫。默认右页在上，也可以交换顺序，从左页开始读。
 - **夜间调光**：在阅读器内把画面调暗，方便夜间阅读，不改动系统亮度。
 - **电子墨水屏刷新**：画廊模式按翻页间隔闪屏，帮助减少残影，间隔和样式可调。
 - **更顺手的详情页**：下载、阅读/继续阅读更好找，章节进度与更新提示一目了然，上次选择的章节正序/倒序也会保留。
@@ -117,7 +123,7 @@
 ### 2.4 核心功能
 
 - **开放的扩展接口**：用 JavaScript 对接漫画服务，按源提供搜索、聚合搜索、探索页、分类、排行和标签翻译。
-- **多种阅读方式**：画廊分页、章节内连续滚动、缩放与多图布局，支持触摸、键盘及移动端音量键操作。
+- **多种阅读方式**包括画廊分页、章内连续滚动、缩放与多图布局。可用触摸或键盘操作，Android 还可用音量键翻页。
 - **收藏与离线阅读**：本地收藏、网络收藏、历史记录、图片收藏和下载队列，下载的章节可离线阅读。
 - **按源启用的互动**：登录、Cookie、评论回复、点赞和评分等，由扩展实际支持的能力决定。
 - **跨设备使用**：WebDAV 数据同步与导入导出，以及可供脚本调用的[无头命令模式](doc/user/headless.zh.md)。
@@ -235,11 +241,11 @@ Linux 安装包基于 Ubuntu 22.04 构建，要求 glibc 2.35 或更新版本。
 - **预加载**：在“设置 → 阅读器”调整预加载图片数量，提前准备后面的图片，减少翻页等待；多加载一些也会占用更多流量和内存。
 - **继续阅读**：进度记录章节与页码，瀑布流记录实际正在读的章节；详情页的正序/倒序只影响章节列表显示。
 - **独立阅读设置**：可以为当前设备或某本漫画启用独立设置，不必每次重新调整。
-- 阅读工具栏可锁定菜单，点击屏幕边缘的小锁可解锁。锁定期间仍可翻页、滚动和缩放。纵向连续与瀑布流提供默认关闭的「裁剪左右白边」，关闭可恢复完整显示，裁剪不影响原图、下载或导出。详见[左右边距与裁剪说明](doc/user/reader_width.zh.md)。
+- 阅读工具栏可锁定菜单，点击小锁可解锁。小锁支持长按拖动、四边吸附、横竖屏位置记忆和闲置淡化，阅读器设置提供快捷定位。锁定期间仍可翻页、滚动和缩放。详见[阅读菜单锁](doc/user/reader_menu_lock.zh.md)。纵向连续与瀑布流支持按本书手动裁剪左右白边，关闭可恢复完整显示，详见[左右边距与裁剪说明](doc/user/reader_width.zh.md)。
 
-| 单页阅读模式 | 拆分双页模式 |
+| 拆分前的跨页 | 拆分后上下排列 |
 |---|---|
-| <a href="https://git-pictures.cyrilworkshop.dpdns.org/veneranext/Single%20Page%20View.jpg"><img src="https://git-pictures.cyrilworkshop.dpdns.org/veneranext/Single%20Page%20View.jpg" alt="未拆分的单页阅读画面" width="100%" /></a> | <a href="https://git-pictures.cyrilworkshop.dpdns.org/veneranext/Double%20Page%20View.jpg"><img src="https://git-pictures.cyrilworkshop.dpdns.org/veneranext/Double%20Page%20View.jpg" alt="开启拆分双页后的阅读画面" width="100%" /></a> |
+| <a href="https://git-pictures.cyrilworkshop.dpdns.org/veneranext/Single%20Page%20View.jpg"><img src="https://git-pictures.cyrilworkshop.dpdns.org/veneranext/Single%20Page%20View.jpg" alt="未拆分的横向跨页" width="100%" /></a> | <a href="https://git-pictures.cyrilworkshop.dpdns.org/veneranext/Double%20Page%20View.jpg"><img src="https://git-pictures.cyrilworkshop.dpdns.org/veneranext/Double%20Page%20View.jpg" alt="开启拆分双页后的阅读画面" width="100%" /></a> |
 
 <a id="tv-遥控器与低内存阅读"></a>
 ### 5.2 TV 遥控器与低内存阅读
@@ -394,11 +400,12 @@ Linux 安装包基于 Ubuntu 22.04 构建，要求 glibc 2.35 或更新版本。
 <a id="赞助"></a>
 ## 11. 赞助
 
-VeneraNext 免费开源，靠自愿赞助维持更新。欢迎在爱发电选择[推荐的 ¥30/月「加入鸣谢」档](https://ifdian.net/a/cyril/plan)。
+[![Ko-fi 赞助项目](https://img.shields.io/badge/Ko--fi-赞助项目-FF5E5B?style=for-the-badge&logo=kofi&logoColor=white)](https://ko-fi.com/cyrilpeng)
+[![爱发电赞助项目](https://img.shields.io/badge/爱发电-赞助项目-ff69b4?style=for-the-badge&logo=data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCIgZmlsbD0id2hpdGUiPjxwYXRoIGQ9Ik0xMiAyMS4zNWwtMS40NS0xLjMyQzUuNCAxNS4zNiAyIDEyLjI4IDIgOC41IDIgNS40MiA0LjQyIDMgNy41IDNjMS43NCAwIDMuNDEuODEgNC41IDIuMDlDMTMuMDkgMy44MSAxNC43NiAzIDE2LjUgMyAxOS41OCAzIDIyIDUuNDIgMjIgOC41YzAgMy43OC0zLjQgNi44Ni04LjU1IDExLjU0TDEyIDIxLjM1eiIvPjwvc3ZnPg==)](https://ifdian.net/a/cyril)
 
-「加入鸣谢」档的爱发电昵称会在赞助有效期间列入应用和 GitHub 的「当前赞助者」。¥10/月爱心档也有留名权益，昵称可在独立的爱心赞助名单中查看。如需撤下昵称，可联系维护者。
+VeneraNext 免费开源，靠自愿赞助维持更新。
 
-赞助者名单见 [SPONSORS.md](SPONSORS.md)。
+[单独鸣谢与集体鸣谢](https://cyrilpeng.github.io/Venera-Next/sponsors/) · [鸣谢展示规则](SPONSORS.md)
 
 ---
 

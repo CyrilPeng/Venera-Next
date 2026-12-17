@@ -23,14 +23,14 @@ GitHub Release 发布后，新的 winget manifest 仍需经过 `microsoft/winget
 
 ## 生成 winget manifest
 
-正式版 tag 发布时，主发布工作流会生成 `winget_manifest` 工件。也可以手动运行 `准备 Winget Manifest` 工作流，输入已存在的稳定版 tag。
+正式版 tag 发布时，主发布工作流生成 `winget_manifest` 工件。正常发布和恢复发布在公开安装包复核后，通过统一渠道流程自动向 `microsoft/winget-pkgs` 提交清单。也可以手动运行 `准备 Winget Manifest` 工作流，输入已公开的稳定版 tag。
 
 手动工作流默认只生成 manifest 工件。如果需要同时向 `microsoft/winget-pkgs` 创建 PR：
 
 1. 在仓库 secrets 中配置 `WINGET_PKGS_TOKEN`，令牌需要能够 fork 仓库并向 `microsoft/winget-pkgs` 创建 PR。
 2. 运行 `准备 Winget Manifest` 工作流时启用 `submit_pr`。
 
-该工作流会使用 `.github/scripts/submit_winget_manifest_pr.py` 直接通过 GitHub API 更新 `CyrilPeng/winget-pkgs` fork 中的 manifest 分支并创建 PR，避免 clone 完整的 `winget-pkgs` 大仓库。
+该工作流使用 `.github/scripts/submit_winget_manifest_pr.py`，直接通过 GitHub API 创建或复用对应版本的 PR。已有 PR 保留人工修整，上游已合并的版本返回其目录。新清单绑定正式 Release 的安装器、文件大小、官方 SHA-256 和发布日期，包含当前用户与全机两种安装范围。
 
 本地生成命令：
 
@@ -51,7 +51,7 @@ build/winget/manifests/c/CyrilPeng/VeneraNext/<version>/
 
 ## 提交到 winget-pkgs
 
-包已经完成首次接入。后续正式版更新应为新版本目录创建 PR；已配置 `WINGET_PKGS_TOKEN` 时，可以直接用 `准备 Winget Manifest` 工作流的 `submit_pr` 选项完成。
+包已经完成首次接入。后续正式版更新由统一渠道流程提交新版本目录，使用已配置的 `WINGET_PKGS_TOKEN`。渠道故障时用 `发布后渠道同步` 按原标签补跑，操作见[发布流程](../development/release_readiness.md#发布后渠道同步)。单独的 `准备 Winget Manifest` 工作流保留 `submit_pr` 选项。
 
 后续已有包条目后，可以使用 WingetCreate 更新：
 

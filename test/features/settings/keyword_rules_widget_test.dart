@@ -530,7 +530,14 @@ void main() {
       configureComicWidgets(
         tileImageProviderResolver: (_) => _memoryImage(),
         comicPageBuilder:
-            ({required id, required sourceKey, cover, title, heroID}) {
+            ({
+              required id,
+              required sourceKey,
+              cover,
+              required useListCover,
+              title,
+              heroID,
+            }) {
               opened.add((
                 id: id,
                 sourceKey: sourceKey,
@@ -600,7 +607,14 @@ void main() {
     configureComicWidgets(
       tileImageProviderResolver: (_) => _memoryImage(),
       comicPageBuilder:
-          ({required id, required sourceKey, cover, title, heroID}) {
+          ({
+            required id,
+            required sourceKey,
+            cover,
+            required useListCover,
+            title,
+            heroID,
+          }) {
             opened.add((
               id: id,
               sourceKey: sourceKey,

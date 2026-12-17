@@ -52,6 +52,8 @@ class NaviPane extends StatefulWidget {
     this.onPageChanged,
     required this.observer,
     required this.navigatorKey,
+    this.additionalObservers = const [],
+    this.pageOwnsAppBar = false,
     super.key,
   });
 
@@ -68,6 +70,11 @@ class NaviPane extends StatefulWidget {
   final NaviObserver observer;
 
   final GlobalKey<NavigatorState> navigatorKey;
+
+  final List<NavigatorObserver> additionalObservers;
+
+  /// A root page can place its selector in its own fixed toolbar.
+  final bool pageOwnsAppBar;
 
   @override
   State<NaviPane> createState() => NaviPaneState();
@@ -96,6 +103,8 @@ class NaviPaneState extends State<NaviPane>
   void Function()? mainViewUpdateHandler;
 
   late AnimationController controller;
+
+  final _tvTraversal = _TvPaneTraversal();
 
   final _naviItemTapListeners = <NaviItemTapListener>[];
 
@@ -165,6 +174,7 @@ class NaviPaneState extends State<NaviPane>
   @override
   void dispose() {
     controller.dispose();
+    _tvTraversal.dispose();
     widget.observer.removeListener(onNavigatorStateChange);
     widget.observer._releaseDetachedNavigator();
     mainViewUpdateHandler = null;
@@ -206,6 +216,7 @@ class NaviPaneState extends State<NaviPane>
   Widget build(BuildContext context) {
     onRebuild(context);
     final mq = MediaQuery.of(context);
+    final tv = TvNavigation.enabledOf(context);
     final sideInsets = (App.isMobile && mq.orientation == Orientation.landscape)
         ? EdgeInsets.only(
             left: math.max(mq.viewPadding.left, mq.systemGestureInsets.left),
@@ -231,7 +242,9 @@ class NaviPaneState extends State<NaviPane>
                 left: _kFoldedSideBarWidth * ((value - 2.0).clamp(-1.0, 0.0)),
                 top: 0,
                 bottom: 0,
-                child: buildLeft(),
+                child: tv
+                    ? FocusScope(node: _tvTraversal.rail, child: buildLeft())
+                    : buildLeft(),
               ),
               Positioned.fill(
                 left:
@@ -242,6 +255,9 @@ class NaviPaneState extends State<NaviPane>
               ),
             ],
           );
+          if (tv) {
+            content = FocusTraversalGroup(policy: _tvTraversal, child: content);
+          }
           if (sideInsets != EdgeInsets.zero) {
             content = Padding(padding: sideInsets, child: content);
           }
@@ -273,7 +289,7 @@ class NaviPaneState extends State<NaviPane>
             return false;
           },
           child: Navigator(
-            observers: [widget.observer],
+            observers: [widget.observer, ...widget.additionalObservers],
             key: widget.navigatorKey,
             onGenerateRoute: (settings) => AppPageRoute(
               preventRebuild: false,
@@ -352,7 +368,9 @@ class NaviPaneState extends State<NaviPane>
 
   Widget buildLeft() {
     final value = controller.value;
-    final topPadding = MediaQuery.paddingOf(context).top;
+    final media = MediaQuery.of(context);
+    final topPadding = media.padding.top;
+    final bottomPadding = media.viewPadding.bottom;
     final dividerColor = Theme.of(context).colorScheme.outlineVariant;
     const paddingHorizontal = 12.0;
     return Material(
@@ -364,37 +382,54 @@ class NaviPaneState extends State<NaviPane>
         child: Stack(
           children: [
             Padding(
-              padding: const EdgeInsets.symmetric(
-                horizontal: paddingHorizontal,
+              padding: EdgeInsets.fromLTRB(
+                paddingHorizontal,
+                topPadding + 16,
+                paddingHorizontal,
+                bottomPadding + 16,
               ),
-              child: Column(
-                children: [
-                  const SizedBox(height: 16),
-                  SizedBox(height: topPadding),
-                  ...List<Widget>.generate(
-                    widget.paneItems.length,
-                    (index) => _SideNaviWidget(
-                      autofocus: TvNavigation.enabledOf(context) && index == 0,
-                      enabled: currentPage == index,
-                      entry: widget.paneItems[index],
-                      showTitle: value == 3,
-                      onTap: () {
-                        updatePage(index);
-                      },
-                      key: ValueKey(index),
+              child: LayoutBuilder(
+                builder: (context, constraints) => SingleChildScrollView(
+                  primary: false,
+                  child: ConstrainedBox(
+                    constraints: BoxConstraints(
+                      minHeight: constraints.maxHeight,
+                    ),
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: List<Widget>.generate(
+                            widget.paneItems.length,
+                            (index) => _SideNaviWidget(
+                              autofocus:
+                                  TvNavigation.enabledOf(context) && index == 0,
+                              enabled: currentPage == index,
+                              entry: widget.paneItems[index],
+                              showTitle: value == 3,
+                              onTap: () {
+                                updatePage(index);
+                              },
+                              key: ValueKey(index),
+                            ),
+                          ),
+                        ),
+                        Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: List<Widget>.generate(
+                            widget.paneActions.length,
+                            (index) => _PaneActionWidget(
+                              entry: widget.paneActions[index],
+                              showTitle: value == 3,
+                              key: ValueKey(index + widget.paneItems.length),
+                            ),
+                          ),
+                        ),
+                      ],
                     ),
                   ),
-                  const Spacer(),
-                  ...List<Widget>.generate(
-                    widget.paneActions.length,
-                    (index) => _PaneActionWidget(
-                      entry: widget.paneActions[index],
-                      showTitle: value == 3,
-                      key: ValueKey(index + widget.paneItems.length),
-                    ),
-                  ),
-                  const SizedBox(height: 16),
-                ],
+                ),
               ),
             ),
             Positioned(
@@ -410,6 +445,46 @@ class NaviPaneState extends State<NaviPane>
         ),
       ),
     );
+  }
+}
+
+/// Only the two main panes share horizontal edges. Pushed routes and dialogs
+/// have their own scopes and keep their usual directional traversal.
+class _TvPaneTraversal extends ReadingOrderTraversalPolicy {
+  final rail = FocusScopeNode(debugLabel: 'TV navigation');
+  final content = FocusScopeNode(debugLabel: 'TV main content');
+
+  @override
+  bool inDirection(FocusNode currentNode, TraversalDirection direction) {
+    if (super.inDirection(currentNode, direction)) return true;
+
+    final scope = currentNode.nearestScope;
+    final FocusScopeNode target;
+    if (scope == content && direction == TraversalDirection.left) {
+      target = rail;
+    } else if (scope == rail && direction == TraversalDirection.right) {
+      target = content;
+    } else {
+      return false;
+    }
+
+    if (target.context == null || !target.canRequestFocus) return false;
+    final previous = target.focusedChild;
+    final next =
+        previous != null && previous.canRequestFocus && !previous.skipTraversal
+        ? previous
+        : target.traversalDescendants.firstOrNull;
+    if (next == null) return false;
+    requestFocusCallback(
+      next,
+      alignmentPolicy: ScrollPositionAlignmentPolicy.keepVisibleAtEnd,
+    );
+    return true;
+  }
+
+  void dispose() {
+    rail.dispose();
+    content.dispose();
   }
 }
 
@@ -436,23 +511,31 @@ class _SideNaviWidget extends StatelessWidget {
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
     final icon = Icon(enabled ? entry.activeIcon : entry.icon);
-    return ClickInkWell(
-      autofocus: autofocus,
-      borderRadius: BorderRadius.circular(12),
-      onTap: onTap,
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 180),
-        padding: const EdgeInsets.symmetric(horizontal: 12),
-        height: TvNavigation.enabledOf(context) ? 48 : 38,
-        decoration: BoxDecoration(
-          color: enabled ? colorScheme.primaryContainer : null,
-          borderRadius: BorderRadius.circular(12),
+    return Tooltip(
+      message: entry.label,
+      excludeFromSemantics: showTitle,
+      child: ClickInkWell(
+        autofocus: autofocus,
+        borderRadius: BorderRadius.circular(12),
+        onTap: onTap,
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 180),
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+          constraints: const BoxConstraints(minHeight: 48),
+          decoration: BoxDecoration(
+            color: enabled ? colorScheme.primaryContainer : null,
+            borderRadius: BorderRadius.circular(12),
+          ),
+          child: showTitle
+              ? Row(
+                  children: [
+                    icon,
+                    const SizedBox(width: 12),
+                    Expanded(child: Text(entry.label)),
+                  ],
+                )
+              : Align(alignment: Alignment.centerLeft, child: icon),
         ),
-        child: showTitle
-            ? Row(
-                children: [icon, const SizedBox(width: 12), Text(entry.label)],
-              )
-            : Align(alignment: Alignment.centerLeft, child: icon),
       ),
     ).paddingVertical(4);
   }
@@ -472,18 +555,26 @@ class _PaneActionWidget extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final icon = Icon(entry.icon);
-    return ClickInkWell(
-      onTap: entry.onTap,
-      borderRadius: BorderRadius.circular(12),
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 180),
-        padding: const EdgeInsets.symmetric(horizontal: 12),
-        height: TvNavigation.enabledOf(context) ? 48 : 38,
-        child: showTitle
-            ? Row(
-                children: [icon, const SizedBox(width: 12), Text(entry.label)],
-              )
-            : Align(alignment: Alignment.centerLeft, child: icon),
+    return Tooltip(
+      message: entry.label,
+      excludeFromSemantics: showTitle,
+      child: ClickInkWell(
+        onTap: entry.onTap,
+        borderRadius: BorderRadius.circular(12),
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 180),
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+          constraints: const BoxConstraints(minHeight: 48),
+          child: showTitle
+              ? Row(
+                  children: [
+                    icon,
+                    const SizedBox(width: 12),
+                    Expanded(child: Text(entry.label)),
+                  ],
+                )
+              : Align(alignment: Alignment.centerLeft, child: icon),
+        ),
       ),
     ).paddingVertical(4);
   }
@@ -763,6 +854,15 @@ class _NaviMainView extends StatefulWidget {
 class _NaviMainViewState extends State<_NaviMainView> {
   NaviPaneState get state => widget.state;
 
+  // A quick right press after selecting a tab must skip the fading page.
+  static Widget _tvPageLayout(Widget? current, List<Widget> outgoing) =>
+      AnimatedSwitcher.defaultLayoutBuilder(
+        current == null
+            ? null
+            : ExcludeFocus(key: current.key, excluding: false, child: current),
+        [for (final page in outgoing) ExcludeFocus(key: page.key, child: page)],
+      );
+
   @override
   void initState() {
     state.mainViewUpdateHandler = _update;
@@ -795,15 +895,20 @@ class _NaviMainViewState extends State<_NaviMainView> {
   @override
   Widget build(BuildContext context) {
     var shouldShowAppBar = state.controller.value < 2;
-    return Column(
+    final showTop = shouldShowAppBar && !state.widget.pageOwnsAppBar;
+    final tv = TvNavigation.enabledOf(context);
+    final view = Column(
       children: [
-        if (shouldShowAppBar) state.buildTop().paddingTop(context.padding.top),
+        if (showTop) state.buildTop().paddingTop(context.padding.top),
         Expanded(
           child: MediaQuery.removePadding(
             context: context,
-            removeTop: shouldShowAppBar,
+            removeTop: showTop,
             child: AnimatedSwitcher(
               duration: fastAnimationDuration,
+              layoutBuilder: tv
+                  ? _tvPageLayout
+                  : AnimatedSwitcher.defaultLayoutBuilder,
               child: state.buildMainViewContent(),
             ),
           ),
@@ -812,5 +917,8 @@ class _NaviMainViewState extends State<_NaviMainView> {
           state.buildBottom().paddingBottom(context.padding.bottom),
       ],
     );
+    return tv
+        ? FocusScope(node: state._tvTraversal.content, child: view)
+        : view;
   }
 }

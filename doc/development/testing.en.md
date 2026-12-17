@@ -118,7 +118,7 @@ LCOV merges hits by normalized source path and line number, checking each record
 - Use roughly 1,000 lines as a prompt to review responsibilities. Split by behavior and resources while retaining traceable names. Code moved into support still counts toward total test size.
 - Merges/removals record original cases/parameters, protected behavior, current-code evidence, replacements, platforms, and validation. Keep unresolved candidates. Names containing legacy, native, or integration do not determine removal.
 - Preserve independent failure coverage for old databases/backups, transaction failure, real crash recovery, download resume/cancellation, path boundaries, FFI ownership, stale callbacks, menu locking, TV, and release provenance. Fixtures retain source, license, and hashes.
-- Update `CHANGELOG.md` for each batch, use Chinese Conventional Commits, and finish local and complete CI validation before advancing. Roll back through normal batch reverts while retaining independent security fixes.
+- Record test maintenance for each batch in the [engineering changelog](../../ENGINEERING_CHANGELOG.md) and document user-visible changes in the [changelog](../../CHANGELOG.md). Use Chinese Conventional Commits and finish local and complete CI validation before advancing. Roll back through normal batch reverts while retaining independent security fixes.
 
 ## Completed Test Reorganization
 

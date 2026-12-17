@@ -205,6 +205,22 @@ jobs:
           if-no-files-found: ignore
           retention-days: 30
 
+  Channels:
+    needs: Release
+    if: github.event_name == 'push' && needs.Release.result == 'success'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      actions: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/release-channels
+        with:
+          tag: ${{ github.ref_name }}
+
   Rehearsal:
     needs: [Release_Metadata, Quality, Security, Build, Verify_Packages]
     if: github.event_name == 'workflow_dispatch' && inputs.mode == 'rehearsal'
@@ -264,7 +280,7 @@ jobs:
           retention-days: 30
 
   Summary:
-    needs: [Release_Metadata, Quality, Security, Build, Verify_Packages, HarmonyOS, Release, Rehearsal]
+    needs: [Release_Metadata, Quality, Security, Build, Verify_Packages, HarmonyOS, Release, Rehearsal, Channels]
     if: always()
     runs-on: ubuntu-24.04
     timeout-minutes: 5
@@ -282,3 +298,18 @@ jobs:
                   output.write(f"| {name} | {value['result']} |\n")
               output.write('\n手动构建与演练不公开版本；渠道同步以各渠道实际结果为准。\n')
           PY
+      - name: 读取本次渠道同步报告
+        if: needs.Channels.result != 'skipped'
+        continue-on-error: true
+        uses: actions/download-artifact@v8
+        with:
+          name: release-channel-report
+          path: channel-report
+      - name: 在发布收尾中列出渠道状态与入口
+        if: always() && needs.Channels.result != 'skipped'
+        run: |
+          if [[ -f channel-report/release-channel-report.md ]]; then
+            cat channel-report/release-channel-report.md >> "$GITHUB_STEP_SUMMARY"
+          else
+            printf '\n渠道同步报告生成失败，请查看 Channels 任务。\n' >> "$GITHUB_STEP_SUMMARY"
+          fi

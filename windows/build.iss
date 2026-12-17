@@ -11,7 +11,7 @@
   #define MyPackageName "VeneraNext"
 #endif
 #define MyAppVersion "{{version}}"
-#define MyAppPublisher "CyrilPeng/venera-next"
+#define MyAppPublisher "Cyril Peng"
 #define MyAppURL "https://github.com/CyrilPeng/venera-next"
 #define RootPath "{{root_path}}"
 

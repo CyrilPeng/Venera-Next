@@ -9,6 +9,7 @@ import 'package:venera_next/foundation/app.dart';
 import 'package:venera_next/foundation/appdata.dart';
 import 'package:venera_next/foundation/application_preferences.dart';
 import 'package:venera_next/foundation/comic_type.dart';
+import 'package:venera_next/foundation/global_preference_store.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -41,21 +42,32 @@ void main() {
       }
       expect(applicationPreferenceDefaults['historyRetentionDays'], 0);
       expect(applicationPreferenceDefaults['language'], 'system');
-      expect(applicationPreferenceDefaults['checkUpdateOnStart'], false);
+      expect(applicationPreferenceDefaults['notifyUpdateOnStart'], true);
     },
   );
 
-  test('startup update preference rejects malformed truthy values', () {
+  test('the old startup preference cannot disable application checks', () {
     final before = appdata.settings['checkUpdateOnStart'];
     addTearDown(() => appdata.settings['checkUpdateOnStart'] = before);
     final check = createStartupUpdateCheck(
       sources: SourceUpdateService(),
       checkApplication: (_) async {},
     );
-    for (final value in <Object?>[null, 'true', 1, [], {}]) {
+    for (final value in <Object?>[false, true, null, 'true', 1, [], {}]) {
       appdata.settings['checkUpdateOnStart'] = value;
-      expect(check.applicationCheckEnabled(), isFalse);
+      expect(check.applicationCheckEnabled(), isTrue);
       expect(appdata.settings['checkUpdateOnStart'], same(value));
+    }
+  });
+
+  test('only a valid false reminder preference disables automatic prompts', () {
+    final before = appdata.settings['notifyUpdateOnStart'];
+    addTearDown(() => appdata.settings['notifyUpdateOnStart'] = before);
+    final store = GlobalPreferenceStore(appdata.settings);
+    for (final value in <Object?>[null, 'false', 0, [], {}, true, false]) {
+      appdata.settings['notifyUpdateOnStart'] = value;
+      expect(store.read(AppPreferences.notifyUpdateOnStart), value != false);
+      expect(appdata.settings['notifyUpdateOnStart'], same(value));
     }
   });
 

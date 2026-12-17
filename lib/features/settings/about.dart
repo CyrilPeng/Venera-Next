@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:venera_next/foundation/application_preferences.dart';
 
 import 'package:flutter/material.dart';
+import 'package:venera_next/components/changelog_markdown.dart';
 import 'package:url_launcher/url_launcher_string.dart';
 import 'package:venera_next/components/appbar.dart';
 import 'package:venera_next/components/scroll.dart';
@@ -123,8 +124,8 @@ class _AboutSettingsState extends State<AboutSettings> {
         ).toSliver(),
         if (!AppProfile.current.subtitleTest)
           SwitchSetting.preference(
-            title: "Check for updates on startup".tl,
-            preference: AppPreferences.checkUpdateOnStart,
+            title: 'Notify about updates on startup'.tl,
+            preference: AppPreferences.notifyUpdateOnStart,
           ).toSliver(),
         if (AppProfile.current.isTv && !AppProfile.current.subtitleTest)
           ListTile(
@@ -148,7 +149,9 @@ class _AboutSettingsState extends State<AboutSettings> {
 }
 
 class ChangelogPage extends StatefulWidget {
-  const ChangelogPage({super.key});
+  const ChangelogPage({this.initialVersion, super.key});
+
+  final String? initialVersion;
 
   @override
   State<ChangelogPage> createState() => _ChangelogPageState();
@@ -206,6 +209,7 @@ class _ChangelogPageState extends State<ChangelogPage> {
                 return _ChangelogVersions(
                   key: ObjectKey(sections),
                   sections: sections,
+                  initialVersion: widget.initialVersion,
                 );
               },
             ),
@@ -217,9 +221,14 @@ class _ChangelogPageState extends State<ChangelogPage> {
 }
 
 class _ChangelogVersions extends StatefulWidget {
-  const _ChangelogVersions({required this.sections, super.key});
+  const _ChangelogVersions({
+    required this.sections,
+    this.initialVersion,
+    super.key,
+  });
 
   final List<ChangelogSection> sections;
+  final String? initialVersion;
 
   @override
   State<_ChangelogVersions> createState() => _ChangelogVersionsState();
@@ -227,6 +236,26 @@ class _ChangelogVersions extends StatefulWidget {
 
 class _ChangelogVersionsState extends State<_ChangelogVersions> {
   var _selected = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    _selectInitialVersion();
+  }
+
+  @override
+  void didUpdateWidget(_ChangelogVersions oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.initialVersion != widget.initialVersion) {
+      _selectInitialVersion();
+    }
+  }
+
+  void _selectInitialVersion() {
+    _selected = widget.initialVersion == null
+        ? 0
+        : findChangelogVersion(widget.sections, widget.initialVersion!) ?? -1;
+  }
 
   String _title(ChangelogSection section) => section.isUnreleased
       ? 'Unreleased'.tl
@@ -236,7 +265,7 @@ class _ChangelogVersionsState extends State<_ChangelogVersions> {
 
   @override
   Widget build(BuildContext context) {
-    final section = widget.sections[_selected];
+    final section = _selected < 0 ? null : widget.sections[_selected];
     final tabHeight = math.max(
       64.0,
       MediaQuery.textScalerOf(context).scale(16) * 1.5 + 32,
@@ -284,162 +313,51 @@ class _ChangelogVersionsState extends State<_ChangelogVersions> {
           ),
           const Divider(height: 1),
           Expanded(
-            child: LayoutBuilder(
-              builder: (context, constraints) => SelectionArea(
-                // A new scroll owner resets position without keeping old pages
-                // alive. Both the version strip and body are lazily constructed.
-                key: ValueKey(_selected),
-                child: SmoothCustomScrollView(
-                  slivers: [
-                    SliverPadding(
-                      padding: EdgeInsets.symmetric(
-                        horizontal: math.max(
-                          16,
-                          (constraints.maxWidth - 960) / 2,
-                        ),
-                        vertical: 16,
-                      ),
-                      sliver: SliverList.builder(
-                        itemCount: section.lines.length + 1,
-                        addAutomaticKeepAlives: false,
-                        itemBuilder: (context, index) =>
-                            _ChangelogMarkdownBlock(
-                              index == 0
-                                  ? '## ${_title(section)}'
-                                  : section.lines[index - 1],
-                            ),
+            child: section == null
+                ? Center(
+                    child: Padding(
+                      padding: const EdgeInsets.all(24),
+                      child: Text(
+                        'No release notes available for @version.'.tlParams({
+                          'version': widget.initialVersion!,
+                        }),
+                        textAlign: TextAlign.center,
                       ),
                     ),
-                  ],
-                ),
-              ),
-            ),
+                  )
+                : LayoutBuilder(
+                    builder: (context, constraints) => SelectionArea(
+                      // A new scroll owner resets position without keeping old pages
+                      // alive. Both the version strip and body are lazily constructed.
+                      key: ValueKey(_selected),
+                      child: SmoothCustomScrollView(
+                        slivers: [
+                          SliverPadding(
+                            padding: EdgeInsets.symmetric(
+                              horizontal: math.max(
+                                16,
+                                (constraints.maxWidth - 960) / 2,
+                              ),
+                              vertical: 16,
+                            ),
+                            sliver: SliverList.builder(
+                              itemCount: section.lines.length + 1,
+                              addAutomaticKeepAlives: false,
+                              itemBuilder: (context, index) =>
+                                  ChangelogMarkdownBlock(
+                                    index == 0
+                                        ? '## ${_title(section)}'
+                                        : section.lines[index - 1],
+                                  ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
           ),
         ],
       ),
     );
-  }
-}
-
-class _ChangelogMarkdownBlock extends StatelessWidget {
-  const _ChangelogMarkdownBlock(this.line);
-
-  final String line;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context).textTheme;
-    final colorScheme = Theme.of(context).colorScheme;
-    final trimmed = line.trimRight();
-    if (trimmed.isEmpty) {
-      return const SizedBox(height: 8);
-    }
-    if (trimmed.startsWith('### ')) {
-      return _blockText(
-        context,
-        trimmed.substring(4),
-        theme.titleMedium?.copyWith(fontWeight: FontWeight.w700),
-        top: 14,
-        bottom: 4,
-      );
-    }
-    if (trimmed.startsWith('## ')) {
-      return _blockText(
-        context,
-        trimmed.substring(3),
-        theme.titleLarge?.copyWith(fontWeight: FontWeight.w700),
-        top: 20,
-        bottom: 6,
-      );
-    }
-    if (trimmed.startsWith('# ')) {
-      return _blockText(
-        context,
-        trimmed.substring(2),
-        theme.headlineSmall?.copyWith(fontWeight: FontWeight.w700),
-        bottom: 8,
-      );
-    }
-    if (trimmed.startsWith('- ')) {
-      return Padding(
-        padding: const EdgeInsets.only(bottom: 6),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              '•',
-              style: theme.bodyMedium?.copyWith(
-                color: colorScheme.primary,
-                height: 1.35,
-              ),
-            ),
-            const SizedBox(width: 8),
-            Expanded(
-              child: Text.rich(
-                TextSpan(
-                  style: theme.bodyMedium?.copyWith(height: 1.35),
-                  children: _inlineSpans(context, trimmed.substring(2)),
-                ),
-              ),
-            ),
-          ],
-        ),
-      );
-    }
-    return _blockText(
-      context,
-      trimmed,
-      theme.bodyMedium?.copyWith(height: 1.35),
-      bottom: 6,
-    );
-  }
-
-  Widget _blockText(
-    BuildContext context,
-    String text,
-    TextStyle? style, {
-    double top = 0,
-    double bottom = 0,
-  }) {
-    return Padding(
-      padding: EdgeInsets.only(top: top, bottom: bottom),
-      child: Text.rich(
-        TextSpan(style: style, children: _inlineSpans(context, text)),
-      ),
-    );
-  }
-
-  List<TextSpan> _inlineSpans(BuildContext context, String text) {
-    final spans = <TextSpan>[];
-    final colorScheme = Theme.of(context).colorScheme;
-    final baseStyle = DefaultTextStyle.of(context).style;
-    var index = 0;
-    while (index < text.length) {
-      final start = text.indexOf('`', index);
-      if (start == -1) {
-        spans.add(TextSpan(text: text.substring(index)));
-        break;
-      }
-      final end = text.indexOf('`', start + 1);
-      if (end == -1) {
-        spans.add(TextSpan(text: text.substring(index)));
-        break;
-      }
-      if (start > index) {
-        spans.add(TextSpan(text: text.substring(index, start)));
-      }
-      spans.add(
-        TextSpan(
-          text: text.substring(start + 1, end),
-          style: baseStyle.copyWith(
-            fontFamily: 'monospace',
-            color: colorScheme.onSecondaryContainer,
-            backgroundColor: colorScheme.secondaryContainer,
-          ),
-        ),
-      );
-      index = end + 1;
-    }
-    return spans;
   }
 }

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:venera_next/components/loading.dart';
 import 'images.dart';
@@ -10,6 +12,7 @@ import 'package:venera_next/features/reader/chapter_comments.dart';
 import 'package:venera_next/foundation/appdata.dart';
 import 'package:venera_next/foundation/tv_reader_policy.dart';
 import 'image_read.dart';
+import 'preparation_frame.dart';
 
 import 'gallery_view.dart';
 import 'gallery_data.dart';
@@ -76,14 +79,24 @@ class ReaderImagesHost extends StatelessWidget {
         }
         reader.updateShell();
       },
+      loadingBuilder: (context) => ReaderPreparationFrame(
+        title: reader.widget.name,
+        onBack: () => unawaited(reader.requestExit()),
+      ),
       errorBuilder: (context, error, retry) => GestureDetector(
         onTap: () {
           if (current() && shell.mounted && chapters.canInteract()) {
             shell.openOrClose();
           }
         },
-        child: SizedBox.expand(
-          child: NetworkError(message: error, retry: retry),
+        child: ReaderPreparationFrame(
+          title: reader.widget.name,
+          onBack: () => unawaited(reader.requestExit()),
+          child: NetworkError(
+            message: error.tl,
+            retry: retry,
+            withAppbar: false,
+          ),
         ),
       ),
       contentBuilder: (context, content) =>
@@ -200,7 +213,8 @@ class ReaderImagesHost extends StatelessWidget {
           scrollSpeed: preferences.readerScrollSpeed,
           limitImageWidth: preferences.limitImageWidth == true,
           sideMargin: preferences.readerSideMargin,
-          cropWhiteBorders: preferences.cropWhiteBorders,
+          borderCrop: preferences.borderCrop,
+          showChapterDividers: preferences.showChapterDividers,
           showImageDimensions: preferences.showImageDimensions,
           doubleTapCollect:
               appdata.settings.globalReaderSettings.quickCollectImage ==
@@ -239,7 +253,7 @@ class ReaderImagesHost extends StatelessWidget {
         ),
         onNavigationError: (chapter, error, stack) {
           Log.error('Reader', 'Failed to load chapter $chapter: $error', stack);
-          if (canAct()) context.showMessage(message: error.toString());
+          if (canAct()) context.showMessage(message: error.toString().tl);
         },
         readerSize: () => reader.size,
         readImage: readReaderImageBytes,

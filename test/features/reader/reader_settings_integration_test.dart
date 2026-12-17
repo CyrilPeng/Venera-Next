@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:archive/archive_io.dart' as archive;
@@ -12,7 +13,6 @@ import 'package:venera_next/features/reader/brightness.dart';
 import 'package:venera_next/features/reader/comic_image.dart';
 import 'package:venera_next/features/reader/continuous_view.dart';
 import 'package:venera_next/features/reader/display_image_provider.dart';
-import 'package:venera_next/features/settings/setting_components.dart';
 import 'package:venera_next/foundation/selection_operation.dart';
 import 'package:venera_next/features/comic_source/models.dart';
 import 'package:venera_next/features/reader/reader_page.dart';
@@ -22,11 +22,87 @@ import 'package:venera_next/features/reader/settings_panel.dart';
 import 'package:venera_next/routing/settings.dart' show ReaderSettings;
 import 'package:venera_next/foundation/appdata.dart';
 import 'package:venera_next/foundation/app_data_operations.dart';
+import 'package:venera_next/foundation/reader_border_crop.dart';
+import 'package:venera_next/foundation/reader_menu_lock.dart';
+import 'package:venera_next/foundation/reader_settings.dart' as preferences;
 
 import 'support/reader_integration_fixture.dart';
 
 void main() {
   setUpReaderIntegration();
+
+  testWidgets(
+    'chapter boundary toggle updates the live reader and survives serialized settings',
+    (tester) async {
+      final previous = appdata.settings['showChapterDividers'];
+      final fixture = await ReaderIntegrationFixture.create(tester);
+      try {
+        appdata.settings['readerMode'] = ReaderMode.waterfallTopToBottom.key;
+        appdata.settings['showChapterDividers'] = true;
+        await fixture.mount(tester, pushed: false);
+        final reader = fixture.readerKey.currentState!;
+        final initialPage = reader.page;
+        final shell = tester.state<ReaderScaffoldState>(
+          find.byType(ReaderScaffold),
+        );
+        shell.openSetting();
+        await tester.pumpAndSettle();
+        final label = find.text('Show chapter boundary hints');
+        await tester.scrollUntilVisible(
+          label,
+          250,
+          scrollable: find
+              .descendant(
+                of: find.byType(ReaderSettingsPanel),
+                matching: find.byType(Scrollable),
+              )
+              .first,
+        );
+        final row = find
+            .ancestor(of: label, matching: find.byType(ListTile))
+            .first;
+        final toggle = find.descendant(of: row, matching: find.byType(Switch));
+        expect(tester.widget<Switch>(toggle).value, isTrue);
+        await tester.tap(toggle);
+        final stored = File('${fixture.directory.path}/appdata.json');
+        await pumpReaderUntil(
+          tester,
+          () =>
+              stored.existsSync() &&
+              (jsonDecode(stored.readAsStringSync())
+                      as Map)['settings']['showChapterDividers'] ==
+                  false,
+        );
+        await pumpReaderUntil(
+          tester,
+          () => !tester
+              .widget<ReaderContinuousView>(find.byType(ReaderContinuousView))
+              .data
+              .showChapterDividers,
+        );
+        final data = jsonDecode(stored.readAsStringSync()) as Map;
+        expect(
+          preferences.ReaderSettings.resolve(
+            global: data['settings'],
+          ).showChapterDividers,
+          isFalse,
+        );
+        expect(reader.preferences.showChapterDividers, isFalse);
+        expect(
+          tester
+              .widget<ReaderContinuousView>(find.byType(ReaderContinuousView))
+              .data
+              .showChapterDividers,
+          isFalse,
+        );
+        expect(reader.page, initialPage);
+        expect(tester.takeException(), isNull);
+      } finally {
+        await fixture.dispose(tester);
+        appdata.settings['showChapterDividers'] = previous;
+      }
+    },
+  );
 
   testWidgets(
     'page layout keeps live scope fallback and rejects old requests',
@@ -117,9 +193,9 @@ void main() {
   );
 
   testWidgets(
-    'enabling crop in an imported ZIP waterfall applies to every page',
+    'manual crop alternates from the calibrated preview page throughout reading',
     (tester) async {
-      tester.view.physicalSize = const Size(400, 600);
+      tester.view.physicalSize = const Size(375, 667);
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.resetPhysicalSize);
       addTearDown(tester.view.resetDevicePixelRatio);
@@ -155,7 +231,6 @@ void main() {
         ))!;
         appdata.settings['readerMode'] = ReaderMode.waterfallTopToBottom.key;
         appdata.settings['readerSideMargin'] = 0;
-        appdata.settings['cropWhiteBorders'] = false;
         await fixture.mount(
           tester,
           pushed: false,
@@ -166,12 +241,12 @@ void main() {
         final shell = tester.state<ReaderScaffoldState>(
           find.byType(ReaderScaffold),
         );
+        final reader = fixture.readerKey.currentState!;
+        final initialPage = reader.page;
         shell.openSetting();
         await tester.pumpAndSettle();
         final cropSetting = find.byWidgetPredicate(
-          (widget) =>
-              widget is SwitchSetting &&
-              widget.settingKey == 'cropWhiteBorders',
+          (widget) => widget is PopupMenuButton<ReaderBorderCropMode>,
         );
         await tester.scrollUntilVisible(
           cropSetting,
@@ -183,17 +258,113 @@ void main() {
               )
               .first,
         );
-        await tester.tap(
-          find.descendant(of: cropSetting, matching: find.byType(Switch)),
+        Future<void> choose(ReaderBorderCropMode mode) async {
+          await tester.tap(cropSetting);
+          await tester.pumpAndSettle();
+          expect(
+            find.byWidgetPredicate(
+              (widget) => widget is PopupMenuItem<ReaderBorderCropMode>,
+            ),
+            findsNWidgets(2),
+          );
+          await tester.tap(
+            find.byWidgetPredicate(
+              (widget) =>
+                  widget is PopupMenuItem<ReaderBorderCropMode> &&
+                  widget.value == mode,
+            ),
+          );
+          await tester.pump();
+          await tester.pump(const Duration(milliseconds: 350));
+        }
+
+        bool saved(ReaderBorderCropMode mode) =>
+            reader.preferences.borderCrop.mode == mode &&
+            !tester
+                .state<SettingsSaveState<ReaderSettings>>(
+                  find.byType(ReaderSettings),
+                )
+                .savingSettings;
+
+        await choose(ReaderBorderCropMode.manual);
+        final dialog = find.byType(Dialog);
+        final previewImage = find.descendant(
+          of: dialog,
+          matching: find.byType(Image),
         );
-        await pumpReaderUntil(
-          tester,
-          () =>
-              fixture.readerKey.currentState!.preferences.cropWhiteBorders &&
-              !tester
-                  .state<SettingsSaveState<SwitchSetting>>(cropSetting)
-                  .savingSettings,
+        String previewKey() =>
+            (tester.widget<Image>(previewImage).image
+                    as ReaderDisplayImageProvider)
+                .imageKey
+                .replaceAll('\\', '/');
+        expect(previewKey(), endsWith('/$initialPage.png'));
+        await tester.tap(find.byTooltip('Next page'));
+        await tester.pumpAndSettle();
+        expect(previewKey(), endsWith('/${initialPage + 1}.png'));
+        expect(reader.page, initialPage);
+
+        final sliders = find.descendant(
+          of: dialog,
+          matching: find.byType(Slider),
         );
+        final swap = find.widgetWithText(
+          SwitchListTile,
+          'Swap crop sides every other page',
+        );
+        List<double> cropWidths() => tester
+            .widgetList<Slider>(sliders)
+            .map((slider) => slider.value)
+            .toList();
+        expect(tester.widget<SwitchListTile>(swap).value, isFalse);
+        expect(tester.getSize(swap).height, greaterThanOrEqualTo(48));
+        await tester.drag(
+          find.byKey(const ValueKey('crop-left-handle')),
+          const Offset(44, 0),
+        );
+        await tester.pump();
+        expect(tester.widget<Slider>(sliders.first).value, greaterThan(0));
+        expect(tester.widget<Slider>(sliders.last).value, 0);
+        tester.widget<Slider>(sliders.first).onChanged!(0.1);
+        tester.widget<Slider>(sliders.last).onChanged!(0.05);
+        await tester.pump();
+        await tester.tap(swap);
+        await tester.pumpAndSettle();
+        expect(cropWidths(), [0.1, 0.05]);
+        await tester.tap(find.byTooltip('Previous page'));
+        await tester.pumpAndSettle();
+        expect(cropWidths(), [0.05, 0.1]);
+        tester.widget<Slider>(sliders.last).onChanged!(0.12);
+        await tester.tap(find.byTooltip('Next page'));
+        await tester.pumpAndSettle();
+        expect(cropWidths(), [0.12, 0.05]);
+        await tester.tap(find.widgetWithText(FilledButton, 'Save'));
+        await pumpReaderUntil(tester, () => saved(ReaderBorderCropMode.manual));
+        expect(reader.preferences.borderCrop.insetsForPage(initialPage), (
+          left: 0.05,
+          right: 0.12,
+        ));
+        expect(reader.page, initialPage);
+        expect(
+          appdata.settings
+              .readerSettings('other-book', 'local')
+              .borderCrop
+              .mode,
+          ReaderBorderCropMode.off,
+        );
+
+        await choose(ReaderBorderCropMode.manual);
+        expect(tester.widget<SwitchListTile>(swap).value, isTrue);
+        expect(cropWidths(), [0.05, 0.12]);
+        await tester.tap(find.text('Restore full page'));
+        await tester.pump();
+        expect(cropWidths(), [0, 0]);
+        await tester.tap(find.byTooltip('Cancel'));
+        await tester.pumpAndSettle();
+        expect(reader.preferences.borderCrop.insetsForPage(initialPage), (
+          left: 0.05,
+          right: 0.12,
+        ));
+
         Navigator.of(tester.element(cropSetting)).pop();
         await pumpReaderUntil(
           tester,
@@ -219,8 +390,14 @@ void main() {
           await tester.scrollUntilVisible(image, 250, scrollable: scrollable);
           await pumpReaderUntil(tester, () {
             final size = tester.getSize(image);
-            return (size.height / size.width - 160 / 82).abs() < 0.001;
+            return (size.height / size.width - 160 / 83).abs() < 0.001;
           });
+          expect(
+            tester.widget<ComicImage>(image).manualBorderCrop,
+            i.isOdd == initialPage.isOdd
+                ? (left: 0.05, right: 0.12)
+                : (left: 0.12, right: 0.05),
+          );
         }
         expect(tester.takeException(), isNull);
       } finally {
@@ -321,6 +498,61 @@ void main() {
       await fixture.dispose(tester);
     }
   });
+
+  testWidgets(
+    'reader settings place the lock through device-local persistence',
+    (tester) async {
+      tester.view.physicalSize = const Size(375, 667);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final previousImplicit = appdata.implicitData;
+      appdata.implicitData = Map.of(previousImplicit)
+        ..remove(ReaderMenuLockPreferences.storageKey);
+      final fixture = await ReaderIntegrationFixture.create(tester);
+      try {
+        await fixture.mount(tester, pushed: false);
+        final shell = tester.state<ReaderScaffoldState>(
+          find.byType(ReaderScaffold),
+        );
+        shell.openSetting();
+        await tester.pumpAndSettle();
+        final entry = find.byKey(
+          const ValueKey('reader-menu-lock-position-setting'),
+        );
+        await tester.ensureVisible(entry);
+        await tester.pumpAndSettle();
+        await tester.tap(entry);
+        await tester.pumpAndSettle();
+        await tester.tap(
+          find.byKey(const ValueKey('reader-menu-lock-place-left')),
+        );
+        await pumpReaderUntil(
+          tester,
+          () =>
+              ReaderMenuLockPreferences.fromStorage(
+                    appdata.implicitData,
+                  ).portrait.edge ==
+                  ReaderMenuLockEdge.left &&
+              find.byType(AlertDialog).evaluate().isEmpty,
+        );
+        shell.lockMenu();
+        await tester.pumpAndSettle();
+        final bounds = tester.getRect(
+          find.byKey(const ValueKey('reader-menu-unlock')),
+        );
+        expect(
+          bounds.left,
+          lessThan(tester.getRect(find.byType(ReaderScaffold)).center.dx),
+        );
+        expect(shell.isMenuLocked, isTrue);
+        expect(tester.takeException(), isNull);
+      } finally {
+        await fixture.dispose(tester);
+        appdata.implicitData = previousImplicit;
+      }
+    },
+  );
 
   testWidgets('chapter drawer routes repeated IDs to their flattened chapter', (
     tester,

@@ -30,15 +30,24 @@ typedef ComicPageBuilder =
       required String id,
       required String sourceKey,
       String? cover,
+      required bool useListCover,
       String? title,
       int? heroID,
     });
 
 typedef AddComicFavoriteHandler =
-    Future<void> Function(BuildContext context, List<Comic> comics);
+    Future<void> Function(
+      BuildContext context,
+      List<Comic> comics, {
+      bool Function()? isCurrent,
+      VoidCallback? onAdded,
+    });
 typedef ComicTileStateResolver = ComicTileState Function(Comic comic);
 typedef ComicTileImageProviderResolver = ImageProvider? Function(Comic comic);
-typedef ComicCoverRefreshResolver = bool Function(Comic comic);
+
+enum ComicTileCoverRefresh { disabled, list, metadata }
+
+typedef ComicCoverRefreshResolver = ComicTileCoverRefresh Function(Comic comic);
 typedef ComicWidgetListenerRegistrar = void Function(VoidCallback listener);
 typedef ComicFavoriteDisplayStateResolver =
     ComicFavoriteDisplayState Function();
@@ -125,73 +134,38 @@ ComicFavoriteDisplayState comicFavoriteDisplayState() {
       const ComicFavoriteDisplayState();
 }
 
-Widget _buildComicPage({
-  required String id,
-  required String sourceKey,
-  String? cover,
-  String? title,
-  int? heroID,
-}) {
-  final builder =
-      _comicPageBuilder ??
-      (throw StateError("Comic page builder is not configured."));
-  return builder(
-    id: id,
-    sourceKey: sourceKey,
-    cover: cover,
-    title: title,
-    heroID: heroID,
-  );
-}
-
-void _openComicPage({
-  BuildContext? context,
-  required String id,
-  required String sourceKey,
-  String? cover,
-  String? title,
-  int? heroID,
-}) {
+/// Opens details on the navigator that owns [context], or the main navigator.
+///
+/// Dialog callers pass their own context to open details above the dialog.
+void openComicPage({BuildContext? context, required Comic comic, int? heroID}) {
   final targetContext =
       context ?? appNavigation.mainNavigatorKey?.currentContext;
-  targetContext?.to(
-    () => _buildComicPage(
-      id: id,
-      sourceKey: sourceKey,
-      cover: cover,
-      title: title,
+  targetContext?.to(() {
+    final builder =
+        _comicPageBuilder ??
+        (throw StateError("Comic page builder is not configured."));
+    return builder(
+      id: comic.id,
+      sourceKey: comic.sourceKey,
+      cover: comic.cover,
+      useListCover:
+          _comicCoverRefreshResolver?.call(comic) == ComicTileCoverRefresh.list,
+      title: comic.title,
       heroID: heroID,
-    ),
-  );
+    );
+  });
 }
 
-/// Opens the configured comic details page on the navigator that owns [context].
-///
-/// Callers inside a dialog should pass their own context so the details route
-/// is pushed above that dialog instead of behind it.
-void openComicPage({
-  required BuildContext context,
-  required String id,
-  required String sourceKey,
-  String? cover,
-  String? title,
-  int? heroID,
+Future<void> addComicsToFavorites(
+  BuildContext context,
+  List<Comic> comics, {
+  bool Function()? isCurrent,
+  VoidCallback? onAdded,
 }) {
-  _openComicPage(
-    context: context,
-    id: id,
-    sourceKey: sourceKey,
-    cover: cover,
-    title: title,
-    heroID: heroID,
-  );
-}
-
-Future<void> _addComicToFavorites(BuildContext context, List<Comic> comics) {
   final handler =
       _addComicFavoriteHandler ??
       (throw StateError("Add comic favorite handler is not configured."));
-  return handler(context, comics);
+  return handler(context, comics, isCurrent: isCurrent, onAdded: onAdded);
 }
 
 ImageProvider? _findImageProvider(Comic comic) {
@@ -221,6 +195,7 @@ class ComicTile extends StatelessWidget {
     super.key,
     required this.comic,
     this.enableLongPressed = true,
+    this.enableContextMenu = true,
     this.badge,
     this.menuOptions,
     this.onTap,
@@ -233,6 +208,8 @@ class ComicTile extends StatelessWidget {
   final Comic comic;
 
   final bool enableLongPressed;
+
+  final bool enableContextMenu;
 
   final String? badge;
 
@@ -253,13 +230,7 @@ class ComicTile extends StatelessWidget {
       onTap!();
       return;
     }
-    _openComicPage(
-      id: comic.id,
-      sourceKey: comic.sourceKey,
-      cover: comic.cover,
-      title: comic.title,
-      heroID: heroID,
-    );
+    openComicPage(comic: comic, heroID: heroID);
   }
 
   void _onLongPressed(BuildContext context) {
@@ -289,12 +260,7 @@ class ComicTile extends StatelessWidget {
         icon: Icons.chrome_reader_mode_outlined,
         text: 'Details'.tl,
         onClick: () {
-          _openComicPage(
-            id: comic.id,
-            sourceKey: comic.sourceKey,
-            cover: comic.cover,
-            title: comic.title,
-          );
+          openComicPage(comic: comic);
         },
       ),
       MenuEntry(
@@ -309,7 +275,7 @@ class ComicTile extends StatelessWidget {
         icon: Icons.stars_outlined,
         text: 'Add to favorites'.tl,
         onClick: () {
-          _addComicToFavorites(context, [comic]);
+          addComicsToFavorites(context, [comic]);
         },
       ),
       MenuEntry(
@@ -471,12 +437,16 @@ class ComicTile extends StatelessWidget {
     if (provider == null) {
       return const SizedBox();
     }
+    final refresh =
+        _comicCoverRefreshResolver?.call(comic) ??
+        ComicTileCoverRefresh.metadata;
     return ComicCoverImage(
       sourceKey: comic.sourceKey,
       id: comic.id,
       url: comic.cover,
       image: provider,
-      enabled: _comicCoverRefreshResolver?.call(comic) ?? true,
+      enabled: refresh != ComicTileCoverRefresh.disabled,
+      useListCover: refresh == ComicTileCoverRefresh.list,
       builder: (image) => AnimatedImage(
         image: image,
         fit: BoxFit.cover,
@@ -519,7 +489,9 @@ class ComicTile extends StatelessWidget {
           borderRadius: BorderRadius.circular(12),
           onTap: _onTap,
           onLongPress: enableLongPressed ? () => _onLongPressed(context) : null,
-          onSecondaryTapDown: (detail) => onSecondaryTap(detail, context),
+          onSecondaryTapDown: enableContextMenu
+              ? (detail) => onSecondaryTap(detail, context)
+              : null,
           child: Padding(
             padding: const EdgeInsets.fromLTRB(16, 8, 24, 8),
             child: Row(
@@ -582,7 +554,9 @@ class ComicTile extends StatelessWidget {
           borderRadius: BorderRadius.circular(8),
           onTap: _onTap,
           onLongPress: enableLongPressed ? () => _onLongPressed(context) : null,
-          onSecondaryTapDown: (detail) => onSecondaryTap(detail, context),
+          onSecondaryTapDown: enableContextMenu
+              ? (detail) => onSecondaryTap(detail, context)
+              : null,
           child: Column(
             children: [
               Expanded(
@@ -714,7 +688,9 @@ class ComicTile extends StatelessWidget {
           borderRadius: BorderRadius.circular(8),
           onTap: _onTap,
           onLongPress: enableLongPressed ? () => _onLongPressed(context) : null,
-          onSecondaryTapDown: (detail) => onSecondaryTap(detail, context),
+          onSecondaryTapDown: enableContextMenu
+              ? (detail) => onSecondaryTap(detail, context)
+              : null,
           child: Padding(
             padding: compact
                 ? const EdgeInsets.fromLTRB(4, 5, 4, 4)
@@ -1318,7 +1294,10 @@ class SimpleComicTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    var image = _findImageProvider(comic);
+    final image = _findImageProvider(comic);
+    final refresh =
+        _comicCoverRefreshResolver?.call(comic) ??
+        ComicTileCoverRefresh.metadata;
 
     Widget child = image == null
         ? const SizedBox()
@@ -1327,7 +1306,8 @@ class SimpleComicTile extends StatelessWidget {
             id: comic.id,
             url: comic.cover,
             image: image,
-            enabled: _comicCoverRefreshResolver?.call(comic) ?? true,
+            enabled: refresh != ComicTileCoverRefresh.disabled,
+            useListCover: refresh == ComicTileCoverRefresh.list,
             builder: (provider) => AnimatedImage(
               image: provider,
               width: double.infinity,
@@ -1391,16 +1371,7 @@ class SimpleComicTile extends StatelessWidget {
       borderRadius: 8,
       onTap:
           onTap ??
-          () {
-            _openComicPage(
-              context: context,
-              id: comic.id,
-              sourceKey: comic.sourceKey,
-              cover: comic.cover,
-              title: comic.title,
-              heroID: heroID,
-            );
-          },
+          () => openComicPage(context: context, comic: comic, heroID: heroID),
       child: child,
     );
 

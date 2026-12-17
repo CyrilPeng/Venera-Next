@@ -3,7 +3,7 @@
 
 #define MyAppName "VeneraNext"
 #define MyAppVersion "{{version}}"
-#define MyAppPublisher "CyrilPeng/venera-next"
+#define MyAppPublisher "Cyril Peng"
 #define MyAppURL "https://github.com/CyrilPeng/venera-next"
 #define MyAppExeName "VeneraNext.exe"
 #define RootPath "{{root_path}}"

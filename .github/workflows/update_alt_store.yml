@@ -1,10 +1,22 @@
 name: 更新 AltStore 源
 
 on:
-  workflow_run:
-    workflows: ["完整构建"]
-    types: [completed]
+  workflow_call:
+    inputs:
+      tag:
+        required: true
+        type: string
+    outputs:
+      state:
+        value: ${{ jobs.update-source.outputs.state }}
+      url:
+        value: ${{ jobs.update-source.outputs.url }}
   workflow_dispatch:
+    inputs:
+      tag:
+        description: 已公开的稳定版标签，留空时读取最新正式版
+        required: false
+        type: string
 
 concurrency:
   group: update-altstore
@@ -18,21 +30,23 @@ jobs:
   update-source:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
-    if: >-
-      ${{
-        github.event_name == 'workflow_dispatch' ||
-        (
-          github.event.workflow_run.conclusion == 'success' &&
-          github.event.workflow_run.event == 'push' &&
-          startsWith(github.event.workflow_run.head_branch, 'v') &&
-          !contains(github.event.workflow_run.head_branch, '-')
-        )
-      }}
+    outputs:
+      state: ${{ steps.update_source.outputs.state }}
+      url: ${{ steps.update_source.outputs.url }}
     steps:
       - name: 检出仓库
         uses: actions/checkout@v7
         with:
           fetch-depth: 0
+          ref: main
+          token: ${{ secrets.ALTSTORE_PR_TOKEN || secrets.WINGET_PKGS_TOKEN || github.token }}
+
+      - name: 检出本次渠道同步工具
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ github.sha }}
+          path: channel-tooling
+          persist-credentials: false
 
       - name: 设置 Python
         uses: actions/setup-python@v7
@@ -48,31 +62,46 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ github.token }}
           GH_TOKEN: ${{ secrets.ALTSTORE_PR_TOKEN || secrets.WINGET_PKGS_TOKEN }}
+          RELEASE_TAG: ${{ inputs.tag }}
         run: |
-          if [[ -z "$GH_TOKEN" ]]; then
-            echo "::error::缺少 ALTSTORE_PR_TOKEN 或 WINGET_PKGS_TOKEN secret，无法创建或更新 AltStore PR。"
-            exit 1
-          fi
-          python update_alt_store.py
-          git config user.name 'GitHub Action'
-          git config user.email 'action@github.com'
-          git add alt_store.json
-          if git diff --staged --quiet; then
-            echo "changes=false" >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
-
           branch_name="automation/update-altstore"
-          git checkout -B "$branch_name"
-          git commit -m "chore(altstore): 更新源至最新稳定版"
-          git push --force-with-lease origin "$branch_name"
-
           pr_url=$(gh pr list \
             --head "$branch_name" \
             --base main \
             --state open \
             --json url \
             --jq '.[0].url')
+          args=()
+          if [[ -n "$RELEASE_TAG" ]]; then args+=(--tag "$RELEASE_TAG"); fi
+          if [[ -n "$pr_url" ]] && git show-ref --verify --quiet "refs/remotes/origin/$branch_name"; then
+            git show "origin/$branch_name:alt_store.json" > "$RUNNER_TEMP/pending-altstore.json"
+            args+=(--pending-source "$RUNNER_TEMP/pending-altstore.json" --pending-url "$pr_url")
+          fi
+          python channel-tooling/update_alt_store.py "${args[@]}" --github-output "$GITHUB_OUTPUT"
+          git add alt_store.json
+          if git diff --staged --quiet; then
+            echo "changes=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if [[ -z "$GH_TOKEN" ]]; then
+            echo "::error::缺少 ALTSTORE_PR_TOKEN 或 WINGET_PKGS_TOKEN secret，无法创建或更新 AltStore PR。"
+            exit 1
+          fi
+
+          if [[ -n "$pr_url" ]] && git show-ref --verify --quiet "refs/remotes/origin/$branch_name" && \
+            git diff --quiet "origin/$branch_name" -- alt_store.json; then
+            echo "changes=false" >> "$GITHUB_OUTPUT"
+            echo "state=review_pending" >> "$GITHUB_OUTPUT"
+            echo "url=$pr_url" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          git config user.name 'GitHub Action'
+          git config user.email 'action@github.com'
+          git checkout -B "$branch_name"
+          git commit -m "chore(altstore): 更新源至最新稳定版"
+          git push --force-with-lease origin "$branch_name"
+
           if [[ -z "$pr_url" ]]; then
             pr_url=$(gh pr create \
               --title "更新 AltStore 源到最新稳定版" \
@@ -84,6 +113,8 @@ jobs:
           echo "changes=true" >> "$GITHUB_OUTPUT"
           echo "branch_name=$branch_name" >> "$GITHUB_OUTPUT"
           echo "pr_url=$pr_url" >> "$GITHUB_OUTPUT"
+          echo "state=review_pending" >> "$GITHUB_OUTPUT"
+          echo "url=$pr_url" >> "$GITHUB_OUTPUT"
 
       - name: 计算任务耗时
         id: duration
@@ -99,18 +130,18 @@ jobs:
 
       - name: 生成任务摘要
         if: always()
+        env:
+          UPDATE_OUTCOME: ${{ steps.update_source.outcome }}
+          UPDATE_STATE: ${{ steps.update_source.outputs.state }}
+          UPDATE_URL: ${{ steps.update_source.outputs.url }}
+          DURATION: ${{ steps.duration.outputs.duration }}
         run: |
           echo "## AltStore 源更新摘要" >> "$GITHUB_STEP_SUMMARY"
           echo "" >> "$GITHUB_STEP_SUMMARY"
-          if [[ "${{ steps.update_source.outcome }}" != "success" ]]; then
+          if [[ "$UPDATE_OUTCOME" != "success" ]]; then
             echo "更新失败，请查看任务日志。" >> "$GITHUB_STEP_SUMMARY"
-          elif [[ "${{ steps.update_source.outputs.changes }}" == "true" ]]; then
-            echo "已更新 alt_store.json 并准备拉取请求。" >> "$GITHUB_STEP_SUMMARY"
-            echo "" >> "$GITHUB_STEP_SUMMARY"
-            echo "更新分支：\`${{ steps.update_source.outputs.branch_name }}\`" >> "$GITHUB_STEP_SUMMARY"
-            echo "拉取请求：${{ steps.update_source.outputs.pr_url }}" >> "$GITHUB_STEP_SUMMARY"
           else
-            echo "alt_store.json 已是最新，无需更新。" >> "$GITHUB_STEP_SUMMARY"
+            printf '同步状态为 `%s`，可[查看源文件或对应 PR](%s)。\n' "$UPDATE_STATE" "$UPDATE_URL" >> "$GITHUB_STEP_SUMMARY"
           fi
           echo "" >> "$GITHUB_STEP_SUMMARY"
-          echo "任务耗时：${{ steps.duration.outputs.duration }}" >> "$GITHUB_STEP_SUMMARY"
+          printf '任务耗时为 %s 秒。\n' "$DURATION" >> "$GITHUB_STEP_SUMMARY"

@@ -1,8 +1,9 @@
 import 'dart:io';
 
-import 'package:path/path.dart' as p;
 import 'package:sqlite3/sqlite3.dart';
 import 'package:venera_next/foundation/sqlite_transaction.dart';
+
+import 'local_deletion_paths.dart';
 
 /// Durable ownership of directories moved out of the live library before a
 /// database deletion. Only committed quarantine paths may be removed on retry.
@@ -34,9 +35,12 @@ class LocalDeletionJournal {
     final quarantine = row['quarantine_path'] as String;
     // A journal is local state, but never allow malformed entries to designate
     // a parent, the original path or a different directory for recursive I/O.
-    if (!p.equals(p.dirname(original), p.dirname(quarantine)) ||
-        p.equals(original, quarantine) ||
-        !p.basename(quarantine).startsWith('.venera-delete-')) {
+    if (!localDeletionPathsEqual(
+          localDeletionParentPath(original),
+          localDeletionParentPath(quarantine),
+        ) ||
+        localDeletionPathsEqual(original, quarantine) ||
+        !localDeletionBaseName(quarantine).startsWith('.venera-delete-')) {
       throw StateError('Invalid local deletion journal path');
     }
     final staged = await exists(quarantine);
@@ -71,13 +75,15 @@ class LocalDeletionJournal {
       final roots = <String>[];
       final candidates =
           directories
-              .map((directory) => p.normalize(p.absolute(directory.path)))
+              .map((directory) => normalizeLocalDeletionPath(directory.path))
               .toSet()
               .toList()
             ..sort((a, b) => a.length.compareTo(b.length));
       for (final original in candidates) {
         if (roots.any(
-          (root) => p.equals(root, original) || p.isWithin(root, original),
+          (root) =>
+              localDeletionPathsEqual(root, original) ||
+              localDeletionPathIsWithin(root, original),
         )) {
           continue;
         }
@@ -93,8 +99,8 @@ class LocalDeletionJournal {
             [original, ''],
           );
           id = db.lastInsertRowId;
-          quarantine = p.join(
-            p.dirname(original),
+          quarantine = localDeletionChildPath(
+            localDeletionParentPath(original),
             '.venera-delete-$id-${DateTime.now().microsecondsSinceEpoch}',
           );
           db.execute(

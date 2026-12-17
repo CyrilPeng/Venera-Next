@@ -57,7 +57,7 @@ void main() {
       sourceDone.complete();
       await started;
       await pumpEventQueue();
-      expect(versions, 0);
+      expect(versions, 1);
     },
   );
 
@@ -85,7 +85,7 @@ void main() {
   });
 
   test(
-    'reservation and setting preserve the source-before-application sequence',
+    'source cadence does not disable application checks on later launches',
     () async {
       for (final reserved in [false, true]) {
         for (final enabled in [false, true]) {
@@ -107,7 +107,7 @@ void main() {
           expect(events, [
             'reserve',
             if (reserved) 'sources',
-            if (reserved && enabled) 'version',
+            if (enabled) 'version',
           ]);
           await check.closeAndWait();
         }
@@ -119,13 +119,17 @@ void main() {
     'persistence failure is reported but close still joins the completed task',
     () async {
       final failure = StateError('save failed');
+      var versions = 0;
       final check = StartupUpdateCheck(
         reserveCheck: () async => throw failure,
         checkSources: () async => fail('no source check'),
-        checkApplication: (_) async => fail('no version check'),
+        checkApplication: (_) async {
+          versions++;
+        },
         applicationCheckEnabled: () => true,
       );
       await expectLater(check.start(), throwsA(same(failure)));
+      expect(versions, 1);
       await check.closeAndWait();
     },
   );

@@ -139,7 +139,14 @@ class _SettingsPageState extends State<SettingsPage> {
                   ),
                 ),
                 const SizedBox(width: 24),
-                Text("Settings".tl, style: ts.s20),
+                Expanded(
+                  child: Text(
+                    "Settings".tl,
+                    style: ts.s20,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
               ],
             ),
           ),
@@ -226,9 +233,7 @@ class _SettingsPageState extends State<SettingsPage> {
             'Sponsor the project'.tl,
             style: const TextStyle(fontWeight: FontWeight.w600),
           ),
-          subtitle: Text(
-            'Free and open source, supported by voluntary donations'.tl,
-          ),
+          subtitle: Text('Open source, free, ad-free. Donations optional.'.tl),
           trailing: const Icon(Icons.chevron_right),
           textColor: colors.onPrimaryContainer,
           iconColor: colors.onPrimaryContainer,

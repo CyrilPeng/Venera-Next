@@ -14,7 +14,9 @@ import '../foundation/context.dart';
 import 'home_page.dart';
 
 class MainPage extends StatefulWidget {
-  const MainPage({super.key});
+  const MainPage({this.additionalObservers = const [], super.key});
+
+  final List<NavigatorObserver> additionalObservers;
 
   @override
   State<MainPage> createState() => _MainPageState();
@@ -46,6 +48,14 @@ class _MainPageState extends State<MainPage> {
     super.initState();
   }
 
+  @override
+  void dispose() {
+    if (identical(appNavigation.mainNavigatorKey, _navigatorKey)) {
+      appNavigation.mainNavigatorKey = null;
+    }
+    super.dispose();
+  }
+
   final _pages = [
     const HomePage(),
     const FavoritesPage(key: PageStorageKey('favorites')),
@@ -61,6 +71,8 @@ class _MainPageState extends State<MainPage> {
       initialPage: index,
       observer: _observer,
       navigatorKey: _navigatorKey!,
+      additionalObservers: widget.additionalObservers,
+      pageOwnsAppBar: index != 0,
       paneItems: [
         PaneItemEntry(
           label: 'Home'.tl,

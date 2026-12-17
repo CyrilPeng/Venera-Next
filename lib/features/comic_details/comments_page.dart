@@ -1,27 +1,30 @@
-import 'package:venera_next/foundation/log.dart';
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:venera_next/components/appbar.dart';
-import 'package:venera_next/components/button.dart';
-import 'package:venera_next/components/gesture.dart';
-import 'package:venera_next/components/image.dart';
+import 'package:venera_next/components/comment_composer.dart';
 import 'package:venera_next/components/loading.dart';
-import 'package:venera_next/components/rich_comment_content.dart';
 import 'package:venera_next/components/scroll.dart';
 import 'package:venera_next/components/side_bar.dart';
-import 'package:venera_next/features/comic_source/comic_source.dart';
+import 'package:venera_next/components/window_frame.dart';
+import 'package:venera_next/components/window_selection_task.dart';
+import 'package:venera_next/features/comic_source/comic_source_api.dart';
+import 'package:venera_next/features/reader/comment_tile.dart';
+import 'package:venera_next/features/reader/comments_controller.dart';
+import 'package:venera_next/features/reader/sidebar_binding.dart';
 import 'package:venera_next/foundation/appdata.dart';
-import 'package:venera_next/foundation/keyword_filter.dart';
 import 'package:venera_next/foundation/context.dart';
-import 'package:venera_next/foundation/image_provider/cached_image.dart';
+import 'package:venera_next/foundation/image_work.dart';
+import 'package:venera_next/foundation/keyword_filter.dart';
+import 'package:venera_next/foundation/log.dart';
+import 'package:venera_next/foundation/navigation_admission.dart';
 import 'package:venera_next/foundation/translations.dart';
 import 'package:venera_next/foundation/widget_utils.dart';
 
-bool shouldBlockComment(Comment comment) {
-  return KeywordFilter.fromSettings(
-    appdata.settings,
-    comments: true,
-  ).blocksComment(comment.content);
-}
+bool shouldBlockComment(Comment comment) => KeywordFilter.fromSettings(
+  appdata.settings,
+  comments: true,
+).blocksComment(comment.content);
 
 class CommentsPage extends StatefulWidget {
   const CommentsPage({
@@ -29,627 +32,318 @@ class CommentsPage extends StatefulWidget {
     required this.data,
     required this.source,
     this.replyComment,
+    this.onRetired,
   });
 
   final ComicDetails data;
-
   final ComicSource source;
-
   final Comment? replyComment;
+  final VoidCallback? onRetired;
 
   @override
   State<CommentsPage> createState() => _CommentsPageState();
 }
 
 class _CommentsPageState extends State<CommentsPage> {
-  bool _loading = true;
-  List<Comment>? _comments;
-  String? _error;
-  int _page = 1;
-  int? maxPage;
-  var controller = TextEditingController();
-  bool sending = false;
+  final _work = ImageWork();
+  final _scroll = ScrollController();
+  late ReaderChapterCommentsController _comments;
+  VoidCallback? _unbindTasks, _removeValidity;
+  late final _replies = ReaderSidebarBinding(
+    canOpen: () => mounted && _comments.isCurrent,
+    acquireInteraction: () => () {},
+    onError: (error, stack) => Log.error('Comment replies', error, stack),
+  );
+
+  ReaderChapterCommentsRequest _request() {
+    final source = widget.source, data = widget.data;
+    final comic = data.comicId, subId = data.subId;
+    final parent = widget.replyComment;
+    final account = source.accountRevision;
+    final sources = ComicSourceManager.current;
+    // Isolated callers may supply an unregistered source. Once a runtime is
+    // present, comments must belong to its original registered instance.
+    final isolated = sources == null && ComicSource.find(source.key) == null;
+    final load = source.commentsLoader!, send = source.sendCommentFunc;
+    final like = source.likeCommentFunc, vote = source.voteCommentFunc;
+    final capabilities = source.commentCapabilities;
+    bool current() =>
+        mounted &&
+        identical(widget.source, source) &&
+        widget.data.comicId == comic &&
+        widget.data.subId == subId &&
+        identical(widget.replyComment, parent) &&
+        source.accountRevision == account &&
+        NavigationAdmission.allows(context) &&
+        context
+                .getInheritedWidgetOfExactType<SelectionTasksScope>()
+                ?.registry
+                .isClosing !=
+            true &&
+        context
+                .getInheritedWidgetOfExactType<WindowFrameController>()
+                ?.isClosing !=
+            true &&
+        identical(ComicSourceManager.current, sources) &&
+        (isolated
+            ? ComicSource.find(source.key) == null
+            : identical(ComicSource.find(source.key), source));
+    return ReaderChapterCommentsRequest(
+      identity: (source, comic, subId, account),
+      sourceKey: source.key,
+      comicTitle: data.title,
+      chapterTitle: '',
+      replyComment: parent,
+      isCurrent: current,
+      observeValidity: (listener) {
+        sources?.addListener(listener);
+        return () => sources?.removeListener(listener);
+      },
+      load: (page, reply) => load(comic, subId, page, reply),
+      send: send == null
+          ? null
+          : (text, reply) => send(comic, subId, text, reply),
+      spoiler: capabilities?.spoiler,
+      sendWithOptions: capabilities?.send == null
+          ? null
+          : (text, reply, options) =>
+                capabilities!.send!(comic, subId, text, reply, options),
+      act: capabilities?.act == null
+          ? null
+          : (id, action) => capabilities!.act!(comic, subId, id, action),
+      like: like == null ? null : (id, liked) => like(comic, subId, id, liked),
+      vote: vote == null
+          ? null
+          : (id, up, cancel) => vote(comic, subId, id, up, cancel),
+    );
+  }
+
+  ReaderChapterCommentsController _create() => ReaderChapterCommentsController(
+    request: _request(),
+    work: _work,
+    includeComment: (comment) => !shouldBlockComment(comment),
+    onChanged: () {
+      if (mounted) setState(() {});
+    },
+    onError: (error, stack) {
+      Log.error('Comments', error, stack);
+      if (mounted) context.showMessage(message: error.toString());
+    },
+    onMessage: (message) {
+      if (mounted) context.showMessage(message: message);
+    },
+  );
+
+  void _observeValidity() {
+    _removeValidity?.call();
+    final owner = _comments;
+    var retired = false;
+    void changed() {
+      if (retired ||
+          !mounted ||
+          !identical(_comments, owner) ||
+          owner.isCurrent) {
+        return;
+      }
+      retired = true;
+      _replies.close();
+      widget.onRetired?.call();
+      setState(() {});
+    }
+
+    _removeValidity = owner.request.observeValidity?.call(changed);
+    changed();
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    // Every accepted task stays with the original host after this page retires.
+    // A late write failure keeps independent evidence in that host's exit task.
+    _unbindTasks = _work.retainTasks((task) {
+      final registry = context
+          .getInheritedWidgetOfExactType<SelectionTasksScope>()
+          ?.registry;
+      final window = context
+          .getInheritedWidgetOfExactType<WindowFrameController>();
+      final release = registry?.retain(
+        cancel: task.cancel,
+        close: task.closeAndWait,
+      );
+      window?.addCloseStartListener(task.cancel);
+      window?.addExitTask(task.closeAndWait);
+      if (window?.isClosing == true) {
+        task.cancel();
+        window!.trackExitTask(task.closeAndWait());
+      }
+      return () {
+        window?.removeCloseStartListener(task.cancel);
+        window?.removeExitTask(task.closeAndWait);
+        release?.call();
+      };
+    });
+    _comments = _create();
+    _observeValidity();
+    unawaited(_comments.refresh(notify: false));
+  }
+
+  @override
+  void didUpdateWidget(CommentsPage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.source != oldWidget.source ||
+        widget.data.comicId != oldWidget.data.comicId ||
+        widget.data.subId != oldWidget.data.subId ||
+        !identical(widget.replyComment, oldWidget.replyComment) ||
+        !_comments.isCurrent) {
+      _replies.close();
+      _removeValidity?.call();
+      unawaited(_comments.dispose());
+      _comments = _create();
+      _observeValidity();
+      unawaited(_comments.refresh(notify: false));
+      if (_scroll.hasClients) _scroll.jumpTo(0);
+    }
+  }
 
   @override
   void dispose() {
-    controller.dispose();
+    _removeValidity?.call();
+    _replies.dispose();
+    _unbindTasks?.call();
+    unawaited(_comments.dispose());
+    unawaited(
+      _work.dispose().catchError((Object error, StackTrace stack) {
+        Log.error('Comments completion', error, stack);
+      }),
+    );
+    _scroll.dispose();
     super.dispose();
   }
 
-  bool _firstLoadRunning = false;
-  bool _loadingMore = false;
-  String? _moreError;
-  int _generation = 0;
-
-  void firstLoad() async {
-    if (_firstLoadRunning) return;
-    _firstLoadRunning = true;
-    final generation = _generation;
-    try {
-      final res = await Future.sync(
-        () => widget.source.commentsLoader!(
-          widget.data.comicId,
-          widget.data.subId,
-          1,
-          widget.replyComment?.id,
-        ),
-      );
-      if (!mounted || generation != _generation) return;
-      setState(() {
-        _error = res.error ? (res.errorMessage ?? 'Unknown error'.tl) : null;
-        if (!res.error) {
-          _comments = res.data.where((c) => !shouldBlockComment(c)).toList();
-          maxPage = res.subData;
-        }
-        _loading = false;
-      });
-    } catch (error, stack) {
-      Log.error('Load comments', error, stack);
-      if (!mounted || generation != _generation) return;
-      setState(() {
-        _error = error.toString();
-        _loading = false;
-      });
-    } finally {
-      if (generation == _generation) _firstLoadRunning = false;
+  void _openReplies(ReaderChapterCommentsController owner, Comment comment) {
+    if (!mounted || !identical(_comments, owner) || !owner.canAct(comment)) {
+      return;
     }
-  }
-
-  void loadMore() async {
-    if (_loadingMore) return;
-    _loadingMore = true;
-    final generation = _generation;
-    try {
-      final res = await Future.sync(
-        () => widget.source.commentsLoader!(
-          widget.data.comicId,
-          widget.data.subId,
-          _page + 1,
-          widget.replyComment?.id,
-        ),
-      );
-      if (!mounted || generation != _generation) return;
-      setState(() {
-        _moreError = res.error
-            ? (res.errorMessage ?? 'Unknown error'.tl)
-            : null;
-        if (!res.error) {
-          _comments!.addAll(res.data.where((c) => !shouldBlockComment(c)));
-          _page++;
-          if (maxPage == null && res.data.isEmpty) maxPage = _page;
-        }
-      });
-    } catch (error, stack) {
-      Log.error('Load more comments', error, stack);
-      if (!mounted || generation != _generation) return;
-      setState(() => _moreError = error.toString());
-    } finally {
-      if (generation == _generation) _loadingMore = false;
-    }
+    ReaderSidebarHandle? handle;
+    handle = _replies.show(
+      context,
+      CommentsPage(
+        data: widget.data,
+        source: widget.source,
+        replyComment: comment,
+        onRetired: () => handle?.close(),
+      ),
+      showBarrier: false,
+      isRequestCurrent: () => owner.contains(comment),
+    );
   }
 
   @override
   Widget build(BuildContext context) {
+    final owner = _comments;
+    final sidebar = ModalRoute.of(context) is SideBarRoute;
     return Scaffold(
       resizeToAvoidBottomInset: false,
-      appBar: Appbar(title: Text("Comments".tl), style: AppbarStyle.shadow),
-      body: buildBody(context),
+      appBar: Appbar(title: Text('Comments'.tl), style: AppbarStyle.shadow),
+      body: SafeArea(
+        top: false,
+        bottom: !sidebar,
+        child: Padding(
+          padding: EdgeInsets.only(
+            bottom: sidebar ? 0 : MediaQuery.viewInsetsOf(context).bottom,
+          ),
+          child: Column(
+            children: [
+              Expanded(child: _body()),
+              if (owner.request.send != null && owner.isCurrent)
+                CommentComposer(
+                  identity: owner,
+                  canSend: () => owner.isCurrent,
+                  spoiler: owner.request.sendWithOptions == null
+                      ? null
+                      : owner.request.spoiler,
+                  send: (text, options) => owner.send(text, options: options),
+                ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 
-  Widget buildBody(BuildContext context) {
-    if (_loading) {
-      firstLoad();
-      return const Center(child: CircularProgressIndicator());
-    } else if (_error != null) {
+  Widget _body() {
+    final owner = _comments;
+    if (!owner.isCurrent) {
+      return Center(
+        child: Text('The source or account changed. Reopen comments.'.tl),
+      );
+    }
+    if (owner.loading) return const Center(child: CircularProgressIndicator());
+    if (owner.error case final error?) {
       return NetworkError(
-        message: _error!,
-        retry: () {
-          setState(() {
-            _loading = true;
-          });
-        },
+        message: error.toString(),
         withAppbar: false,
-      );
-    } else {
-      var showAvatar =
-          _comments!.any((e) {
-            return e.avatar != null;
-          }) ||
-          (widget.replyComment?.avatar != null);
-      return Column(
-        children: [
-          Expanded(
-            child: SmoothScrollProvider(
-              builder: (context, controller, physics) {
-                return ListView.builder(
-                  controller: controller,
-                  physics: physics,
-                  primary: false,
-                  padding: EdgeInsets.zero,
-                  itemCount: _comments!.length + 2,
-                  itemBuilder: (context, index) {
-                    if (index == 0) {
-                      if (widget.replyComment != null) {
-                        return Column(
-                          children: [
-                            _CommentTile(
-                              comment: widget.replyComment!,
-                              source: widget.source,
-                              comic: widget.data,
-                              showAvatar: showAvatar,
-                              showActions: false,
-                            ),
-                            const SizedBox(height: 8),
-                            Container(
-                              alignment: Alignment.centerLeft,
-                              padding: const EdgeInsets.all(16),
-                              decoration: BoxDecoration(
-                                border: Border(
-                                  top: BorderSide(
-                                    color: context.colorScheme.outlineVariant,
-                                    width: 0.6,
-                                  ),
-                                ),
-                              ),
-                              child: Text("Replies".tl, style: ts.s18),
-                            ),
-                          ],
-                        );
-                      } else {
-                        return const SizedBox();
-                      }
-                    }
-                    index--;
-
-                    if (index == _comments!.length) {
-                      if (_page < (maxPage ?? _page + 1)) {
-                        if (_moreError != null) {
-                          return TextButton(
-                            onPressed: () {
-                              setState(() => _moreError = null);
-                              loadMore();
-                            },
-                            child: Text(_moreError!),
-                          );
-                        }
-                        loadMore();
-                        return const ListLoadingIndicator();
-                      } else {
-                        return const SizedBox();
-                      }
-                    }
-
-                    return _CommentTile(
-                      comment: _comments![index],
-                      source: widget.source,
-                      comic: widget.data,
-                      showAvatar: showAvatar,
-                    );
-                  },
-                );
-              },
-            ),
-          ),
-          buildBottom(context),
-        ],
+        retry: () => unawaited(owner.refresh()),
       );
     }
-  }
-
-  Widget buildBottom(BuildContext context) {
-    if (widget.source.sendCommentFunc == null) {
-      return const SizedBox(height: 0);
+    final items = owner.comments, parent = owner.request.replyComment;
+    if (items.isEmpty && parent == null && !owner.hasMore) {
+      return Center(child: Text('No comments yet'.tl));
     }
-    return Container(
-      padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 8),
-      decoration: BoxDecoration(
-        color: Theme.of(context).colorScheme.surface,
-        border: Border(
-          top: BorderSide(
-            color: context.colorScheme.outlineVariant,
-            width: 0.6,
-          ),
-        ),
-      ),
-      child: Material(
-        color: context.colorScheme.surfaceContainer,
-        borderRadius: BorderRadius.circular(24),
-        child: Row(
-          children: [
-            Expanded(
-              child: TextField(
-                controller: controller,
-                decoration: InputDecoration(
-                  border: InputBorder.none,
-                  isCollapsed: true,
-                  hintText: "Comment".tl,
-                ),
-                minLines: 1,
-                maxLines: 5,
-              ),
-            ),
-            if (sending)
-              const Padding(
-                padding: EdgeInsets.all(8),
-                child: SizedBox(
-                  width: 24,
-                  height: 24,
-                  child: CircularProgressIndicator(strokeWidth: 2),
-                ),
-              )
-            else
-              IconButton(
-                onPressed: () async {
-                  if (sending || controller.text.isEmpty) {
-                    return;
-                  }
-                  setState(() {
-                    sending = true;
-                  });
-                  try {
-                    var b = await widget.source.sendCommentFunc!(
-                      widget.data.comicId,
-                      widget.data.subId,
-                      controller.text,
-                      widget.replyComment?.id,
-                    );
-                    if (!mounted || !context.mounted) return;
-                    if (!b.error) {
-                      controller.text = "";
-                      setState(() {
-                        sending = false;
-                        _generation++;
-                        _firstLoadRunning = false;
-                        _loadingMore = false;
-                        _moreError = null;
-                        _error = null;
-                        _loading = true;
-                        _comments?.clear();
-                        _page = 1;
-                        maxPage = null;
-                      });
-                    } else {
-                      context.showMessage(
-                        message: b.errorMessage ?? "Error".tl,
-                      );
-                      setState(() {
-                        sending = false;
-                      });
-                    }
-                  } catch (error, stack) {
-                    Log.error('Send comment', error, stack);
-                    if (mounted && context.mounted) {
-                      context.showMessage(message: error.toString());
-                    }
-                  } finally {
-                    if (mounted) setState(() => sending = false);
-                  }
-                },
-                icon: Icon(
-                  Icons.send,
-                  color: Theme.of(context).colorScheme.secondary,
-                ),
-              ),
-          ],
-        ).paddingLeft(16).paddingRight(4),
-      ),
-    );
-  }
-}
-
-class _CommentTile extends StatefulWidget {
-  const _CommentTile({
-    required this.comment,
-    required this.source,
-    required this.comic,
-    required this.showAvatar,
-    this.showActions = true,
-  });
-
-  final Comment comment;
-
-  final ComicSource source;
-
-  final ComicDetails comic;
-
-  final bool showAvatar;
-
-  final bool showActions;
-
-  @override
-  State<_CommentTile> createState() => _CommentTileState();
-}
-
-class _CommentTileState extends State<_CommentTile> {
-  @override
-  void initState() {
-    likes = widget.comment.score ?? 0;
-    isLiked = widget.comment.isLiked ?? false;
-    voteStatus = widget.comment.voteStatus;
-    super.initState();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 16),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          if (widget.showAvatar)
-            Container(
-              width: 36,
-              height: 36,
-              clipBehavior: Clip.antiAlias,
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(18),
-                color: Theme.of(context).colorScheme.secondaryContainer,
-              ),
-              child: widget.comment.avatar == null
-                  ? null
-                  : AnimatedImage(
-                      image: CachedImageProvider(
-                        widget.comment.avatar!,
-                        sourceKey: widget.source.key,
+    final avatars =
+        parent?.avatar != null ||
+        items.any((comment) => comment.avatar != null);
+    return SmoothScrollProvider(
+      controller: _scroll,
+      builder: (_, controller, physics) => ListView.builder(
+        controller: controller,
+        physics: physics,
+        primary: false,
+        padding: EdgeInsets.zero,
+        itemCount: items.length + 2,
+        itemBuilder: (_, index) {
+          if (index == 0) {
+            return parent == null
+                ? const SizedBox()
+                : Column(
+                    children: [
+                      SourceCommentTile(
+                        key: ObjectKey(parent),
+                        comment: parent,
+                        owner: owner,
+                        showAvatar: avatars,
+                        showActions: false,
+                        onReplies: (_) {},
                       ),
-                    ),
-            ).paddingRight(8),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(widget.comment.userName, style: ts.bold),
-                if (widget.comment.time != null)
-                  Text(widget.comment.time!, style: ts.s12),
-                const SizedBox(height: 4),
-                _CommentContent(text: widget.comment.content),
-                buildActions(),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget buildActions() {
-    if (!widget.showActions) {
-      return const SizedBox();
-    }
-    if (widget.comment.score == null && widget.comment.replyCount == null) {
-      return const SizedBox();
-    }
-    return SizedBox(
-      height: 36,
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.end,
-        children: [
-          if (widget.comment.score != null &&
-              widget.source.voteCommentFunc != null)
-            buildVote(),
-          if (widget.comment.score != null &&
-              widget.source.likeCommentFunc != null)
-            buildLike(),
-          if (widget.comment.replyCount != null) buildReply(),
-        ],
-      ),
-    ).paddingTop(8);
-  }
-
-  Widget buildReply() {
-    return Container(
-      margin: const EdgeInsets.only(left: 8),
-      decoration: BoxDecoration(
-        border: Border.all(
-          color: Theme.of(context).colorScheme.outlineVariant,
-          width: 0.6,
-        ),
-        borderRadius: BorderRadius.circular(16),
-      ),
-      child: ClickInkWell(
-        borderRadius: BorderRadius.circular(16),
-        onTap: () {
-          showSideBar(
-            context,
-            CommentsPage(
-              data: widget.comic,
-              source: widget.source,
-              replyComment: widget.comment,
-            ),
-            showBarrier: false,
+                      const Divider(),
+                      Padding(
+                        padding: const EdgeInsets.all(16),
+                        child: Text('Replies'.tl, style: ts.s18),
+                      ),
+                    ],
+                  );
+          }
+          if (index == items.length + 1) {
+            if (!owner.hasMore) return const SizedBox();
+            if (owner.moreError case final error?) {
+              return TextButton(
+                onPressed: () => unawaited(owner.loadMore(notify: true)),
+                child: Text(error.toString()),
+              );
+            }
+            unawaited(owner.loadMore());
+            return const ListLoadingIndicator();
+          }
+          final comment = items[index - 1];
+          return SourceCommentTile(
+            key: ObjectKey(comment),
+            comment: comment,
+            owner: owner,
+            showAvatar: avatars,
+            onReplies: (comment) => _openReplies(owner, comment),
           );
         },
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const Icon(Icons.insert_comment_outlined, size: 16),
-            const SizedBox(width: 8),
-            Text(widget.comment.replyCount.toString()),
-          ],
-        ).padding(const EdgeInsets.symmetric(horizontal: 12, vertical: 4)),
       ),
     );
-  }
-
-  bool isLiking = false;
-
-  bool isLiked = false;
-
-  var likes = 0;
-
-  Widget buildLike() {
-    return Container(
-      margin: const EdgeInsets.only(left: 8),
-      decoration: BoxDecoration(
-        border: Border.all(
-          color: Theme.of(context).colorScheme.outlineVariant,
-          width: 0.6,
-        ),
-        borderRadius: BorderRadius.circular(16),
-      ),
-      child: ClickInkWell(
-        borderRadius: BorderRadius.circular(16),
-        onTap: () async {
-          if (isLiking) return;
-          setState(() {
-            isLiking = true;
-          });
-          try {
-            var res = await widget.source.likeCommentFunc!(
-              widget.comic.comicId,
-              widget.comic.subId,
-              widget.comment.id!,
-              !isLiked,
-            );
-            if (!mounted) return;
-            if (res.success) {
-              isLiked = !isLiked;
-              likes += isLiked ? 1 : -1;
-            } else {
-              context.showMessage(message: res.errorMessage ?? "Error".tl);
-            }
-          } catch (error, stack) {
-            Log.error('Like comment', error, stack);
-            if (mounted) context.showMessage(message: error.toString());
-          } finally {
-            if (mounted) setState(() => isLiking = false);
-          }
-        },
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            if (isLiking)
-              const SizedBox(
-                width: 16,
-                height: 16,
-                child: CircularProgressIndicator(),
-              )
-            else if (isLiked)
-              Icon(
-                Icons.favorite,
-                size: 16,
-                color: context.useTextColor(Colors.red),
-              )
-            else
-              const Icon(Icons.favorite_border, size: 16),
-            const SizedBox(width: 8),
-            Text(likes.toString()),
-          ],
-        ).padding(const EdgeInsets.symmetric(horizontal: 12, vertical: 4)),
-      ),
-    );
-  }
-
-  int? voteStatus;
-
-  bool isVotingUp = false;
-
-  bool isVotingDown = false;
-
-  void vote(bool isUp) async {
-    if (isVotingUp || isVotingDown) return;
-    setState(() {
-      if (isUp) {
-        isVotingUp = true;
-      } else {
-        isVotingDown = true;
-      }
-    });
-    var isCancel = (isUp && voteStatus == 1) || (!isUp && voteStatus == -1);
-    try {
-      var res = await widget.source.voteCommentFunc!(
-        widget.comic.comicId,
-        widget.comic.subId,
-        widget.comment.id!,
-        isUp,
-        isCancel,
-      );
-      if (!mounted) return;
-      if (res.success) {
-        if (isCancel) {
-          voteStatus = 0;
-        } else {
-          if (isUp) {
-            voteStatus = 1;
-          } else {
-            voteStatus = -1;
-          }
-        }
-        widget.comment.voteStatus = voteStatus;
-        widget.comment.score = res.data ?? widget.comment.score;
-      } else {
-        context.showMessage(message: res.errorMessage ?? "Error".tl);
-      }
-    } catch (error, stack) {
-      Log.error('Vote comment', error, stack);
-      if (mounted) context.showMessage(message: error.toString());
-    } finally {
-      if (mounted) {
-        setState(() {
-          isVotingUp = false;
-          isVotingDown = false;
-        });
-      }
-    }
-  }
-
-  Widget buildVote() {
-    var upColor = context.colorScheme.outline;
-    if (voteStatus == 1) {
-      upColor = context.useTextColor(Colors.red);
-    }
-    var downColor = context.colorScheme.outline;
-    if (voteStatus == -1) {
-      downColor = context.useTextColor(Colors.blue);
-    }
-
-    return Container(
-      margin: const EdgeInsets.only(left: 8),
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(
-          color: Theme.of(context).colorScheme.outlineVariant,
-          width: 0.6,
-        ),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Button.icon(
-            isLoading: isVotingUp,
-            icon: const Icon(Icons.arrow_upward),
-            size: 18,
-            color: upColor,
-            onPressed: () => vote(true),
-          ),
-          const SizedBox(width: 4),
-          Text(widget.comment.score.toString()),
-          const SizedBox(width: 4),
-          Button.icon(
-            isLoading: isVotingDown,
-            icon: const Icon(Icons.arrow_downward),
-            size: 18,
-            color: downColor,
-            onPressed: () => vote(false),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _CommentContent extends StatelessWidget {
-  const _CommentContent({required this.text});
-
-  final String text;
-
-  @override
-  Widget build(BuildContext context) {
-    if (!text.contains('<') && !text.contains('http')) {
-      return SelectableText(text);
-    } else {
-      return RichCommentContent(text: text);
-    }
   }
 }

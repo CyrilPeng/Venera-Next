@@ -31,8 +31,10 @@ const val CLIENT = "com.cyrilpeng.venera_saf_probe"
 
 object ProbeState {
     @Volatile var offline = false
+    @Volatile var duplicateChildren = false
     val opens = AtomicInteger()
     val closes = AtomicInteger()
+    val childQueries = AtomicInteger()
 }
 
 class GrantActivity : Activity() {
@@ -56,6 +58,14 @@ class ProbeControlProvider : ContentProvider() {
     override fun call(method: String, arg: String?, extras: Bundle?): Bundle {
         require(callingPackage == CLIENT)
         if (method == "offline") ProbeState.offline = arg == "true"
+        if (method == "duplicateChildren") ProbeState.duplicateChildren = arg == "true"
+        if (method == "addIndexedPage" || method == "renameIndexedPage") {
+            val parent = File(context!!.filesDir, "long").canonicalFile
+            val directory = File(parent, "目录索引").canonicalFile
+            require(directory.parentFile == parent && directory.isDirectory)
+            if (method == "addIndexedPage") File(directory, "external.bin").writeBytes(byteArrayOf(42))
+            else require(File(directory, "page-0.bin").renameTo(File(directory, "renamed.bin")))
+        }
         if (method == "reset") {
             require(ProbeState.opens.get() == ProbeState.closes.get())
             for (name in listOf("long", "short")) {
@@ -64,12 +74,15 @@ class ProbeControlProvider : ContentProvider() {
                 root.deleteRecursively(); root.mkdirs()
             }
             ProbeState.offline = false
+            ProbeState.duplicateChildren = false
             ProbeState.opens.set(0); ProbeState.closes.set(0)
+            ProbeState.childQueries.set(0)
         }
         return Bundle().apply {
             putInt("opens", ProbeState.opens.get())
             putInt("closes", ProbeState.closes.get())
             putBoolean("offline", ProbeState.offline)
+            putInt("childQueries", ProbeState.childQueries.get())
         }
     }
     override fun query(uri: Uri, projection: Array<String>?, selection: String?, args: Array<String>?, order: String?): Cursor? = null
@@ -125,10 +138,14 @@ open class ProbeDocumentsProvider : DocumentsProvider() {
     override fun queryDocument(documentId: String, projection: Array<String>?): Cursor =
         MatrixCursor(projection ?: columns).also { row(it, documentId, file(documentId)) }
     override fun queryChildDocuments(parentDocumentId: String, projection: Array<String>?, sortOrder: String?): Cursor {
+        ProbeState.childQueries.incrementAndGet()
         val parent = file(parentDocumentId)
         if (!parent.isDirectory) throw FileNotFoundException("Not a probe directory")
         return MatrixCursor(projection ?: columns).also { cursor ->
             parent.listFiles()!!.sortedBy { it.name }.forEach { row(cursor, id(root(parentDocumentId), it), it) }
+            if (ProbeState.duplicateChildren) parent.listFiles()!!.firstOrNull()?.let {
+                row(cursor, id(root(parentDocumentId), it), it)
+            }
         }
     }
     override fun isChildDocument(parentDocumentId: String, documentId: String): Boolean {

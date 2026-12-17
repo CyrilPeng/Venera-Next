@@ -1,22 +1,20 @@
-import 'package:venera_next/foundation/application_preferences.dart';
-import 'package:venera_next/foundation/global_preference_store.dart';
 import 'package:flutter/material.dart';
-import 'package:venera_next/components/appbar.dart';
 import 'package:venera_next/components/gesture.dart';
 import 'package:venera_next/components/loading.dart';
-import 'package:venera_next/components/pop_up_widget.dart';
 import 'package:venera_next/routing/app_navigation.dart';
 import 'package:venera_next/foundation/app_locale.dart';
-import 'package:venera_next/foundation/appdata.dart';
 import 'package:venera_next/foundation/context.dart';
 import 'package:venera_next/features/comic_source/comic_source.dart';
 import 'package:venera_next/routing/page_jump_target.dart';
-import 'package:venera_next/routing/settings.dart';
-import 'package:venera_next/foundation/extensions.dart';
 import 'package:venera_next/foundation/translations.dart';
 import 'package:venera_next/foundation/widget_utils.dart';
 
 import 'ranking_page.dart';
+import 'package:venera_next/components/discovery_options.dart';
+import 'package:venera_next/routing/discovery_catalog.dart';
+import 'package:venera_next/routing/discovery_management.dart';
+import 'package:venera_next/components/discovery_page_state.dart';
+import 'package:venera_next/routing/discovery_toolbar.dart';
 
 class CategoriesPage extends StatefulWidget {
   const CategoriesPage({super.key});
@@ -25,62 +23,30 @@ class CategoriesPage extends StatefulWidget {
   State<CategoriesPage> createState() => _CategoriesPageState();
 }
 
-class _CategoriesPageState extends State<CategoriesPage>
-    with
-        TickerProviderStateMixin,
-        AutomaticKeepAliveClientMixin<CategoriesPage> {
-  var categories = <String>[];
-
-  late TabController controller;
-
-  void onSettingsChanged() {
-    var categories = GlobalPreferenceStore(
-      appdata.settings,
-    ).read(DiscoveryPreferences.categoryPages);
-    var allCategories = ComicSource.all()
-        .map((e) => e.categoryData?.key)
-        .where((element) => element != null)
-        .map((e) => e!)
-        .toList();
-    categories = categories
-        .where((element) => allCategories.contains(element))
-        .toList();
-    if (!categories.isEqualTo(this.categories)) {
-      setState(() {
-        this.categories = categories;
-      });
-      controller = TabController(length: categories.length, vsync: this);
-    }
-  }
+class _CategoriesPageState extends DiscoveryPageState<CategoriesPage>
+    with AutomaticKeepAliveClientMixin<CategoriesPage> {
+  @override
+  DiscoverySection get section => DiscoverySection.categories;
 
   @override
-  void initState() {
-    super.initState();
-    var categories = GlobalPreferenceStore(
-      appdata.settings,
-    ).read(DiscoveryPreferences.categoryPages);
-    var allCategories = ComicSource.all()
-        .map((e) => e.categoryData?.key)
-        .where((element) => element != null)
-        .map((e) => e!)
-        .toList();
-    this.categories = categories
-        .where((element) => allCategories.contains(element))
-        .toList();
-    appdata.settings.addListener(onSettingsChanged);
-    controller = TabController(length: categories.length, vsync: this);
-  }
+  List<DiscoveryItem> readItems() => enabledDiscoveryItems(section);
+
+  @override
+  Listenable? get catalogListenable => ComicSourceManager.current;
+
+  List<String> get categories => pageIds;
 
   void addPage() {
-    showPopUpWidget(appNavigation.rootContext, setCategoryPagesWidget());
+    showDiscoveryManagement(context, section);
   }
 
-  @override
-  void dispose() {
-    super.dispose();
-    controller.dispose();
-    appdata.settings.removeListener(onSettingsChanged);
-  }
+  Widget get toolbar => DiscoveryToolbar(
+    section: section,
+    items: items,
+    current: selectedItem?.id,
+    onSelected: selectPage,
+    controller: controller,
+  );
 
   Widget buildEmpty() {
     var msg = "No Category Pages".tl;
@@ -106,34 +72,28 @@ class _CategoriesPageState extends State<CategoriesPage>
   Widget build(BuildContext context) {
     super.build(context);
     if (categories.isEmpty) {
-      return buildEmpty();
+      return Column(
+        children: [
+          toolbar,
+          Expanded(child: buildEmpty()),
+        ],
+      );
     }
 
     return Material(
       child: Column(
         children: [
-          AppTabBar(
-            controller: controller,
-            key: PageStorageKey(categories.toString()),
-            tabs: categories.map((e) {
-              String title = e;
-              try {
-                title = getCategoryDataWithKey(e).title;
-              } catch (e) {
-                //
-              }
-              return Tab(text: title, key: Key(e));
-            }).toList(),
-            actionButton: TabActionButton(
-              icon: const Icon(Icons.add),
-              text: "Add".tl,
-              onPressed: addPage,
-            ),
-          ).paddingTop(context.padding.top),
+          toolbar,
           Expanded(
-            child: TabBarView(
-              controller: controller,
-              children: categories.map((e) => _CategoryPage(e)).toList(),
+            child: MediaQuery.removePadding(
+              context: context,
+              removeTop: true,
+              child: TabBarView(
+                controller: controller,
+                children: categories
+                    .map((e) => _CategoryPage(e, key: PageStorageKey(e)))
+                    .toList(),
+              ),
             ),
           ),
         ],
@@ -146,7 +106,7 @@ class _CategoriesPageState extends State<CategoriesPage>
 }
 
 class _CategoryPage extends StatelessWidget {
-  const _CategoryPage(this.category);
+  const _CategoryPage(this.category, {super.key});
 
   final String category;
 
@@ -196,6 +156,7 @@ class _CategoryPage extends StatelessWidget {
       }
     }
     return SingleChildScrollView(
+      key: PageStorageKey('category-scroll-$category'),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: children,

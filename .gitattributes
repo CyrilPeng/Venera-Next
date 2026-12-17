@@ -16,6 +16,7 @@
 *.jks binary
 *.keystore binary
 *.zip binary
+*.cbz binary
 *.7z binary
 *.apk binary
 *.ipa binary

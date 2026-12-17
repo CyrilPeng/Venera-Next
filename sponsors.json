@@ -16,7 +16,33 @@
         "kind": "monthly"
       }
     ],
-    "love": [],
+    "love": [
+      {
+        "name": "爱发电用户_082dc",
+        "tier": 10,
+        "kind": "monthly"
+      },
+      {
+        "name": "爱发电用户_jvrG",
+        "tier": 10,
+        "kind": "monthly"
+      },
+      {
+        "name": "风筝与青鸟",
+        "tier": 10,
+        "kind": "monthly"
+      },
+      {
+        "name": "爱发电用户_c85e8",
+        "tier": 10,
+        "kind": "monthly"
+      },
+      {
+        "name": "爱发电用户_7b169",
+        "tier": 10,
+        "kind": "monthly"
+      }
+    ],
     "historical": []
   }
 }

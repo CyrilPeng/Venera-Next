@@ -13,21 +13,31 @@ class ApplicationUpdateAdapter extends RHttpAdapter {
   final paths = <String>[];
   int closes = 0;
   Object? closeError;
+  bool _hasPayload = false;
+  Object? _payload;
+  int _status = 200;
+  Map<String, List<String>> _headers = const {};
+
+  ResponseBody _body() => ResponseBody.fromString(
+    jsonEncode(_payload),
+    _status,
+    headers: {
+      Headers.contentTypeHeader: ['application/json'],
+      ..._headers,
+    },
+  );
 
   void complete(
     Object data, {
     int status = 200,
     Map<String, List<String>> headers = const {},
-  }) => response.complete(
-    ResponseBody.fromString(
-      jsonEncode(data),
-      status,
-      headers: {
-        Headers.contentTypeHeader: ['application/json'],
-        ...headers,
-      },
-    ),
-  );
+  }) {
+    _hasPayload = true;
+    _payload = data;
+    _status = status;
+    _headers = headers;
+    response.complete(_body());
+  }
 
   @override
   Future<ResponseBody> fetch(
@@ -38,7 +48,8 @@ class ApplicationUpdateAdapter extends RHttpAdapter {
     paths.add(options.path);
     if (!entered.isCompleted) entered.complete();
     return Future.any([
-      response.future,
+      // Every HTTP attempt gets a fresh body stream, as a real server does.
+      response.future.then((body) => _hasPayload ? _body() : body),
       if (cancelFuture != null)
         cancelFuture.then<ResponseBody>(
           (_) => throw options.cancelToken!.cancelError!,

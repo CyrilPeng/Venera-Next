@@ -204,6 +204,10 @@ abstract final class ReaderPreferences {
     'showImageDimensions',
     false,
   );
+  static const showChapterDividers = BoolPreference(
+    'showChapterDividers',
+    true,
+  );
   static const showSingleImageOnFirstPage = BoolPreference(
     'showSingleImageOnFirstPage',
     false,
@@ -226,7 +230,6 @@ abstract final class ReaderPreferences {
   );
   static const splitDualPage = BoolPreference('splitDualPage', false);
   static const externalSubtitles = BoolPreference('externalSubtitles', false);
-  static const cropWhiteBorders = BoolPreference('cropWhiteBorders', false);
   static const splitDualPageInvert = BoolPreference(
     'splitDualPageInvert',
     false,
@@ -268,6 +271,7 @@ abstract final class ReaderPreferences {
     enableClockAndBatteryInfoInReader,
     showPageNumberInReader,
     showImageDimensions,
+    showChapterDividers,
     showSingleImageOnFirstPage,
     enableDoubleTapToZoom,
     showSystemStatusBar,
@@ -275,7 +279,6 @@ abstract final class ReaderPreferences {
     showChapterCommentsAtEnd,
     splitDualPage,
     externalSubtitles,
-    cropWhiteBorders,
     splitDualPageInvert,
   ];
   static Map<String, Object?> get storageDefaults => {

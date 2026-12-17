@@ -10,7 +10,9 @@ import 'package:venera_next/foundation/translations.dart';
 import 'package:venera_next/foundation/widget_utils.dart';
 
 class ComicArchivePage extends StatefulWidget {
-  const ComicArchivePage({super.key});
+  const ComicArchivePage({super.key, this.manager});
+
+  final ComicBackupManager? manager;
 
   @override
   State<ComicArchivePage> createState() => _ComicArchivePageState();
@@ -22,27 +24,47 @@ class _ComicArchivePageState extends State<ComicArchivePage> {
   bool isLoading = true;
   bool isWorking = false;
   String? error;
+  ComicArchiveListing? _listing;
+  int _refreshGeneration = 0;
+
+  ComicBackupManager get _manager =>
+      widget.manager ?? ComicBackupManager.instance;
 
   @override
   void initState() {
     super.initState();
+    _listing = _manager.cachedListing();
+    files = _listing?.files ?? [];
     refresh();
   }
 
   Future<void> refresh() async {
+    final generation = ++_refreshGeneration;
     setState(() {
       isLoading = true;
       error = null;
-      selected.clear();
+      if (_listing != null && !_manager.isListingCurrent(_listing!)) {
+        _listing = null;
+        files = [];
+        selected.clear();
+      }
     });
-    final result = await ComicBackupManager.instance.listBackups();
-    if (!mounted) return;
+    final result = await _manager.refreshListing();
+    if (!mounted || generation != _refreshGeneration) return;
     setState(() {
       isLoading = false;
+      if (_listing != null && !_manager.isListingCurrent(_listing!)) {
+        _listing = null;
+        files = [];
+        selected.clear();
+      }
       if (result.error) {
-        error = result.errorMessage;
+        error = result.errorMessage?.tl;
       } else {
-        files = result.data;
+        _listing = result.data;
+        files = _listing!.files;
+        final available = files.toSet();
+        selected.removeWhere((file) => !available.contains(file));
       }
     });
   }
@@ -54,14 +76,25 @@ class _ComicArchivePageState extends State<ComicArchivePage> {
         title: Text("Comic Archive".tl),
         actions: [
           IconButton(
-            tooltip: "Refresh".tl,
+            tooltip: isLoading ? 'Updating archive list'.tl : 'Refresh'.tl,
             onPressed: isLoading || isWorking ? null : refresh,
-            icon: const Icon(Icons.refresh),
+            icon: isLoading && _listing != null
+                ? const SizedBox.square(
+                    dimension: 20,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  )
+                : const Icon(Icons.refresh),
           ),
         ],
       ),
       body: Column(
         children: [
+          SizedBox(
+            height: 2,
+            child: isLoading && _listing != null
+                ? const LinearProgressIndicator(minHeight: 2)
+                : null,
+          ),
           Expanded(child: buildBody()),
           if (selected.isNotEmpty) buildActions(),
         ],
@@ -70,26 +103,39 @@ class _ComicArchivePageState extends State<ComicArchivePage> {
   }
 
   Widget buildBody() {
-    if (isLoading) {
+    if (isLoading && _listing == null) {
       return const ListLoadingIndicator().toCenter();
     }
-    if (error != null) {
-      return Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          Text(error!, textAlign: TextAlign.center),
-          const SizedBox(height: 12),
-          FilledButton(onPressed: refresh, child: Text("Retry".tl)),
-        ],
-      ).paddingHorizontal(16);
+    if (error != null && _listing == null) {
+      return Center(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(error!, textAlign: TextAlign.center),
+              const SizedBox(height: 12),
+              FilledButton(onPressed: refresh, child: Text("Retry".tl)),
+            ],
+          ),
+        ),
+      );
     }
-    if (files.isEmpty) {
+    final hasRefreshError = error != null && _listing != null;
+    if (files.isEmpty && !hasRefreshError) {
       return Center(child: Text("No archive files".tl));
     }
     return ListView.builder(
-      itemCount: files.length,
+      itemCount: (hasRefreshError ? 1 : 0) + (files.isEmpty ? 1 : files.length),
       itemBuilder: (context, index) {
-        final file = files[index];
+        if (hasRefreshError && index == 0) return _refreshError();
+        if (files.isEmpty) {
+          return Padding(
+            padding: const EdgeInsets.all(24),
+            child: Text('No archive files'.tl, textAlign: TextAlign.center),
+          );
+        }
+        final file = files[index - (hasRefreshError ? 1 : 0)];
         return CheckboxListTile(
           value: selected.contains(file),
           onChanged: isWorking
@@ -109,6 +155,35 @@ class _ComicArchivePageState extends State<ComicArchivePage> {
           ),
         );
       },
+    );
+  }
+
+  Widget _refreshError() {
+    final scheme = Theme.of(context).colorScheme;
+    return Semantics(
+      liveRegion: true,
+      child: MaterialBanner(
+        backgroundColor: scheme.errorContainer,
+        leading: Icon(Icons.sync_problem, color: scheme.onErrorContainer),
+        contentTextStyle: Theme.of(
+          context,
+        ).textTheme.bodyMedium?.copyWith(color: scheme.onErrorContainer),
+        forceActionsBelow: true,
+        content: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('Refresh failed. Showing the last loaded archive list.'.tl),
+            const SizedBox(height: 8),
+            Text(error!),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: isLoading || isWorking ? null : refresh,
+            child: Text('Retry'.tl),
+          ),
+        ],
+      ),
     );
   }
 
@@ -142,13 +217,14 @@ class _ComicArchivePageState extends State<ComicArchivePage> {
 
   Future<void> restoreSelected() async {
     final targets = selected.toList();
-    if (targets.isEmpty || isWorking) return;
+    final listing = _listing;
+    if (targets.isEmpty || isWorking || listing == null) return;
     setState(() => isWorking = true);
     try {
       await showComicArchiveTransferDialog(
         context,
         title: 'Download and Import'.tl,
-        batch: ComicBackupManager.instance.createRestoreBatch(targets),
+        batch: _manager.createRestoreBatch(targets, listing: listing),
       );
       if (mounted) setState(selected.clear);
     } finally {
@@ -158,7 +234,8 @@ class _ComicArchivePageState extends State<ComicArchivePage> {
 
   Future<void> deleteSelected() async {
     final targets = selected.toList();
-    if (targets.isEmpty) return;
+    final listing = _listing;
+    if (targets.isEmpty || isWorking || listing == null) return;
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (context) => ContentDialog(
@@ -178,7 +255,21 @@ class _ComicArchivePageState extends State<ComicArchivePage> {
         ],
       ),
     );
-    if (confirmed != true) return;
+    if (!mounted || confirmed != true) return;
+    if (!_manager.isListingCurrent(listing)) {
+      context.showMessage(
+        message: 'WebDAV archive configuration changed. Please refresh.'.tl,
+      );
+      await refresh();
+      return;
+    }
+    final available = files.toSet();
+    if (targets.any((file) => !available.contains(file))) {
+      context.showMessage(
+        message: 'Selected archive files changed. Please select them again.'.tl,
+      );
+      return;
+    }
     final result = await showArchiveProgressDialog(
       title: "Delete".tl,
       total: targets.length,
@@ -190,7 +281,7 @@ class _ComicArchivePageState extends State<ComicArchivePage> {
           if (isCancelled()) break;
           final file = targets[i];
           onProgress(i + 1, targets.length, file.name);
-          final result = await ComicBackupManager.instance.deleteBackup(file);
+          final result = await _manager.deleteBackup(file, listing: listing);
           if (result.error) {
             failed++;
             errors.add('${file.name}: ${result.errorMessage}');

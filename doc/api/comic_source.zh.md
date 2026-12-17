@@ -96,58 +96,41 @@ ID 应在搜索、详情、收藏、下载和历史中保持一致。URL 签名�
 
 ### 章节与阅读顺序
 
-无分章作品使用 `chapters: null`，`loadEp` 应能处理 `epId == null`。不要用空章节对象代替无分章作品。
+无分章作品使用 `chapters: null`，`loadEp` 应能处理 `epId == null`。空对象或空数组表示空目录，不代表无分章作品。
 
-普通章节：
-
-```json
-{
-  "ep_1": "第 1 章",
-  "ep_2": "第 2 章"
-}
-```
-
-分组章节：
-
-```json
-{
-  "正篇": {
-    "main_1": "第 1 章",
-    "main_2": "第 2 章"
-  },
-  "番外": {
-    "extra_1": "番外 1"
-  }
-}
-```
-
-- 按实际阅读顺序返回章节，通常为从旧到新；图片数组也必须按阅读顺序排列。
-- 不混用分组和非分组结构，分组之间的章节 ID 也应唯一。
-- JavaScript 会优先按数值顺序枚举整数形式的对象键。需要保留自定义次序时可使用稳定的非整数键，再在 `loadEp` 中映射回站点 ID，模板使用了 `ep_` 前缀。
-- 详情页正序/倒序是显示偏好；源不要随用户显示偏好反转底层章节。
-- 瀑布流会预加载相邻章节，并依赖章节及图片顺序；不要在 `loadEp` 中把下一章的图片混入当前章。
-- 请求可能并发执行。不要用“当前漫画/当前章节”的全局变量保存请求参数，始终使用回调提供的 `comicId`、`epId`。
-
-#### 站点目录为倒序时
-
-阅读器以源返回的章节顺序决定上一章、下一章、自动阅读跨章和瀑布流衔接，不根据章节标题猜测顺序。目录的正序/倒序开关只调整显示，不改变连续阅读方向。源应在 `loadComicInfo` 中将站点目录整理为预期阅读顺序，再返回 `chapters`；最新章节在前的站点应优先在源端修正。
-
-例如，确认接口返回从新到旧的数组后，可先复制并反转数组，再构造章节对象：
+**有序数组是待发布版本新增接口，需先使用 commit 测试包验证。** 宿主保留源给出的组顺序、章节顺序和稳定 ID，不按标题或 ID 猜测排序。普通目录可以直接传入：
 
 ```javascript
-// apiChapters: [{ id: "2", title: "第 2 章" }, { id: "1", title: "第 1 章" }]
-const chapters = {};
-for (const chapter of [...apiChapters].reverse()) {
-    chapters[`ep_${chapter.id}`] = chapter.title;
-}
-// 返回 chapters: { ep_1: "第 1 章", ep_2: "第 2 章" }
-// loadEp(comicId, epId) 中用 epId.slice(3) 还原站点 ID。
+chapters: [
+    { id: "20", title: "开篇" },
+    { id: "3", title: "续篇" }
+]
 ```
 
-这里的 `ep_` 适用于从一开始就采用此前缀的新源，与最小模板一致。已有源修复顺序时应保留原章节 ID，不要用反转后的数组下标重新编号，也不要为排序直接批量更换 ID 前缀。整数形式的键会被 JavaScript 重新按数值排序，仅反转插入顺序不能解决此情况；若必须调整既有 ID 格式，应单独设计兼容迁移并验证旧记录。
+分组目录使用组名和有序章节数组：
 
-分组目录需分别核对组顺序和组内章节顺序；只有组内倒序时，仅反转各组的章节。不要无条件反转分组、按标题字符串排序或反转每章图片。更新源后至少验证首章、末章、手动和自动跨章、瀑布流，以及已有历史续读和离线下载；稳定 ID 是兼容前提，不能代替对旧位置记录的验证。
-- 双页拆分、夜间调光、墨水屏刷新和自动阅读由阅读器负责；原图比例识别也无需扩展声明阅读模式。
+```javascript
+chapters: [
+    { title: "正篇", chapters: [
+        { id: "20", title: "开篇" },
+        { id: "3", title: "续篇" }
+    ] },
+    { title: "番外", chapters: [
+        { id: "extra", title: "番外" }
+    ] }
+]
+```
+
+- `id` 是非空字符串，`title` 是字符串；组名须非空且互不重复，同一组内章节 ID 不可重复。一个 ID 应稳定地指向同一章，不能随目录位置或签名 URL 改变。
+- 不混用普通章节条目与分组条目。总章节数最多 100,000，组数最多 10,000；ID 长度最多 8,192，章节标题和组名长度最多 65,536，均按 JavaScript `String.length` 计数。无效条目会使本次读取失败，宿主不静默丢弃或重排。
+- 数组的顺序也会保留在本地目录序列化中。整数形式的 ID 无需加前缀或重新编号；旧的 `{id: title}` 和 `{group: {id: title}}` 对象格式继续兼容，但整数对象键会先被 JavaScript 按数值枚举，宿主无法还原此前的插入顺序。
+- 阅读器按源的顺序执行上一章、下一章、自动跨章和瀑布流衔接。目录的正序／倒序选择只反转展示，不改变底层阅读顺序；源不必配合这个显示偏好反转数据。
+- 图片数组同样由源给出阅读顺序；`loadEp` 仅返回当前章，不把下一章图片混入当前章。
+- 请求可能并发执行。使用回调的 `comicId`、`epId`，不以“当前漫画／当前章节”的全局变量传递请求状态。
+
+既有源改为数组时保留原来的章节 ID，并核对已保存的历史续读和离线下载。源负责选择正确的阅读序列，宿主不无条件反转站点数据，也不按章节标题重新编号。
+
+双页拆分、夜间调光、墨水屏刷新和自动阅读由阅读器负责；原图比例识别无需源声明阅读模式。
 
 ### 追更日期与作者标签
 
@@ -237,7 +220,8 @@ onImageLoad: (imageKey, comicId, epId) => ({
 - `comic.onImageLoad` 可以异步返回配置；**`comic.onThumbnailLoad` 当前必须同步返回配置**，不能声明为 `async`。
 - 封面/缩略图不自动继承正文请求头，需单独实现 `onThumbnailLoad`。
 - `onResponse(bytes)` 处理响应字节；`modifyImage` 是另一个引擎中执行的图片处理脚本字符串。
-- `onLoadFailed()` 只用于正文图片的有限失败恢复，返回新的加载配置；缩略图不支持它和 `modifyImage`。
+- `onLoadFailed()` 用于正文图片与缩略图的有限失败恢复，返回新的加载配置；缩略图不支持 `modifyImage`。
+- 缩略图失败恢复为未发布版本新增能力。每次缩略图下载或封面刷新最多追加两次恢复；返回新配置时可继续带上 `onLoadFailed`，返回 `null` 或非配置结果则停止本轮恢复。它处理下载及 `onResponse` 阶段的失败，不包含后续 Flutter 解码错误。取消、资源收尾及缓存写入失败不调用此钩子。
 - `comic.loadThumbnails(id, next)` 返回 `{thumbnails: string[], next}`，与负责请求配置的 `onThumbnailLoad` 不是同一个接口。裁剪缩略图可使用 `url@x=起点-终点&y=起点-终点`。
 
 扩展只提供图片信息，让应用负责下载、缓存和预加载；不要在详情加载时把整本漫画下载进内存。
@@ -292,7 +276,87 @@ onImageLoad: (imageKey, comicId, epId) => ({
 | `archive.getArchives(comicId)` | `[{id: string, title: string, description: string}]` |
 | `archive.getDownloadUrl(comicId, archiveId)` | 返回非空下载 URL 字符串，不是 `{url: ...}` |
 
-`Comment` 提供 `userName`、`content`，可选 `avatar`、`time`、`id`、`replyCount`、`isLiked`、`score`、`voteStatus`（1/0/-1）。章节评论回复按钮需同时有 `id` 和 `replyCount`。评论富文本支持 `a/b/i/u/s/br/span/img`，`span` 只支持有限字体样式，图片集中显示在评论末尾；不是完整 HTML 页面。
+`Comment` 提供 `userName`、`content`，可选 `avatar`、`time`、`id`、`replyCount`、`isLiked`、`score`、`voteStatus`（1/0/-1）。章节评论回复按钮需同时有 `id` 和 `replyCount`。发送评论接口的 `content` 参数仍是用户输入的字符串。
+
+`content` 可以继续传旧字符串，也可使用以下有序内容块。**结构化评论是待发布版本新增接口，需先使用 commit 测试包验证。**
+
+```javascript
+new Comment({
+    userName: "Reader",
+    content: [
+        { type: "text", text: "前一段文字" },
+        { type: "image", url: "https://example.invalid/comment.png", alt: "评论配图" },
+        { type: "text", text: "后一段文字" },
+        { type: "break" },
+        { type: "text", text: "来源", link: "https://example.invalid/book" },
+        { type: "spoiler", children: [
+            { type: "text", text: "剧透内容" }
+        ] }
+    ]
+})
+```
+
+| 类型 | 字段与呈现 |
+| --- | --- |
+| `text` | 必填字符串 `text`，可选 `link`；文字原样显示，相邻文本片段连在一起，不自动解析 HTML 或链接。 |
+| `image` | 必填 `url`，可选 `alt`、`link`；图片在原位置单独展示。有 `link` 时打开目标链接，否则进入可关闭、可缩放的图片预览。 |
+| `break` | 插入换行，不需要其他字段。 |
+| `spoiler` | 必填内容块数组 `children`；默认折叠，用户主动展开后才渲染其中的文字和图片。 |
+
+源只决定内容、顺序和链接目标；App 统一字体、主题、间距、图片尺寸及交互。详情卡片预览继续省略图片，剧透仍默认折叠。用户的关键词屏蔽读取文本内容，包含剧透文字，不把图片 URL 当作评论文字。
+
+每条结构化评论最多 1,000 个内容块、64 张图片、8 层剧透嵌套，计数包括隐藏子项；`text`、`url`、`link`、`alt` 字段总长度最多 `256 * 1024`，按 JavaScript `String.length` 计数。图片及链接使用无用户信息的绝对 HTTP(S) URL，单个 URL 最多 8,192 字符，不含空白或控制字符。未知字段不控制样式；未知类型、无效字段、循环结构或超限使本次读取失败，宿主不猜测替代内容。
+
+旧字符串仍使用原来的 `a/b/i/u/s/br/span/img` 解析与有限字体样式，图片仍集中显示在评论末尾；新有序块不会经过这套解析。
+
+### 可选的折叠发布与单条评论操作
+
+以下扩展属于待发布版本，需使用对应 commit 测试包验证。未声明的源不显示新控件，原来的四参数发评接口保持兼容。
+
+```javascript
+comic = {
+    commentOptions: {
+        spoiler: {
+            label: "默认折叠此评论",       // 发评选项，默认未选中
+            collapsedLabel: "展开评论",  // 默认收起态
+            expandedLabel: "收起评论"
+        }
+    },
+    sendComment: async (comicId, subId, content, replyTo, options) => {
+        // options 只在用户明确勾选时存在，此时为 {spoiler: true}。
+        // 将该状态写入站点接口的独立字段；不要只在本机折叠。
+        await submitToSite({comicId, subId, content, replyTo,
+            collapsed: options?.spoiler === true});
+    },
+    performCommentAction: async (comicId, subId, commentId, actionId) => {
+        await performOnSite(comicId, commentId, actionId);
+        return {remove: true, message: "操作完成"};
+    }
+};
+
+// 按站点权限为每条评论独立提供动作；没有权限时传 [] 或省略 actions。
+new Comment({id: "comment-17", userName: "Reader", content: "评论正文",
+    actions: [{id: "remove", label: "删除自己的评论", confirmation: "确认删除此评论？"}]});
+```
+
+`comic.commentOptions.spoiler` 可以是 `true`，也可以是上述对象；省略或 `false` 不启用发评选项。三个文案字段均可省略，使用 App 的本地化默认文案。需要源的多语言文案时，先用 `this.translate(...)` 生成字符串。
+
+详情评论及其回复沿用 `sendComment`；章节评论及其回复沿用 `sendChapterComment(comicId, epId, content, replyTo, options)`。正文始终是用户输入的字符串。**仅在勾选选项时追加第五个参数 `{spoiler: true}`**，未勾选时仍只传原来的四个参数。成功发布后，独立重新读取评论应能读到站点保存的折叠状态；源需将其映射为 `spoiler` 内容块。App 不分析正文，也不替源判断剧透。
+
+`spoiler` 内容块可另附 `label` / `expandedLabel`，优先于源的 `collapsedLabel` / `expandedLabel`；仍未提供时使用默认文案。标签是纯文本，不解析 HTML，不能展开时提前暴露隐藏正文。源级别标签也用于详情页的紧凑评论预览。
+
+每条评论的 `actions` 最多 8 项，列表内 `id` 唯一并匹配 `^[a-zA-Z][a-zA-Z0-9_-]{0,39}$`。`label` 是非空纯文本，最多 120 个 JavaScript 字符；可选 `confirmation` 是非空确认提示，最多 512 字符。所有折叠文案最多 120 字符；内容块上的标签计入评论文本总长度预算。未知动作、越权或站点拒绝应由源抛错，App 不按菜单名称推断权限或破坏性。
+
+| 操作回调 | 对应列表 |
+| --- | --- |
+| `performCommentAction(comicId, subId, commentId, actionId)` | 详情评论及回复 |
+| `performChapterCommentAction(comicId, epId, commentId, actionId)` | 章节评论及回复 |
+
+只有评论有有效 `id`、非空 `actions`，且该列表对应的操作回调存在时，App 才展示「评论操作」入口；点赞、投票和回复入口继续保留。操作回调可以返回 `null` / `undefined`，表示成功后刷新读取；也可返回 `{message?, remove?, comment?}`。`message` 为最多 512 字符的非空纯文本提示，`remove: true` 移除原评论，`comment` 用完整新评论替换原行且必须保留原 `id`。不能同时移除和替换；只提供提示仍会刷新读取。失败保留原行，不会假装操作成功。
+
+折叠发布及自定义评论操作都等待原调用实际结束，**不自动重新登录或重放写入**。连接断开、超时等不确定结果可能已经到达服务端，应先刷新核对，再由用户决定是否重试。菜单和确认框绑定原评论、原源实例及原账号；刷新、换源或换账号后不能操作旧行。
+
+[完整内存示例](../examples/comment_capabilities_source.js)同时演示详情／章节发布、独立读取、折叠标签、本人删除与他人举报。示例不连接真实站点，实际跨客户端效果仍需源按站点服务端协议验证。
 
 ## 6. 设置与翻译
 

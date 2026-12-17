@@ -11,6 +11,7 @@
   ![License](https://img.shields.io/badge/License-GPL--3.0-10B981?style=flat-square)
   <br>
   [![Downloads](https://img.shields.io/github/downloads/CyrilPeng/venera-next/total?style=flat-square&color=2ea44f&logo=github)](https://tooomm.github.io/github-release-stats/?user=CyrilPeng&repo=venera-next)
+  [![Sponsor VeneraNext on Ko-fi](https://img.shields.io/badge/Ko--fi-Sponsor-FF5E5B?style=flat-square&logo=kofi&logoColor=white)](https://ko-fi.com/cyrilpeng)
   [![Afdian](https://img.shields.io/badge/Afdian-Sponsor-ff69b4?style=flat-square)](https://ifdian.net/a/cyril/plan)
 
   <a href="https://trendshift.io/repositories/140830?utm_source=repository-badge&amp;utm_medium=badge&amp;utm_campaign=badge-repository-140830" target="_blank" rel="noopener noreferrer"><img src="https://trendshift.io/api/badge/repositories/140830" alt="VeneraNext repository badge on Trendshift" width="250" height="55" /></a>
@@ -55,13 +56,18 @@
 
 [VeneraNext](https://github.com/CyrilPeng/venera-next) continues development of [Venera](https://github.com/venera-app/venera), a Flutter comic reader for **Android, Android TV, Windows, Linux, iOS, macOS, and HarmonyOS**.
 
+> [!WARNING]
+> **`veneranext.click` has no affiliation with VeneraNext. Do not download the app from that site or any other unverified source.**
+>
+> The project's only official website is [cyrilpeng.github.io/Venera-Next/](https://cyrilpeng.github.io/Venera-Next/), hosted on GitHub Pages. Download official builds from [GitHub Releases](https://github.com/CyrilPeng/Venera-Next/releases/latest).
+
 This fork focuses on fewer interruptions and more reading: Waterfall mode scrolls across chapters without leaving the reader, long-pressing Favorite skips the folder picker, and nighttime and E-Ink devices get their own reading adjustments. Local import, offline downloads, reading statistics, and multi-device sync make finding comics, reading them, and following ongoing series easier.
 
 The app supports Venera-compatible JavaScript extensions, local reading, search, categories, favorites, and downloads. Login, comments, and ratings depend on the comic source.
 
 The interface supports Simplified Chinese, Traditional Chinese, English, German and Japanese. Choose a language in **Settings → App → Language**.
 
-**Quick links:** [Install](#download-and-installation) · [Usage](#usage-guide) · [Write a source](doc/api/comic_source.en.md) · [JavaScript API](doc/api/js.en.md) · [Changelog](CHANGELOG.md)
+**Quick links:** [Project homepage](https://cyrilpeng.github.io/Venera-Next/) · [Install](#download-and-installation) · [Usage](#usage-guide) · [Write a source](doc/api/comic_source.en.md) · [JavaScript API](doc/api/js.en.md) · [Changelog](CHANGELOG.md)
 
 > [!IMPORTANT]
 > This repository maintains the reader and extension runtime. It does not provide, bundle, host, or recommend comic sources. Users must configure legal extensions themselves; content and availability depend on the corresponding extension and service.
@@ -101,7 +107,7 @@ A fresh install creates this folder automatically (named "追更" by default). T
 
 - **Waterfall reading across chapters (non-TV default)**: finish a chapter and keep going — the next chapter loads automatically near the end, and you can scroll back to a previously loaded chapter. Progress is recorded where you actually stopped.
 - **Android TV and boxes**: a separate TV package with a landscape launcher, directional remote navigation, visible focus, and single-page low-memory reading by default. It can coexist with the mobile app.
-- **Split wide spreads vertically**: two-page spreads too small on a phone? Enable split double pages in vertical Continuous/Waterfall modes to stack the two halves, and swap their order to match the reading direction.
+- In vertical Continuous or Waterfall mode, turn on **Split dual pages** to stack the two halves of a wide spread. The right page appears on top by default. Swap the order to start with the left page.
 - **Night dimming**: dim the comic inside the reader for nighttime reading, without changing the system brightness.
 - **E-Ink refresh**: Gallery mode can flash the screen at a page-turn interval to help reduce ghosting, with adjustable intervals and styles.
 - **A handier details page**: Download and Read/Continue are easier to find, chapter progress and update indicators are visible at a glance, and your last chapter sort choice is remembered.
@@ -119,7 +125,7 @@ A fresh install creates this folder automatically (named "追更" by default). T
 ### 2.4 Core features
 
 - **Extensible sources:** use JavaScript to provide search, aggregate search, exploration pages, categories, rankings, and tag translation.
-- **Flexible reading:** Gallery pagination, scrolling within a chapter, zoom, and multi-image layouts, with touch, keyboard, and mobile volume-key controls.
+- **Reading controls** support Gallery pagination, scrolling within a chapter, zoom and multi-image layouts. Use touch or a keyboard, or turn pages with the volume keys on Android.
 - **Favorites and offline access:** local and network favorites, history, saved images, and a download queue; read downloaded chapters offline.
 - **Source-dependent interaction:** accounts, cookies, comments and replies, likes, and ratings where implemented by the extension.
 - **Multiple devices:** WebDAV app-data synchronization, import/export, and [headless commands](doc/user/headless.en.md) for scripting.
@@ -237,9 +243,9 @@ Download `VeneraNext-xxx.dmg` from the [latest stable release](https://github.co
 - **Preloading:** adjust the image preload count in Settings → Reading to prepare upcoming images and reduce waits. Loading more images also uses more data and memory.
 - **Resume:** progress stores the chapter and page, and Waterfall records the chapter you are actually reading. Ascending/descending on the details page only changes the list display.
 - **Separate reader settings:** enable device-specific or per-comic settings so you do not have to readjust them each time.
-- Lock the reader menu from its toolbar and unlock it with the small lock at the edge. Page turns, scrolling, and zoom are available while the menu is locked. Vertical Continuous and Waterfall offer Crop white side borders, off by default. Turning it off restores the complete display. Cropping only affects the display. See [side margins and cropping](doc/user/reader_width.en.md).
+- Lock the reader menu from its toolbar and tap the small lock to unlock. Hold and drag the lock to snap it to any edge; portrait and landscape positions are remembered separately, and its background fades when idle. Reader settings offer quick placement. Page turns, scrolling, and zoom remain available. See [reader menu lock](doc/user/reader_menu_lock.en.md). In vertical Continuous and Waterfall, set the left and right crop for each comic, or turn cropping off to restore the full page. See [side margins and cropping](doc/user/reader_width.en.md).
 
-| Single-page view | Split double-page view |
+| Spread before splitting | Pages stacked after splitting |
 |---|---|
 | <a href="https://git-pictures.cyrilworkshop.dpdns.org/veneranext/Single%20Page%20View.jpg"><img src="https://git-pictures.cyrilworkshop.dpdns.org/veneranext/Single%20Page%20View.jpg" alt="A wide page before splitting" width="100%" /></a> | <a href="https://git-pictures.cyrilworkshop.dpdns.org/veneranext/Double%20Page%20View.jpg"><img src="https://git-pictures.cyrilworkshop.dpdns.org/veneranext/Double%20Page%20View.jpg" alt="The same spread with double-page splitting enabled" width="100%" /></a> |
 
@@ -395,11 +401,12 @@ Network reading uses extensions compatible with the JavaScript API. Users are re
 <a id="sponsors"></a>
 ## 11. Sponsors
 
-VeneraNext is free and open source, and voluntary donations support ongoing maintenance. We recommend the [¥30/month tier on Afdian](https://ifdian.net/a/cyril/plan).
+[![Sponsor VeneraNext on Ko-fi](https://img.shields.io/badge/Ko--fi-Sponsor-FF5E5B?style=for-the-badge&logo=kofi&logoColor=white)](https://ko-fi.com/cyrilpeng)
+[![Sponsor VeneraNext on Afdian](https://img.shields.io/badge/Afdian-Sponsor-ff69b4?style=for-the-badge)](https://ifdian.net/a/cyril)
 
-Your Afdian nickname appears under Current Sponsors in the app and on GitHub while your ¥30/month sponsorship is active. The ¥10/month tier has its own list. You can contact the maintainer to have your name removed.
+VeneraNext is free and open source, and voluntary donations support ongoing maintenance.
 
-See [SPONSORS.md](SPONSORS.md) for the sponsor list and display policy.
+[Individual and collective thanks](https://cyrilpeng.github.io/Venera-Next/sponsors/) · [Acknowledgement policy](SPONSORS.md) (in Chinese)
 
 ---
 

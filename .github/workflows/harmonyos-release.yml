@@ -22,7 +22,9 @@ jobs:
       HARMONYOS_PREVIEW_NEXT: ${{ github.ref_type != 'tag' }}
       RUSTUP_TOOLCHAIN: '1.92.0'
       PUB_HOSTED_URL: https://pub.dev
-      FLUTTER_STORAGE_BASE_URL: https://storage.flutter-io.cn
+      # GitHub-hosted runners use Flutter's official storage. OHOS artifacts
+      # continue to use their separate pinned upstream storage below.
+      FLUTTER_STORAGE_BASE_URL: https://storage.googleapis.com
       FLUTTER_OHOS_STORAGE_BASE_URL: https://flutter-ohos.obs.cn-south-1.myhuaweicloud.com
       FLUTTER_GIT_URL: https://gitcode.com/CPF-Flutter/flutter_flutter.git
     defaults:

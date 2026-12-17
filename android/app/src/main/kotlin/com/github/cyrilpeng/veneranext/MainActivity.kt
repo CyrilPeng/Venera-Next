@@ -37,6 +37,7 @@ class MainActivity : FlutterFragmentActivity() {
     private val volumeSubscriptions = VolumeKeySubscriptions()
     private var volumeChannel: MethodChannel? = null
     private var downloadBridge: DownloadBridge? = null
+    private var applicationUpdateBridge: ApplicationUpdateBridge? = null
 
     private val storageRequestCode = 0x10
     private var storagePermissionRequest: ((Boolean) -> Unit)? = null
@@ -60,6 +61,7 @@ class MainActivity : FlutterFragmentActivity() {
     }
 
     override fun onNewIntent(intent: Intent) {
+        setIntent(intent)
         super.onNewIntent(intent)
         if (intent.action == Intent.ACTION_SEND) {
             if (intent.type == "text/plain") {
@@ -106,6 +108,13 @@ class MainActivity : FlutterFragmentActivity() {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         GeneratedPluginRegistrant.registerWith(flutterEngine)
+        applicationUpdateBridge?.close()
+        applicationUpdateBridge = ApplicationUpdateBridge(this, flutterEngine.dartExecutor.binaryMessenger) { callback ->
+            val settings = Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:$packageName"))
+            startContractForResult(ActivityResultContracts.StartActivityForResult(), settings) {
+                callback(Build.VERSION.SDK_INT < 26 || packageManager.canRequestPackageInstalls())
+            }
+        }
         downloadBridge?.close()
         downloadBridge = DownloadBridge(
             this, flutterEngine.dartExecutor.binaryMessenger,
@@ -222,6 +231,8 @@ class MainActivity : FlutterFragmentActivity() {
     }
 
     override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {
+        applicationUpdateBridge?.close()
+        applicationUpdateBridge = null
         downloadBridge?.close()
         downloadBridge = null
         clearVolumeChannel()
@@ -229,6 +240,8 @@ class MainActivity : FlutterFragmentActivity() {
     }
 
     override fun onDestroy() {
+        applicationUpdateBridge?.close()
+        applicationUpdateBridge = null
         downloadBridge?.close()
         downloadBridge = null
         clearVolumeChannel()

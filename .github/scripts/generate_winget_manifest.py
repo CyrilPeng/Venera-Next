@@ -8,7 +8,7 @@ from release_version import load_release_config
 
 
 PACKAGE_IDENTIFIER = "CyrilPeng.VeneraNext"
-PACKAGE_PUBLISHER = "CyrilPeng/venera-next"
+PACKAGE_PUBLISHER = "Cyril Peng"
 PACKAGE_NAME = "VeneraNext"
 PACKAGE_MONIKER = "venera-next"
 MANIFEST_VERSION = "1.10.0"
@@ -113,7 +113,6 @@ def installer_manifest(
 PackageIdentifier: {PACKAGE_IDENTIFIER}
 PackageVersion: {version}
 InstallerType: inno
-Scope: machine
 UpgradeBehavior: install
 InstallModes:
 - interactive
@@ -133,9 +132,19 @@ AppsAndFeaturesEntries:
   InstallerType: inno
 Installers:
   - Architecture: x64
+    Scope: user
     InstallerUrl: {url}
     InstallerSha256: {sha256}
     ProductCode: "{APP_ID}"
+    InstallerSwitches:
+      Custom: /CURRENTUSER /NORESTART
+{release_date_block}  - Architecture: x64
+    Scope: machine
+    InstallerUrl: {url}
+    InstallerSha256: {sha256}
+    ProductCode: "{APP_ID}"
+    InstallerSwitches:
+      Custom: /ALLUSERS /NORESTART
 {release_date_block}ManifestType: installer
 ManifestVersion: {MANIFEST_VERSION}
 """
@@ -149,12 +158,12 @@ PackageLocale: en-US
 Publisher: {PACKAGE_PUBLISHER}
 PublisherUrl: {REPOSITORY_URL}
 PublisherSupportUrl: {REPOSITORY_URL}/issues
-Author: CyrilPeng
+Author: {PACKAGE_PUBLISHER}
 PackageName: {PACKAGE_NAME}
 PackageUrl: {REPOSITORY_URL}
 License: GPL-3.0
 LicenseUrl: {REPOSITORY_URL}/blob/main/LICENSE
-Copyright: Copyright (C) CyrilPeng
+Copyright: Copyright (C) {PACKAGE_PUBLISHER}
 ShortDescription: A comic app.
 Description: VeneraNext is a free and open-source app for comic reading.
 Moniker: {PACKAGE_MONIKER}

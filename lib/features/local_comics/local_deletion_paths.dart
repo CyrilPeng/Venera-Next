@@ -1,6 +1,47 @@
 import 'dart:io';
 
 import 'package:path/path.dart' as p;
+import 'package:venera_saf/paths.dart';
+
+/// Document IDs are opaque provider paths, not native relative paths or URLs.
+/// Keep their scheme and ID intact, including IDs that contain slashes.
+String normalizeLocalDeletionPath(String path) =>
+    isSafPath(path) ? safPath(path) : p.normalize(p.absolute(path));
+
+bool localDeletionPathsEqual(String first, String second) {
+  if (isSafPath(first) != isSafPath(second)) return false;
+  final a = normalizeLocalDeletionPath(first);
+  final b = normalizeLocalDeletionPath(second);
+  return isSafPath(a) ? a == b : p.equals(a, b);
+}
+
+bool localDeletionPathIsWithin(String parent, String child) {
+  if (isSafPath(parent) != isSafPath(child)) return false;
+  final a = normalizeLocalDeletionPath(parent);
+  final b = normalizeLocalDeletionPath(child);
+  return isSafPath(a)
+      ? a != b && b.startsWith(a == safPrefix ? a : '$a/')
+      : p.isWithin(a, b);
+}
+
+String localDeletionParentPath(String path) {
+  if (!isSafPath(path)) return p.dirname(path);
+  final value = safPath(path);
+  final index = value.lastIndexOf('/');
+  return index < safPrefix.length ? safPrefix : value.substring(0, index);
+}
+
+String localDeletionBaseName(String path) {
+  if (!isSafPath(path)) return p.basename(path);
+  final value = safPath(path);
+  return value.substring(value.lastIndexOf('/') + 1);
+}
+
+String localDeletionChildPath(String parent, String name) {
+  if (!isSafPath(parent)) return p.join(parent, name);
+  final value = safPath(parent);
+  return '$value${value == safPrefix ? '' : '/'}$name';
+}
 
 /// Keep directories still referenced by another record, including overlapping
 /// roots. Comparisons are lexical; callers retain the original platform paths.
@@ -9,23 +50,25 @@ List<String> localDirectoriesToDelete({
   required Iterable<String> retained,
   required String libraryPath,
 }) {
-  String normalize(String path) => p.normalize(p.absolute(path));
-  final library = normalize(libraryPath);
-  final protected = retained.map(normalize).toList();
+  final library = normalizeLocalDeletionPath(libraryPath);
+  final protected = retained.map(normalizeLocalDeletionPath).toList();
   final selected = <String>[];
   final seen = <String>[];
   for (final candidate in candidates) {
-    final path = normalize(candidate);
-    if (p.equals(path, library) || p.isWithin(path, library)) continue;
+    final path = normalizeLocalDeletionPath(candidate);
+    if (localDeletionPathsEqual(path, library) ||
+        localDeletionPathIsWithin(path, library)) {
+      continue;
+    }
     if (protected.any(
       (other) =>
-          p.equals(path, other) ||
-          p.isWithin(path, other) ||
-          p.isWithin(other, path),
+          localDeletionPathsEqual(path, other) ||
+          localDeletionPathIsWithin(path, other) ||
+          localDeletionPathIsWithin(other, path),
     )) {
       continue;
     }
-    if (seen.any((other) => p.equals(path, other))) continue;
+    if (seen.any((other) => localDeletionPathsEqual(path, other))) continue;
     seen.add(path);
     selected.add(candidate);
   }

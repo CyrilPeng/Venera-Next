@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../image_dimensions.dart';
 import '../image_position.dart';
 import 'document.dart';
 import 'reading.dart';
@@ -118,23 +119,17 @@ List<Rect> projectSubtitleArea({
   }
 
   if (!split) return [?project(crop, destination)];
-  return [
-    for (final slice in splitWideImageSlices(invert: invert))
-      ?project(
-        Rect.fromLTWH(
-          crop.left + crop.width * slice.sourceLeft,
-          crop.top,
-          crop.width * slice.sourceWidth,
-          crop.height,
-        ),
-        Rect.fromLTWH(
-          destination.left,
-          destination.top + destination.height * slice.displayTop,
-          destination.width,
-          destination.height * slice.displayHeight,
-        ),
-      ),
-  ];
+  final pieces = <Rect>[];
+  for (final slice in splitWideImageSlices(invert: invert)) {
+    final region = slice.paintedRegion(
+      crop: crop,
+      center: decoded.width / 2,
+      destination: destination,
+    );
+    final visible = project(region.source, region.target);
+    if (visible != null) pieces.add(visible);
+  }
+  return pieces;
 }
 
 class PageSubtitleLayer extends StatelessWidget {
@@ -189,7 +184,7 @@ class PageSubtitleLayer extends StatelessWidget {
       builder: (context, constraints) {
         final size = constraints.biggest;
         final sourceSize = split
-            ? Size(crop.width / 2, crop.height * 2)
+            ? stackedImageSize(crop, decoded.width / 2)
             : crop.size;
         final fitted = applyBoxFit(fit, sourceSize / scale, size);
         final dest = alignment.inscribe(fitted.destination, Offset.zero & size);

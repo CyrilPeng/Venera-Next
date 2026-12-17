@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="$lang">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <meta name="theme-color" content="#1b1c1b">
+  <meta name="description" content="${sponsor_meta}">
+  <title>${sponsor_title} · VeneraNext</title>
+  $alternate_links
+  <link rel="icon" href="${root}assets/icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="${root}site.css?v=acknowledgements3">
+  <script src="${root}language.js?v=reader1" defer></script>
+  <script src="${root}sponsors.js?v=acknowledgements3" defer></script>
+</head>
+<body class="sponsor-page">
+  <a class="skip" href="#main">${skip}</a>
+  $header
+  <main id="main" class="wrap sponsors">
+    <header class="section-line"><h1>${sponsor_title}</h1><a class="quiet-link" href="../">${back_home} <span aria-hidden="true">↗</span></a></header>
+    <div class="sponsor-layout">
+      <div class="sponsor-intro">
+        <p>${sponsor_intro}</p>
+        <div class="sponsor-channels">
+          <a class="sponsor-channel" href="https://ifdian.net/a/cyril/plan"><svg class="icon" aria-hidden="true"><use href="#i-heart"/></svg><span>${afdian}<small>${afdian_payment}</small></span><svg class="icon" aria-hidden="true"><use href="#i-external"/></svg></a>
+          <a class="sponsor-channel" href="https://ko-fi.com/cyrilpeng"><svg class="icon" aria-hidden="true"><use href="#i-coffee"/></svg><span>${kofi}<small>PayPal</small></span><svg class="icon" aria-hidden="true"><use href="#i-external"/></svg></a>
+        </div>
+        <a class="manual-link" href="https://github.com/CyrilPeng/Venera-Next/blob/main/SPONSORS.md"><svg class="icon" aria-hidden="true"><use href="#i-book"/></svg> ${tiers}</a>
+        <div class="sponsor-search" hidden>
+          <label for="sponsor-search">${search_nickname}</label>
+          <div class="sponsor-search-field">
+            <svg class="icon" aria-hidden="true"><use href="#i-zoom"/></svg>
+            <input id="sponsor-search" type="search" autocomplete="off" maxlength="80" spellcheck="false">
+            <button id="sponsor-search-clear" type="button" aria-label="${clear_search}" hidden><svg class="icon" aria-hidden="true"><use href="#i-close"/></svg></button>
+          </div>
+        </div>
+        <p id="sponsor-search-status" class="sponsor-search-status" role="status" aria-live="polite" aria-atomic="true" data-count="${name_count}" data-empty="${empty}" data-no-results="${no_matching_names}"></p>
+      </div>
+      <div class="sponsor-ledger">
+        <h2 id="individual-title">${individual_title}</h2>
+        <p class="sponsor-order">${recent_order}</p>
+        <div id="individual-panel" aria-labelledby="individual-title">
+          <div id="individual-fallback">$individual_fallback</div>
+          <div id="individual-live" hidden>
+            <ul id="pinned-names" class="sponsor-names"></ul>
+            <hr id="sponsor-divider" class="sponsor-divider" hidden>
+            <ul id="individual-names" class="sponsor-names"></ul>
+            <p id="individual-empty" class="sponsor-empty" hidden>${empty}</p>
+            <button id="sponsor-more" class="sponsor-more" type="button" hidden>${load_more_names}</button>
+          </div>
+        </div>
+        <details id="collective-thanks" class="sponsor-collective">
+          <summary><svg class="icon" aria-hidden="true"><use href="#i-people"/></svg><span>${collective_title}<small>${collective_hint}</small></span><svg class="icon collective-chevron" aria-hidden="true"><path d="m7 10 5 5 5-5"/></svg></summary>
+          <div id="collective-live" hidden>
+            <ul id="collective-names" class="sponsor-names"></ul>
+            <p id="collective-empty" class="sponsor-empty" hidden>${empty}</p>
+            <button id="collective-more" class="sponsor-more" type="button" hidden>${load_more_names}</button>
+          </div>
+          <noscript>$collective_fallback</noscript>
+        </details>
+        <p class="sponsor-source-updates">$source_updates</p>
+        <script id="sponsor-data" type="application/json">$sponsor_data</script>
+      </div>
+    </div>
+  </main>
+  <footer class="site-footer">
+    <div class="wrap footer-row"><a class="brand" href="../"><img src="${root}assets/icon.svg" width="27" height="27" alt=""><span>Venera<i>Next</i></span></a>
+      <nav aria-label="${resources}"><a href="../">${project_home}</a><a href="https://github.com/CyrilPeng/Venera-Next"><svg class="icon" aria-hidden="true"><use href="#i-github"/></svg> GitHub</a></nav>
+    </div>
+  </footer>
+</body>
+</html>

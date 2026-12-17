@@ -1,12 +1,14 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:venera_next/features/comic_source/comic_source_api.dart'
     show ComicSourceManager;
 import 'package:venera_next/features/reader/chapter_comments.dart';
 import 'package:venera_next/foundation/res.dart';
 import 'package:venera_next/features/comic_source/models.dart';
+import 'package:venera_next/features/comic_source/source_comment_capabilities.dart';
 import 'package:venera_next/features/reader/gallery_view.dart';
 import 'package:venera_next/features/reader/scaffold.dart';
 import 'package:venera_next/routing/app_navigation.dart';
@@ -16,6 +18,90 @@ import 'support/reader_integration_fixture.dart';
 
 void main() {
   setUpReaderIntegration();
+
+  for (final embedded in [false, true]) {
+    testWidgets(
+      'actual reader binds optional submissions and actions to its source, chapter and account; embedded=$embedded',
+      (tester) async {
+        final fixture = await ReaderIntegrationFixture.create(tester);
+        final source = ReaderFixtureCommentSource()
+          ..load = () async => Res([
+            Comment.fromJson({
+              'id': 'original',
+              'userName': 'Reader',
+              'content': 'Original',
+              'actions': [
+                {'id': 'delete', 'label': 'Delete'},
+              ],
+            }),
+          ], subData: 1);
+        final sends = <(String, String?, String, String?, bool)>[];
+        final actions = <(String, String?, String, String)>[];
+        source.capabilities = SourceCommentCapabilities(
+          spoiler: const CommentSpoilerOption(),
+          sendChapter: (comic, chapter, text, reply, options) async {
+            sends.add((comic, chapter, text, reply, options.spoiler));
+            return const Res(true);
+          },
+          actChapter: (comic, chapter, id, action) async {
+            actions.add((comic, chapter, id, action));
+            return const Res(CommentActionResult(remove: true));
+          },
+        );
+        final restore = readerFixtureCommentRegistry(() => source);
+        try {
+          appdata.settings['showChapterComments'] = true;
+          appdata.settings['showChapterCommentsAtEnd'] = true;
+          await fixture.mount(tester, pushed: false);
+          final reader = fixture.readerKey.currentState!;
+          final original = reader.createChapterCommentsRequest()!;
+          if (embedded) {
+            reader.toPage(reader.maxPage + 1, animated: false);
+          } else {
+            tester
+                .state<ReaderScaffoldState>(find.byType(ReaderScaffold))
+                .openChapterComments();
+          }
+          await tester.pumpAndSettle();
+          await tester.tap(
+            find.byKey(const ValueKey('comment-spoiler-option')),
+          );
+          await tester.enterText(find.byType(TextField), 'Folded draft');
+          // Page Up moves the caret using the last laid-out text.
+          await tester.pump();
+          final pageBeforeTyping = reader.page;
+          await tester.sendKeyEvent(LogicalKeyboardKey.space);
+          await tester.sendKeyEvent(LogicalKeyboardKey.keyM);
+          await tester.sendKeyEvent(LogicalKeyboardKey.pageUp);
+          await tester.pumpAndSettle();
+          expect(reader.page, pageBeforeTyping);
+          expect(reader.scaffoldKey.currentState!.isOpen, isFalse);
+          expect(find.text('Folded draft'), findsOneWidget);
+          await tester.tap(find.byIcon(Icons.send));
+          await tester.pumpAndSettle();
+          expect(sends, [('book', 'one', 'Folded draft', null, true)]);
+          await tester.tap(find.byTooltip('Comment actions'));
+          await tester.pumpAndSettle();
+          await tester.tap(find.text('Delete'));
+          await tester.pumpAndSettle();
+          expect(actions, [('book', 'one', 'original', 'delete')]);
+          expect(find.text('Original'), findsNothing);
+          source.revision++;
+          expect(original.isCurrent(), isFalse);
+          reader.update();
+          await tester.pumpAndSettle();
+          expect(
+            reader.createChapterCommentsRequest()!.identity,
+            isNot(original.identity),
+          );
+          expect(tester.takeException(), isNull);
+        } finally {
+          await fixture.dispose(tester);
+          restore();
+        }
+      },
+    );
+  }
 
   testWidgets(
     'embedded comments exit returns home and exposes background save errors',

@@ -40,6 +40,12 @@ stays open until the caller closes it. The resume phase checks saved paths and
 persisted grants after process restart. Both phases require zero outstanding
 native descriptors and balanced provider callbacks.
 
+The directory-read regression counts actual child-directory queries while
+reading multiple pages. It also checks externally added and renamed files,
+grant changes and fresh duplicate-name validation before a mutation. Only the
+directory name lookup reuses cached indexes; live metadata and provider
+availability remain checked for each read.
+
 This provider is a deterministic Android fixture. External cloud vendors may
 have further constraints; retain representative vendor/device evidence when
 changing supported provider semantics. The CI job repeats the full fixture on

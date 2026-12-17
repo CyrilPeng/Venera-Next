@@ -1,3 +1,4 @@
+import argparse
 import json
 import re
 import os
@@ -5,6 +6,7 @@ from datetime import datetime
 from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 from urllib.parse import urlsplit
+from pathlib import Path
 
 
 def is_project_release_url(url):
@@ -39,8 +41,11 @@ def prepare_description(text):
     text = re.sub(r'\r\n\r\n', '\r \n', text) # Replace \r\n\r\n with \r \n (avoid incorrect display of the description regarding paragraphs)
     return text
 
-def fetch_latest_release(repo_url):
-    api_url = f"https://api.github.com/repos/{repo_url}/releases"
+def fetch_latest_release(repo_url, *, tag=None):
+    if tag is not None and re.fullmatch(r"v\d+\.\d+\.\d+", tag) is None:
+        raise ValueError("AltStore requires a stable release tag")
+    endpoint = f"releases/tags/{tag}" if tag else "releases"
+    api_url = f"https://api.github.com/repos/{repo_url}/{endpoint}"
     headers = {
         "Accept": "application/vnd.github+json",
         "X-GitHub-Api-Version": "2022-11-28",
@@ -52,6 +57,11 @@ def fetch_latest_release(repo_url):
     try:
         with urlopen(request, timeout=30) as response:
             releases = json.load(response)
+        if tag is not None:
+            if (releases.get("tag_name") != tag or releases.get("draft") is not False
+                    or releases.get("prerelease") is not False):
+                raise RuntimeError("AltStore requires the matching published stable release")
+            return releases
         for release in releases:
             if not release.get("draft") and not release.get("prerelease"):
                 return release
@@ -94,7 +104,17 @@ def find_ipa_asset(assets, version):
         f"Available assets: {available or '<none>'}"
     )
 
-def update_json_file_release(json_file, latest_release):
+def source_version(data):
+    app = data["apps"][0]
+    version = app.get("version", "")
+    if not version and app.get("versions"):
+        version = app["versions"][0].get("version", "")
+    if isinstance(version, str) and re.fullmatch(r"\d+\.\d+\.\d+", version):
+        return tuple(map(int, version.split(".")))
+    return (0, 0, 0)
+
+
+def update_json_file_release(json_file, latest_release, *, pending_source=None):
     if not isinstance(latest_release, dict):
         raise RuntimeError("Error getting latest release")
 
@@ -111,6 +131,10 @@ def update_json_file_release(json_file, latest_release):
     full_version = latest_release["tag_name"]
     tag = latest_release["tag_name"]
     version = extract_version(full_version)
+    current_version = max(source_version(data), source_version(pending_source) if pending_source else (0, 0, 0))
+    if current_version > tuple(map(int, version.split("."))):
+        print("AltStore already contains a newer version.")
+        return "superseded"
     version_date = latest_release["published_at"]
     date_obj = datetime.strptime(version_date, "%Y-%m-%dT%H:%M:%SZ")
     version_date = date_obj.strftime("%Y-%m-%d")
@@ -176,17 +200,34 @@ def update_json_file_release(json_file, latest_release):
         with open(json_file, "w", encoding="utf-8") as file:
             json.dump(data, file, indent=2)
         print("JSON file updated successfully.")
+        return "updated"
     except IOError as e:
         print(f"Error writing to JSON file: {e}")
         raise
 
 def main():
+    parser = argparse.ArgumentParser(description="Update the AltStore source from a published release")
+    parser.add_argument("--tag")
+    parser.add_argument("--github-output", type=Path)
+    parser.add_argument("--pending-source", type=Path)
+    parser.add_argument("--pending-url")
+    args = parser.parse_args()
     repo_url = "CyrilPeng/venera-next"
 
     try:
-        fetched_data_latest = fetch_latest_release(repo_url)
+        fetched_data_latest = fetch_latest_release(repo_url, tag=args.tag)
         json_file = "alt_store.json"
-        update_json_file_release(json_file, fetched_data_latest)
+        pending_source = json.loads(args.pending_source.read_text(encoding="utf-8-sig")) if args.pending_source else None
+        result = update_json_file_release(json_file, fetched_data_latest, pending_source=pending_source)
+        if args.github_output is not None:
+            state = "superseded" if result == "superseded" else "current"
+            url = "https://raw.githubusercontent.com/CyrilPeng/Venera-Next/main/alt_store.json"
+            current_source = json.loads(Path(json_file).read_text(encoding="utf-8-sig"))
+            if pending_source and source_version(pending_source) > source_version(current_source):
+                url = args.pending_url or url
+            with args.github_output.open("a", encoding="utf-8") as output:
+                output.write(f"state={state}\n")
+                output.write(f"url={url}\n")
     except Exception as e:
         print(f"An error occurred: {e}")
         raise

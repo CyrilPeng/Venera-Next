@@ -11,6 +11,7 @@
   ![License](https://img.shields.io/badge/License-GPL--3.0-10B981?style=flat-square)
   <br>
   [![Downloads](https://img.shields.io/github/downloads/CyrilPeng/venera-next/total?style=flat-square&color=2ea44f&logo=github)](https://tooomm.github.io/github-release-stats/?user=CyrilPeng&repo=venera-next)
+  [![Ko-fi で VeneraNext を支援](https://img.shields.io/badge/Ko--fi-支援-FF5E5B?style=flat-square&logo=kofi&logoColor=white)](https://ko-fi.com/cyrilpeng)
   [![Afdian](https://img.shields.io/badge/Afdian-Sponsor-ff69b4?style=flat-square)](https://ifdian.net/a/cyril/plan)
 
   <a href="https://trendshift.io/repositories/140830?utm_source=repository-badge&amp;utm_medium=badge&amp;utm_campaign=badge-repository-140830" target="_blank" rel="noopener noreferrer"><img src="https://trendshift.io/api/badge/repositories/140830" alt="Trendshift の VeneraNext リポジトリバッジ" width="250" height="55" /></a>
@@ -55,13 +56,18 @@
 
 [VeneraNext](https://github.com/CyrilPeng/venera-next) は、Flutter 製漫画リーダー [Venera](https://github.com/venera-app/venera) の開発を引き継ぐプロジェクトです。**Android、Android TV、Windows、Linux、iOS、macOS、HarmonyOS** に対応しています。
 
+> [!WARNING]
+> **`veneranext.click` は VeneraNext プロジェクトとは無関係です。このサイトや配布元を確認できない場所からアプリをダウンロードしないでください。**
+>
+> プロジェクトの公式サイトは、GitHub Pages で公開している [cyrilpeng.github.io/Venera-Next/](https://cyrilpeng.github.io/Venera-Next/) のみです。正式版のインストールファイルは [GitHub Releases](https://github.com/CyrilPeng/Venera-Next/releases/latest) から入手してください。
+
 このフォークでは、読書を中断する操作を減らしています。ウォーターフォールモードなら読書画面を離れずに章をまたいで読み進められ、お気に入りボタンの長押しでフォルダー選択を省略できます。夜間や電子ペーパー端末向けの調整も用意しました。ローカルのインポート、オフラインダウンロード、読書統計、端末間の同期により、漫画を探す・読む・更新を追う操作を使いやすくしています。
 
 Venera 互換の JavaScript 拡張、ローカル読書、検索、カテゴリー、お気に入り、ダウンロードに対応します。ログイン、コメント、評価の可否は漫画ソースによって異なります。
 
 アプリの画面は簡体字中国語、繁体字中国語、英語、ドイツ語、日本語に対応します。**「設定 → アプリ → 言語」**で選択できます。
 
-**クイックリンク：** [インストール](#download-and-installation) · [使い方](#usage-guide) · [ソースの作成](doc/api/comic_source.en.md) · [JavaScript API](doc/api/js.en.md) · [変更履歴](CHANGELOG.md)
+**クイックリンク：** [プロジェクトサイト](https://cyrilpeng.github.io/Venera-Next/) · [インストール](#download-and-installation) · [使い方](#usage-guide) · [ソースの作成](doc/api/comic_source.en.md) · [JavaScript API](doc/api/js.en.md) · [変更履歴](CHANGELOG.md)
 
 > [!IMPORTANT]
 > このリポジトリはリーダー本体と拡張の実行環境をメンテナンスします。漫画ソースの提供、同梱、ホスティング、推奨は行いません。利用者自身が適法な拡張を設定する必要があります。内容と利用可否は各拡張とサービスに依存します。
@@ -101,7 +107,7 @@ Venera 互換の JavaScript 拡張、ローカル読書、検索、カテゴリ�
 
 - **章をまたぐウォーターフォール読書（TV 以外のデフォルト）：** 章の終わりに近づくと次の章を自動で読み込み、そのまま読書を続けられます。読み込み済みの前の章にも戻れます。実際に読んでいる位置を進捗として記録します。
 - **Android TV・TV ボックス：** 横向きのランチャー、リモコンの方向キー操作、見やすいフォーカス表示を備えた専用パッケージです。単ページの省メモリー読書がデフォルトで、モバイル版と共存できます。
-- **横長の見開きを縦に分割：** スマートフォンで見開きが小さくなる場合は、縦方向の連続・ウォーターフォールモードで見開き分割を有効にすると、左右を上下に並べて表示できます。読む方向に合わせて順序も入れ替えられます。
+- 縦方向の連続モードやウォーターフォールで **「見開きページを分割」** を有効にすると、左右のページを縦に並べて読めます。標準では右ページが上です。順番を入れ替えて左ページから読むこともできます。
 - **夜間の調光：** システムの明るさを変更せず、読書画面内の漫画画像を暗くできます。
 - **電子ペーパーのリフレッシュ：** ギャラリーモードでは指定したページ送り間隔で画面を点滅させ、残像を軽減できます。間隔と点滅方法を調整できます。
 - **使いやすい詳細ページ：** ダウンロードと読む・続行ボタンを見つけやすくし、章の進捗と更新状態を表示します。最後に選んだ章の並び順も記憶します。
@@ -119,7 +125,7 @@ Venera 互換の JavaScript 拡張、ローカル読書、検索、カテゴリ�
 ### 2.4 基本機能
 
 - **拡張可能なソース：** JavaScript で検索、横断検索、見つけるページ、カテゴリー、ランキング、タグ翻訳を提供できます。
-- **柔軟な読書：** ギャラリーでのページ送り、章内スクロール、拡大、複数画像表示に対応します。タッチ、キーボード、モバイル端末の音量ボタンで操作できます。
+- **読書モードと操作**　ギャラリーでのページ送り、章内スクロール、拡大、複数画像表示に対応します。タッチやキーボードで操作でき、Android では音量ボタンでもページをめくれます。
 - **お気に入りとオフライン利用：** ローカル・オンラインのお気に入り、履歴、保存画像、ダウンロードキューを利用できます。ダウンロードした章はオフラインで読めます。
 - **ソースによる交流機能：** 拡張が対応していれば、アカウント、Cookie、コメントと返信、いいね、評価を利用できます。
 - **複数端末：** WebDAV のアプリデータ同期、インポート・エクスポート、スクリプト向けの[ヘッドレスコマンド](doc/user/headless.en.md)に対応します。
@@ -237,9 +243,9 @@ Linux パッケージは Ubuntu 22.04 でビルドしており、glibc 2.35 以�
 - **先読み：** 「設定 → 読書」で先読みする画像数を調整すると、次の画像を準備して待ち時間を減らせます。画像数を増やすと通信量とメモリー使用量も増えます。
 - **続きから読む：** 章とページを保存し、ウォーターフォールでは実際に読んでいる章を記録します。詳細ページの昇順・降順は一覧の表示順だけを変えます。
 - **個別の読書設定：** 端末ごと、または漫画ごとの設定を有効にすると、毎回調整する必要がなくなります。
-- 読書メニューのツールバーでメニューをロックし、画面端の小さな鍵で解除できます。ロック中もページ送り、スクロール、拡大を使えます。縦方向の連続・ウォーターフォールには「左右の白い余白を切り取る」設定があり、初期状態ではオフです。切り取りは画面表示にのみ反映されます。[左右の余白と切り取り](doc/user/reader_width.en.md)（英語）を参照してください。
+- 読書メニューのツールバーでロックし、小さな鍵をタップして解除できます。鍵を長押しして移動すると上下左右の端に吸着し、縦向きと横向きの位置を別々に記憶します。操作していないときは背景が薄くなり、読書設定から位置を選ぶこともできます。ロック中もページ送り、スクロール、拡大を使えます。[メニューロック](doc/user/reader_menu_lock.en.md)（英語）を参照してください。縦方向の連続・ウォーターフォールには「左右の白い余白を切り取る」設定があり、初期状態ではオフです。切り取りは画面表示にのみ反映されます。[左右の余白と切り取り](doc/user/reader_width.en.md)（英語）を参照してください。
 
-| 単ページ表示 | 見開き分割表示 |
+| 分割前の見開き | 分割して縦に並べたページ |
 |---|---|
 | <a href="https://git-pictures.cyrilworkshop.dpdns.org/veneranext/Single%20Page%20View.jpg"><img src="https://git-pictures.cyrilworkshop.dpdns.org/veneranext/Single%20Page%20View.jpg" alt="分割前の横長ページ" width="100%" /></a> | <a href="https://git-pictures.cyrilworkshop.dpdns.org/veneranext/Double%20Page%20View.jpg"><img src="https://git-pictures.cyrilworkshop.dpdns.org/veneranext/Double%20Page%20View.jpg" alt="見開き分割を有効にした同じページ" width="100%" /></a> |
 
@@ -395,11 +401,12 @@ CBZ のエクスポート、スキャンによるダウンロードの復元、�
 <a id="sponsors"></a>
 ## 11. スポンサー
 
-VeneraNext は無料のオープンソースプロジェクトで、皆さまからの任意の寄付が継続的なメンテナンスの支えになります。[愛発電では月額30元のプラン](https://ifdian.net/a/cyril/plan)をおすすめします。
+[![Ko-fi で VeneraNext を支援](https://img.shields.io/badge/Ko--fi-支援-FF5E5B?style=for-the-badge&logo=kofi&logoColor=white)](https://ko-fi.com/cyrilpeng)
+[![愛発電で VeneraNext を支援](https://img.shields.io/badge/Afdian-Sponsor-ff69b4?style=for-the-badge)](https://ifdian.net/a/cyril)
 
-月額30元のプランで支援している間、愛発電のニックネームがアプリと GitHub の「現在のスポンサー」に掲載されます。月額10元のプランには専用の一覧があります。掲載の取り下げを希望する場合は、メンテナーにご連絡ください。
+VeneraNext は無料のオープンソースプロジェクトで、皆さまからの任意の寄付が継続的なメンテナンスの支えになります。
 
-スポンサー一覧と表示方針は [SPONSORS.md](SPONSORS.md)（中国語）を参照してください。
+[個別・共同の謝辞](https://cyrilpeng.github.io/Venera-Next/sponsors/) · [謝辞の表示ルール](SPONSORS.md)（中国語）
 
 ---
 

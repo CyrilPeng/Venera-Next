@@ -1,6 +1,7 @@
 import 'package:crypto/crypto.dart';
 import 'package:dio/dio.dart';
 import 'package:venera_next/features/sync/comic_archive_batch.dart';
+import 'package:venera_next/features/sync/comic_archive_diagnostics.dart';
 import 'package:venera_next/foundation/app.dart';
 import 'package:venera_next/foundation/log_redaction.dart';
 import 'package:venera_next/foundation/persistence_failure.dart';
@@ -101,6 +102,17 @@ class BackupFile {
   int get hashCode => Object.hash(name, size, modified);
 }
 
+/// A successful listing and its original account/directory. Credentials stay
+/// private and in memory; callers can pass this context back before an action.
+class ComicArchiveListing {
+  ComicArchiveListing._(List<BackupFile> files, this.loadedAt, this._config)
+    : files = List.unmodifiable(files);
+
+  final List<BackupFile> files;
+  final DateTime loadedAt;
+  final BackupConfig _config;
+}
+
 /// Abstraction over WebDAV operations to keep backup logic testable.
 abstract class ComicBackupWebDavOps {
   Future<void> test(BackupConfig config);
@@ -135,9 +147,20 @@ class WebDavComicBackupOps implements ComicBackupWebDavOps {
 
   Future<T> _request<T>(
     BackupConfig config,
-    Future<T> Function(Client client) action,
-  ) async {
-    final client = _createClient(config);
+    Future<T> Function(Client client) action, {
+    ComicArchiveListingDiagnostics? diagnostics,
+  }) async {
+    late Client client;
+    try {
+      client = _createClient(config);
+      if (diagnostics != null) {
+        diagnostics.clientReady();
+        client.c.interceptors.add(diagnostics);
+      }
+    } catch (_) {
+      diagnostics?.finish(success: false);
+      rethrow;
+    }
     Object? cause;
     StackTrace? stack;
     try {
@@ -149,7 +172,14 @@ class WebDavComicBackupOps implements ComicBackupWebDavOps {
     } finally {
       // A failed SDK Future can precede native completion. Keep files borrowed
       // by this operation until its own client has actually finished releasing.
-      await closeWebDavClient(client, cause: cause, stackTrace: stack);
+      diagnostics?.beginCleanup();
+      try {
+        await closeWebDavClient(client, cause: cause, stackTrace: stack);
+      } catch (_) {
+        diagnostics?.finish(success: false);
+        rethrow;
+      }
+      diagnostics?.finish(success: cause == null);
     }
   }
 
@@ -159,20 +189,25 @@ class WebDavComicBackupOps implements ComicBackupWebDavOps {
   });
 
   @override
-  Future<List<BackupFile>> list(BackupConfig config) =>
-      _request(config, (client) async {
-        final entries = await client.readDir(config.remotePath);
-        return entries
-            .where((entry) => entry.isDir != true && entry.name != null)
-            .map(
-              (entry) => BackupFile(
-                name: entry.name!,
-                size: entry.size ?? 0,
-                modified: entry.mTime ?? DateTime.fromMillisecondsSinceEpoch(0),
-              ),
-            )
-            .toList();
-      });
+  Future<List<BackupFile>> list(BackupConfig config) {
+    final diagnostics = ComicArchiveListingDiagnostics();
+    return _request(config, (client) async {
+      final entries = await client.readDir(config.remotePath);
+      diagnostics.directoryReady();
+      final files = entries
+          .where((entry) => entry.isDir != true && entry.name != null)
+          .map(
+            (entry) => BackupFile(
+              name: entry.name!,
+              size: entry.size ?? 0,
+              modified: entry.mTime ?? DateTime.fromMillisecondsSinceEpoch(0),
+            ),
+          )
+          .toList();
+      diagnostics.mappingReady(files.length);
+      return files;
+    }, diagnostics: diagnostics);
+  }
 
   @override
   Future<bool> exists(BackupConfig config, String remotePath) =>
@@ -279,11 +314,13 @@ class ComicBackupManager {
         importComic =
         CBZ.import,
     Future<void> Function(LocalComic comic)? registerImportedComic,
+    DateTime Function() now = DateTime.now,
   }) : _operations = operations ?? WebDavComicBackupOps(),
        _readConfig = readConfig,
        _exportComic = exportComic,
        _importComic = importComic,
-       _registerImportedComic = registerImportedComic;
+       _registerImportedComic = registerImportedComic,
+       _now = now;
 
   static final instance = ComicBackupManager();
 
@@ -296,6 +333,59 @@ class ComicBackupManager {
   })
   _importComic;
   final Future<void> Function(LocalComic comic)? _registerImportedComic;
+  final DateTime Function() _now;
+  static const _listingLifetime = Duration(minutes: 2);
+  static const _maximumCachedFiles = 10000;
+  BackupConfig? _listingConfig;
+  Object _listingGeneration = Object();
+  ComicArchiveListing? _cachedListing;
+  Future<Res<ComicArchiveListing>>? _loadingListing;
+
+  static bool _sameListingConfig(BackupConfig first, BackupConfig second) =>
+      first.url == second.url &&
+      first.user == second.user &&
+      first.pass == second.pass &&
+      first.remotePath == second.remotePath;
+
+  BackupConfig _captureListingConfig() {
+    final config = _readConfig();
+    final previous = _listingConfig;
+    if (previous == null || !_sameListingConfig(previous, config)) {
+      _listingConfig = config;
+      _clearListing();
+    }
+    return config;
+  }
+
+  void _clearListing() {
+    _listingGeneration = Object();
+    _cachedListing = null;
+    _loadingListing = null;
+  }
+
+  void _invalidateListing(BackupConfig config) {
+    final current = _listingConfig;
+    if (current != null && _sameListingConfig(current, config)) {
+      _clearListing();
+    }
+  }
+
+  ComicArchiveListing? cachedListing() {
+    final config = _captureListingConfig();
+    final listing = _cachedListing;
+    if (!config.isValid || listing == null) return null;
+    final age = _now().difference(listing.loadedAt);
+    if (age.isNegative || age >= _listingLifetime) {
+      _cachedListing = null;
+      return null;
+    }
+    return listing;
+  }
+
+  bool isListingCurrent(ComicArchiveListing listing) {
+    final config = _captureListingConfig();
+    return config.isValid && _sameListingConfig(config, listing._config);
+  }
 
   Future<Res<bool>> testConnection(BackupConfig config) async {
     if (!config.isValid) {
@@ -310,18 +400,51 @@ class ComicBackupManager {
   }
 
   Future<Res<List<BackupFile>>> listBackups() async {
-    final config = _readConfig();
+    final result = await refreshListing();
+    if (result.error) return Res.fromErrorRes(result);
+    return Res(result.data.files);
+  }
+
+  /// Always requests fresh data, joining an already running read for the same
+  /// configuration. Expired or invalidated completions cannot replace a cache.
+  Future<Res<ComicArchiveListing>> refreshListing() {
+    final config = _captureListingConfig();
     if (!config.isValid) {
-      return const Res.error('Invalid WebDAV archive configuration');
+      return Future.value(
+        const Res.error('Invalid WebDAV archive configuration'),
+      );
     }
+    final loading = _loadingListing;
+    if (loading != null) return loading;
+    final generation = _listingGeneration;
+    late final Future<Res<ComicArchiveListing>> request;
+    request = _fetchListing(config, generation).then((result) {
+      if (identical(_loadingListing, request)) _loadingListing = null;
+      return result;
+    });
+    _loadingListing = request;
+    return request;
+  }
+
+  Future<Res<ComicArchiveListing>> _fetchListing(
+    BackupConfig config,
+    Object generation,
+  ) async {
     try {
       final files = await _operations.list(config);
+      final current = _captureListingConfig();
+      if (!identical(generation, _listingGeneration) ||
+          !_sameListingConfig(config, current)) {
+        return const Res.error('Archive list changed. Please refresh.');
+      }
       final cbzFiles =
           files
               .where((file) => file.name.toLowerCase().endsWith('.cbz'))
               .toList()
             ..sort((a, b) => b.modified.compareTo(a.modified));
-      return Res(cbzFiles);
+      final listing = ComicArchiveListing._(cbzFiles, _now(), config);
+      _cachedListing = cbzFiles.length <= _maximumCachedFiles ? listing : null;
+      return Res(listing);
     } catch (error, stack) {
       return Res.fromException(error, stack);
     }
@@ -412,7 +535,12 @@ class ComicBackupManager {
           if (cancelled()) return ArchiveItemState.cancelled;
           uploadedDigests[index] = await sha256.bind(local.openRead()).first;
           if (cancelled()) return ArchiveItemState.cancelled;
-          await _operations.uploadFile(config, local.path, remotePath);
+          _invalidateListing(config);
+          try {
+            await _operations.uploadFile(config, local.path, remotePath);
+          } finally {
+            _invalidateListing(config);
+          }
           remoteNames?.add(item.fileName);
           return ArchiveItemState.success;
         } finally {
@@ -436,9 +564,13 @@ class ComicBackupManager {
     }
   }
 
-  ComicArchiveBatch createRestoreBatch(List<BackupFile> files) {
+  ComicArchiveBatch createRestoreBatch(
+    List<BackupFile> files, {
+    ComicArchiveListing? listing,
+  }) {
     final targets = List<BackupFile>.of(files);
-    final config = _readConfig();
+    final listingAccepted = listing == null || isListingCurrent(listing);
+    final config = listing?._config ?? _readConfig();
     final cachePath = App.cachePath;
     Future<void> Function(LocalComic)? register = _registerImportedComic;
     return ComicArchiveBatch(
@@ -448,9 +580,15 @@ class ComicBackupManager {
       ],
       errorText: (error) => _safeError(error, config),
       retryAllowed: (error) =>
-          error is! PersistenceFailure ||
-          error.commitState == PersistenceCommitState.notCommitted,
+          listingAccepted &&
+          (error is! PersistenceFailure ||
+              error.commitState == PersistenceCommitState.notCommitted),
       action: (index, retry, cancelled) async {
+        if (!listingAccepted) {
+          throw const ArchiveTransferFailure(
+            'WebDAV archive configuration changed. Please refresh.',
+          );
+        }
         if (!config.isValid) {
           throw const ArchiveTransferFailure(
             'Invalid WebDAV archive configuration',
@@ -520,16 +658,27 @@ class ComicBackupManager {
     return (comic) => manager.add(comic, manager.findValidId(comic.comicType));
   }
 
-  Future<Res<bool>> deleteBackup(BackupFile file) async {
+  Future<Res<bool>> deleteBackup(
+    BackupFile file, {
+    ComicArchiveListing? listing,
+  }) async {
     final config = _readConfig();
+    if (listing != null && !_sameListingConfig(config, listing._config)) {
+      return const Res.error(
+        'WebDAV archive configuration changed. Please refresh.',
+      );
+    }
     if (!config.isValid) {
       return const Res.error('Invalid WebDAV archive configuration');
     }
+    _invalidateListing(config);
     try {
       await _operations.deleteFile(config, config.remoteFilePath(file.name));
       return const Res(true);
     } catch (error, stack) {
       return Res.fromException(error, stack);
+    } finally {
+      _invalidateListing(config);
     }
   }
 

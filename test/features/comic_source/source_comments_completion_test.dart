@@ -6,6 +6,7 @@ import 'package:venera_next/features/comic_source/models.dart';
 import 'package:venera_next/features/comic_source/source_comments_parser.dart';
 import 'package:venera_next/features/comic_source/source_parser_context.dart';
 import 'package:venera_next/foundation/app.dart';
+import 'package:venera_next/foundation/comment_body.dart';
 import 'package:venera_next/foundation/js_engine.dart';
 import 'package:venera_next/foundation/log.dart';
 import 'package:venera_next/foundation/res.dart';
@@ -77,6 +78,57 @@ void main() {
             expect(result.data.single.userName, 'book');
             expect(result.data.single.content, 'chapter');
             expect(result.data.single.score, 2);
+            expect(engine.debugOwnedReferenceCount, 0);
+          },
+        );
+
+        for (final asynchronous in [false, true]) {
+          test(
+            'structured comments detach their blocks and release nested aliases; async=$asynchronous',
+            () async {
+              final data =
+                  '''{comments: [new Comment({id: replyTo, userName: id,
+              content: [
+                {type: "text", text: "Before", extra},
+                {type: "image", url: "https://example.test/comment.png", extra},
+                {type: "text", text: "After"},
+                {type: "spoiler", children: [{type: "text", text: "Hidden", extra}]}
+              ]})], maxPage: 3, unused: [extra, {alias: extra}]}''';
+              install(
+                'const extra = () => 42; return ${asynchronous ? 'Promise.resolve($data)' : data};',
+              );
+              final result = await load();
+              expect(result.error, false);
+              expect(result.subData, 3);
+              final body = result.data.single.body;
+              expect(body.isStructured, true);
+              expect(body.blocks, hasLength(4));
+              expect(
+                (body.blocks[1] as CommentImageBlock).url,
+                'https://example.test/comment.png',
+              );
+              expect(
+                (body.blocks.last as CommentSpoilerBlock).children,
+                hasLength(1),
+              );
+              expect(result.data.single.content, contains('Hidden'));
+              expect(engine.debugOwnedReferenceCount, 0);
+            },
+          );
+        }
+
+        test(
+          'invalid structured blocks release the full borrowed result graph',
+          () async {
+            install('''
+            const extra = () => 42;
+            return {comments: [{userName: id, content: [
+              {type: "spoiler", children: [{type: "text", text: extra, alias: extra}]}
+            ]}], unused: [extra, {alias: extra}]};
+          ''');
+            final result = await load();
+            expect(result.error, true);
+            expect(result.failure, isNotNull);
             expect(engine.debugOwnedReferenceCount, 0);
           },
         );

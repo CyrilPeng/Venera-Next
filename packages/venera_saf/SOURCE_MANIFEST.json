@@ -25,10 +25,16 @@
       "local_sha256": "343d5be1ac17cdd45d1a2f2ddc616c509290e655869125a9422a96d88aa66066"
     },
     {
+      "path": "android/src/main/kotlin/com/cyrilpeng/venera_saf/SafDirectoryIndexCache.kt",
+      "origin": "project",
+      "sha256": "7a8f223403dd2c0bc19d0f72b2e5b1156ec9cfd68c1f38301ed366dcbbd7f7c1",
+      "local_sha256": "7a8f223403dd2c0bc19d0f72b2e5b1156ec9cfd68c1f38301ed366dcbbd7f7c1"
+    },
+    {
       "path": "android/src/main/kotlin/com/cyrilpeng/venera_saf/SafDocuments.kt",
       "origin": "project",
-      "sha256": "bd808f2d5b06b2e2d3dbaabbc0558fd07309ba2b43dbcb7111902442b9accbac",
-      "local_sha256": "bd808f2d5b06b2e2d3dbaabbc0558fd07309ba2b43dbcb7111902442b9accbac"
+      "sha256": "3becb3751923f18c425e88d0062ba7e4b48a4264a934150f0dfb9cd94413d69a",
+      "local_sha256": "3becb3751923f18c425e88d0062ba7e4b48a4264a934150f0dfb9cd94413d69a"
     },
     {
       "path": "android/src/main/kotlin/com/cyrilpeng/venera_saf/VeneraSafPlugin.kt",
@@ -37,10 +43,16 @@
       "local_sha256": "54fd482c8d1bf41421d3717e580a435d6b3e5bd17b520291bfe3c569e6c6105e"
     },
     {
+      "path": "lib/paths.dart",
+      "origin": "project",
+      "sha256": "7d91e5172c5f60e1a52e971fd8eb1feefce7f95290029b1a0190e98b5a0c5fec",
+      "local_sha256": "7d91e5172c5f60e1a52e971fd8eb1feefce7f95290029b1a0190e98b5a0c5fec"
+    },
+    {
       "path": "lib/src/backend.dart",
       "origin": "project",
-      "sha256": "ee11a1c0d0dc406dd51ff4bf576b3d0ffa8d31606a5a758f7083cc7b6226c049",
-      "local_sha256": "ee11a1c0d0dc406dd51ff4bf576b3d0ffa8d31606a5a758f7083cc7b6226c049"
+      "sha256": "af83ec7b67cd927a822112183b3e199f89694f7fb7d3e69c4cc9bb9186fd719b",
+      "local_sha256": "af83ec7b67cd927a822112183b3e199f89694f7fb7d3e69c4cc9bb9186fd719b"
     },
     {
       "path": "lib/src/entities.dart",
@@ -75,8 +87,8 @@
     {
       "path": "lib/venera_saf.dart",
       "origin": "project",
-      "sha256": "31d95d620cf3d5143a2680640055a3901982d56f2b43d9229d7b8423aac2d4a8",
-      "local_sha256": "31d95d620cf3d5143a2680640055a3901982d56f2b43d9229d7b8423aac2d4a8"
+      "sha256": "6fb447dcfa650d711670387943fa270a9c7c96e7cfa31f0908863fb6fa9082ce",
+      "local_sha256": "6fb447dcfa650d711670387943fa270a9c7c96e7cfa31f0908863fb6fa9082ce"
     },
     {
       "path": "LICENSE",
@@ -87,8 +99,8 @@
     {
       "path": "LOCAL_PATCHES.md",
       "origin": "project",
-      "sha256": "86fc8fcd30c62d8b8d659a6c99d0a57d616ee5784b58f3549a60fd28041c435c",
-      "local_sha256": "86fc8fcd30c62d8b8d659a6c99d0a57d616ee5784b58f3549a60fd28041c435c"
+      "sha256": "16a9cfbe7a1a57f500a87737bccd384b41a2898167fc4a71cd94531f095e08cc",
+      "local_sha256": "16a9cfbe7a1a57f500a87737bccd384b41a2898167fc4a71cd94531f095e08cc"
     },
     {
       "path": "notices/VENERA_SAF_NOTICES.txt",

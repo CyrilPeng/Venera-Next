@@ -8,6 +8,8 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:venera_next/components/message.dart';
 import 'package:venera_next/components/navigation_bar.dart';
+import 'package:venera_next/features/comic_source/comic_source_api.dart'
+    show ComicSourceManager, LoadComicFunc, configureComicSourceRegistry;
 import 'package:venera_next/features/comic_source/models.dart';
 import 'package:venera_next/features/comic_widgets/comic_widgets.dart';
 import 'package:venera_next/features/history/history_summary.dart';
@@ -29,9 +31,20 @@ import 'package:venera_next/routing/app_navigation.dart';
 import 'package:venera_next/foundation/appdata.dart';
 import 'package:venera_next/foundation/comic_type.dart';
 import 'package:venera_next/foundation/image_work.dart';
+import 'package:venera_next/foundation/res.dart';
 import 'package:venera_next/network/request_scope.dart';
 
 import 'support/reader_integration_fixture.dart';
+
+class _ReaderMetadataSource extends ReaderFixturePagesSource {
+  _ReaderMetadataSource(this.loadDetails)
+    : super((_, _) async => const Res(<String>[]));
+
+  final LoadComicFunc loadDetails;
+
+  @override
+  LoadComicFunc get loadComicInfo => loadDetails;
+}
 
 Future<void> _expectOpaqueSurface(WidgetTester tester, GlobalKey key) =>
     tester.runAsync(() async {
@@ -59,9 +72,227 @@ Future<void> _expectOpaqueSurface(WidgetTester tester, GlobalKey key) =>
 void main() {
   setUpReaderIntegration();
 
-  for (final previouslyRead in [false, true]) {
+  for (final mode in [
+    ReaderMode.galleryLeftToRight,
+    ReaderMode.waterfallTopToBottom,
+  ]) {
+    for (final failure in ['pending', 'argument', 'empty']) {
+      testWidgets('chapter $failure retains an exit in ${mode.key}', (
+        tester,
+      ) async {
+        final fixture = await ReaderIntegrationFixture.create(tester);
+        final manager = ComicSourceManager();
+        final started = Completer<void>();
+        RequestScope? request;
+        var cancellations = 0;
+        var calls = 0;
+        final source = ReaderFixturePagesSource((_, _) async {
+          calls++;
+          if (!started.isCompleted) started.complete();
+          if (failure == 'argument') throw ArgumentError(1);
+          if (failure == 'pending') {
+            request = RequestScope.current!;
+            await request!.whenCancelled;
+            cancellations++;
+          }
+          return const Res(<String>[]);
+        });
+        configureComicSourceRegistry(
+          all: manager.all,
+          find: (key) => key == 'replacement' ? source : manager.find(key),
+          fromIntKey: (key) => key == 42 ? source : manager.fromIntKey(key),
+          isEmpty: () => false,
+        );
+        try {
+          appdata.settings['readerMode'] = mode.key;
+          await fixture.mount(
+            tester,
+            pushed: true,
+            firstFrameOnly: true,
+            withWindow: false,
+            comicType: const ReaderFixtureOtherComicType(),
+          );
+          await pumpReaderUntil(tester, () => started.isCompleted);
+          await tester.pump(const Duration(milliseconds: 350));
+          final reader = fixture.readerKey.currentState!;
+          final back = find.byKey(const ValueKey('reader-preparation-back'));
+          expect(back.hitTestable(), findsOneWidget);
+          expect(tester.getSize(back), const Size(48, 48));
+          expect(reader.imageViewController, isNull);
+
+          if (failure == 'pending') {
+            expect(reader.isLoading, isTrue);
+            await tester.tapAt(tester.getCenter(find.byType(ReaderImagesHost)));
+            await tester.pump(const Duration(milliseconds: 250));
+            expect(reader.scaffoldKey.currentState!.isOpen, isTrue);
+            await tester.tapAt(tester.getCenter(find.byType(ReaderImagesHost)));
+            await tester.pump(const Duration(milliseconds: 250));
+            expect(reader.scaffoldKey.currentState!.isOpen, isFalse);
+          } else {
+            final message = failure == 'empty'
+                ? 'This chapter has no images'
+                : ArgumentError(1).toString();
+            expect(find.text(message), findsOneWidget);
+            expect(find.text('Retry'), findsOneWidget);
+            expect(find.text('Export logs'), findsOneWidget);
+          }
+
+          await tester.tap(back.hitTestable());
+          await pumpReaderUntil(
+            tester,
+            () => fixture.readerKey.currentState == null,
+          );
+          await pumpReaderUntil(tester, () => fixture.notifications == 1);
+          expect(find.text('Library home'), findsOneWidget);
+          expect(calls, 1);
+          expect(cancellations, failure == 'pending' ? 1 : 0);
+          expect(tester.takeException(), isNull);
+        } finally {
+          request?.cancel();
+          await fixture.dispose(tester);
+          configureComicSourceRegistry(
+            all: manager.all,
+            find: manager.find,
+            fromIntKey: manager.fromIntKey,
+            isEmpty: () => manager.isEmpty,
+          );
+        }
+      });
+    }
+  }
+
+  for (final keyboard in [false, true]) {
+    testWidgets('metadata loading can exit; keyboard=$keyboard', (
+      tester,
+    ) async {
+      final fixture = await ReaderIntegrationFixture.create(tester);
+      final history = HistoryManager();
+      await tester.runAsync(history.init);
+      final manager = ComicSourceManager();
+      final started = Completer<void>();
+      final response = Completer<Res<ComicDetails>>();
+      RequestScope? request;
+      final source = _ReaderMetadataSource((_) {
+        request = RequestScope.current!;
+        started.complete();
+        return response.future;
+      });
+      configureComicSourceRegistry(
+        all: manager.all,
+        find: (key) => key == 'replacement' ? source : manager.find(key),
+        fromIntKey: (key) => key == 42 ? source : manager.fromIntKey(key),
+        isEmpty: () => false,
+      );
+      try {
+        await fixture.mount(
+          tester,
+          pushed: true,
+          firstFrameOnly: true,
+          withWindow: false,
+          entryBuilder: () => ReaderSessionScope(
+            onClosed: () => fixture.notifications++,
+            child: const ReaderWithLoading(
+              id: 'book',
+              sourceKey: 'replacement',
+            ),
+          ),
+        );
+        await pumpReaderUntil(tester, () => started.isCompleted);
+        await tester.pump(const Duration(milliseconds: 350));
+        expect(find.byType(Reader), findsNothing);
+        if (keyboard) {
+          await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+        } else {
+          await tester.tap(
+            find.byKey(const ValueKey('reader-preparation-back')),
+          );
+        }
+        await pumpReaderUntil(tester, () => request!.isCancelled);
+        await tester.pumpAndSettle();
+        expect(find.byType(ReaderWithLoading), findsNothing);
+        expect(find.text('Library home'), findsOneWidget);
+
+        response.complete(const Res.error('late metadata failure'));
+        await tester.pump(const Duration(milliseconds: 350));
+        expect(find.byType(Reader), findsNothing);
+        expect(find.text('late metadata failure'), findsNothing);
+        expect(fixture.notifications, 0);
+        expect(tester.takeException(), isNull);
+      } finally {
+        if (!response.isCompleted) {
+          response.complete(const Res.error('fixture cleanup'));
+        }
+        history.close();
+        await fixture.dispose(tester);
+        configureComicSourceRegistry(
+          all: manager.all,
+          find: manager.find,
+          fromIntKey: manager.fromIntKey,
+          isEmpty: () => manager.isEmpty,
+        );
+      }
+    });
+  }
+
+  testWidgets('short reader error keeps its exit and scrolls at large text', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(375, 240));
+    final fixture = await ReaderIntegrationFixture.create(tester);
+    final manager = ComicSourceManager();
+    final source = ReaderFixturePagesSource((_, _) async {
+      throw ArgumentError(1);
+    });
+    configureComicSourceRegistry(
+      all: manager.all,
+      find: (key) => key == 'replacement' ? source : manager.find(key),
+      fromIntKey: (key) => key == 42 ? source : manager.fromIntKey(key),
+      isEmpty: () => false,
+    );
+    try {
+      await fixture.mount(
+        tester,
+        pushed: true,
+        expectContent: false,
+        withWindow: false,
+        textScale: 2,
+        comicType: const ReaderFixtureOtherComicType(),
+      );
+      await pumpReaderUntil(
+        tester,
+        () => find.text(ArgumentError(1).toString()).evaluate().isNotEmpty,
+      );
+      await tester.pump(const Duration(milliseconds: 350));
+      final back = find.byKey(const ValueKey('reader-preparation-back'));
+      expect(back.hitTestable(), findsOneWidget);
+      expect(find.byType(SingleChildScrollView), findsOneWidget);
+      expect(tester.takeException(), isNull);
+      await tester.tap(back);
+      await pumpReaderUntil(
+        tester,
+        () => fixture.readerKey.currentState == null,
+      );
+      expect(find.text('Library home'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    } finally {
+      await fixture.dispose(tester);
+      await tester.binding.setSurfaceSize(null);
+      configureComicSourceRegistry(
+        all: manager.all,
+        find: manager.find,
+        fromIntKey: manager.fromIntKey,
+        isEmpty: () => manager.isEmpty,
+      );
+    }
+  });
+
+  for (final (entry, previouslyRead) in [
+    ('local', false),
+    ('local', true),
+    ('history', true),
+  ]) {
     testWidgets(
-      'home local cover opens only the root reader and returns without a flight: read=$previouslyRead',
+      'home $entry cover opens the imported comic without a flight: read=$previouslyRead',
       (tester) async {
         await tester.binding.setSurfaceSize(const Size(375, 812));
         addTearDown(() => tester.binding.setSurfaceSize(null));
@@ -132,8 +363,14 @@ void main() {
               .toList();
           expect(tags.toSet(), hasLength(tags.length));
           final localCover = find.descendant(
-            of: find.byType(LocalComicsSummary),
+            of: find.byType(
+              entry == 'history' ? HistorySummary : LocalComicsSummary,
+            ),
             matching: covers,
+          );
+          expect(
+            find.descendant(of: localCover, matching: find.byType(Hero)),
+            findsNothing,
           );
           await tester.tap(localCover);
           expect(
@@ -180,6 +417,76 @@ void main() {
         }
       },
     );
+  }
+
+  for (final mode in [
+    ReaderMode.galleryLeftToRight,
+    ReaderMode.waterfallTopToBottom,
+  ]) {
+    testWidgets('empty chapter reports an error and can retry in ${mode.key}', (
+      tester,
+    ) async {
+      final fixture = await ReaderIntegrationFixture.create(tester);
+      var requests = 0;
+      final path = '${fixture.directory.path}/comics/book/one/1.png';
+      final source = ReaderFixturePagesSource((_, _) async {
+        requests++;
+        return Res(requests == 1 ? <String>[] : ['file://$path']);
+      });
+      const type = ReaderFixtureOtherComicType();
+      final manager = ComicSourceManager();
+      configureComicSourceRegistry(
+        all: manager.all,
+        find: (key) => key == type.sourceKey ? source : manager.find(key),
+        fromIntKey: (key) =>
+            key == type.value ? source : manager.fromIntKey(key),
+        isEmpty: () => false,
+      );
+      try {
+        appdata.settings['readerMode'] = mode.key;
+        appdata.settings['showPageNumberInReader'] = true;
+        await fixture.mount(
+          tester,
+          pushed: false,
+          comicType: type,
+          expectContent: false,
+        );
+        await pumpReaderUntil(
+          tester,
+          () => find.text('This chapter has no images').evaluate().isNotEmpty,
+        );
+        final progress = tester.widget<ReaderBottomBar>(
+          find.byType(ReaderBottomBar),
+        );
+        expect(progress.label, isNull);
+        expect(progress.maxPage, 0);
+        expect(find.byType(ReaderProgressSlider), findsNothing);
+        expect(tester.takeException(), isNull);
+
+        await tester.tap(find.text('Retry'));
+        await pumpReaderUntil(tester, () => requests == 2);
+        await pumpReaderUntil(
+          tester,
+          () => find.byType(ReaderProgressSlider).evaluate().isNotEmpty,
+        );
+        expect(find.text('This chapter has no images'), findsNothing);
+        expect(
+          tester
+              .widget<ReaderProgressSlider>(find.byType(ReaderProgressSlider))
+              .maxPage,
+          1,
+        );
+        expect(tester.takeException(), isNull);
+      } finally {
+        await fixture.dispose(tester);
+        configureComicSourceRegistry(
+          all: manager.all,
+          find: manager.find,
+          fromIntKey: manager.fromIntKey,
+          isEmpty: () => manager.isEmpty,
+        );
+      }
+    });
   }
 
   for (final brightness in Brightness.values) {

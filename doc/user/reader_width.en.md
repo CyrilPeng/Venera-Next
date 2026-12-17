@@ -23,10 +23,10 @@ In Continuous or Waterfall reading, right-clicking the blank side margins of a v
 
 ## Crop white side borders
 
-In vertical Continuous or Waterfall mode, enable Crop white side borders in reader settings. It is off by default. Detection removes continuous near-white empty columns on the left and right so content can use more width; the top and bottom remain intact. Side margins and the width limit can still be used together with cropping.
+In vertical Continuous or Waterfall mode, open **Crop white side borders** in the reader settings and choose **Manual** or **Off** for the current comic. Upgrading turns off any automatic cropping from earlier versions.
 
-The detector checks each complete column and retains a buffer. Any distinct text or image pixel limits cropping at that edge. Tiny margins, margins wider than one quarter per side, blank pages, animated images, and images beyond the detection memory budget retain their original display. Some borders will consequently remain. Double-page splitting keeps the original center and half-page order.
+In **Manual**, drag either edge on the original page preview or adjust its slider. Use the page arrows to check nearby images in the current chapter, then save the crop for this comic. Each page uses the saved percentages of its original width, up to 45% per side. **Restore full page** resets both edges. **Off** also displays the full page.
 
-JPEG compression artifacts, scan marks, and faint content can also limit cropping. A mark at the outermost edge can leave that side intact; a mark within a white margin limits cropping to the qualifying columns outside it. These differences between pages do not mean later pages skipped detection. The feature does not remove scan marks or ignore faint content.
+When the wider binding margin alternates between left and right, turn on **Swap crop sides every other page**. Adjust both sides on the current preview and check the next or previous original page before saving. The count starts at the first original image of each chapter. A split spread counts as one image.
 
-The image is displayed first; detection then runs in the background and updates its layout. Turn the option off to restore the complete display. Comic files, downloads, saved images, and exports retain their originals. The option follows global, device, and per-comic settings and their existing backup and synchronization rules.
+**Split dual pages** uses the spread's original midpoint and displays both halves at the same scale. The right page goes first by default. The reading settings can swap the order. Cropping works with side margins and the width limit. Downloads, saved images, and exports use the full original.

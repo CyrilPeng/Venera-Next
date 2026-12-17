@@ -15,11 +15,13 @@ class ComicCommentsPreview extends StatefulWidget {
     super.key,
     required this.comments,
     required this.showMore,
+    this.spoiler,
   });
 
   final List<Comment> comments;
 
   final void Function() showMore;
+  final CommentSpoilerOption? spoiler;
 
   @override
   State<ComicCommentsPreview> createState() => _ComicCommentsPreviewState();
@@ -98,7 +100,10 @@ class _ComicCommentsPreviewState extends State<ComicCommentsPreview> {
                     scrollDirection: Axis.horizontal,
                     itemCount: comments.length,
                     itemBuilder: (context, index) {
-                      return _CommentWidget(comment: comments[index]);
+                      return _CommentWidget(
+                        comment: comments[index],
+                        spoiler: widget.spoiler,
+                      );
                     },
                   ),
                 ),
@@ -121,9 +126,10 @@ class _ComicCommentsPreviewState extends State<ComicCommentsPreview> {
 }
 
 class _CommentWidget extends StatelessWidget {
-  const _CommentWidget({required this.comment});
+  const _CommentWidget({required this.comment, this.spoiler});
 
   final Comment comment;
+  final CommentSpoilerOption? spoiler;
 
   @override
   Widget build(BuildContext context) {
@@ -168,9 +174,11 @@ class _CommentWidget extends StatelessWidget {
           ),
           const SizedBox(height: 4),
           Expanded(
-            child: RichCommentContent(
-              text: comment.content,
+            child: CommentContent.source(
+              body: comment.body,
               showImages: false,
+              spoilerLabel: spoiler?.collapsedLabel,
+              expandedSpoilerLabel: spoiler?.expandedLabel,
             ).fixWidth(324),
           ),
           const SizedBox(height: 4),

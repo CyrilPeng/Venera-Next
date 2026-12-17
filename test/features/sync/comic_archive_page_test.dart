@@ -1,0 +1,252 @@
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:venera_next/features/sync/comic_archive_page.dart';
+import 'package:venera_next/features/sync/comic_backup.dart';
+import 'package:venera_next/foundation/app_language.dart';
+import 'package:venera_next/foundation/app_locale.dart';
+import 'package:venera_next/foundation/appdata.dart';
+import 'package:venera_next/foundation/context.dart';
+import 'package:venera_next/foundation/translations.dart';
+
+import '../../support/ui_regression_capture.dart';
+import 'support/comic_archive_fixture.dart';
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  setUpAll(AppTranslation.init);
+  setUpAll(loadUiRegressionFonts);
+  Object? oldLanguage;
+  final repaint = GlobalKey();
+  setUp(() {
+    oldLanguage = appdata.settings['language'];
+    appdata.settings['language'] = 'en-US';
+  });
+  tearDown(() => appdata.settings['language'] = oldLanguage);
+
+  Future<void> mount(
+    WidgetTester tester,
+    ComicBackupManager manager, {
+    Size size = const Size(375, 667),
+    double textScale = 1,
+    Brightness brightness = Brightness.light,
+  }) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = size;
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.view.resetPhysicalSize);
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: ThemeData(brightness: brightness, fontFamily: uiRegressionFont),
+        locale: appLocale,
+        supportedLocales: [
+          for (final language in AppLanguage.values) language.locale,
+        ],
+        localizationsDelegates: const [
+          GlobalMaterialLocalizations.delegate,
+          GlobalWidgetsLocalizations.delegate,
+          GlobalCupertinoLocalizations.delegate,
+        ],
+        builder: (context, child) => MediaQuery(
+          data: MediaQuery.of(context).copyWith(
+            textScaler: TextScaler.linear(textScale),
+            disableAnimations: true,
+          ),
+          child: child!,
+        ),
+        home: RepaintBoundary(
+          key: repaint,
+          child: ComicArchivePage(manager: manager),
+        ),
+      ),
+    );
+    await tester.pump();
+  }
+
+  testWidgets('a cached directory remains browsable during the fresh request', (
+    tester,
+  ) async {
+    final file = archiveFixtureFile('old.cbz');
+    final ops = ArchiveListingFakeOps()..files = [file];
+    final manager = ComicBackupManager(
+      operations: ops,
+      readConfig: archiveFixtureConfig,
+    );
+    await manager.refreshListing();
+    final fresh = Completer<List<BackupFile>>();
+    ops.onList = (_) => fresh.future;
+    await mount(tester, manager);
+    expect(find.text('old.cbz'), findsOneWidget);
+    expect(find.byType(LinearProgressIndicator), findsOneWidget);
+    await tester.tap(find.byType(CheckboxListTile));
+    await tester.pump();
+    expect(
+      tester.widget<CheckboxListTile>(find.byType(CheckboxListTile)).value,
+      isTrue,
+    );
+    fresh.complete([
+      archiveFixtureFile('old.cbz'),
+      archiveFixtureFile('new.cbz'),
+    ]);
+    await tester.pumpAndSettle();
+    expect(find.text('new.cbz'), findsOneWidget);
+    expect(
+      tester
+          .widgetList<CheckboxListTile>(find.byType(CheckboxListTile))
+          .where((tile) => tile.value == true),
+      hasLength(1),
+    );
+    expect(find.byType(LinearProgressIndicator), findsNothing);
+  });
+
+  testWidgets('changed file metadata removes the old selection', (
+    tester,
+  ) async {
+    final ops = ArchiveListingFakeOps()
+      ..files = [archiveFixtureFile('old.cbz')];
+    final manager = ComicBackupManager(
+      operations: ops,
+      readConfig: archiveFixtureConfig,
+    );
+    await manager.refreshListing();
+    final fresh = Completer<List<BackupFile>>();
+    ops.onList = (_) => fresh.future;
+    await mount(tester, manager);
+    await tester.tap(find.byType(CheckboxListTile));
+    await tester.pump();
+    fresh.complete([archiveFixtureFile('old.cbz', size: 200)]);
+    await tester.pumpAndSettle();
+    expect(
+      tester.widget<CheckboxListTile>(find.byType(CheckboxListTile)).value,
+      isFalse,
+    );
+    expect(find.text('Download and Import'.tl), findsNothing);
+  });
+
+  testWidgets(
+    'refreshing while delete confirmation is open cannot delete a changed target',
+    (tester) async {
+      final messages = <String>[];
+      registerShowMessageHandler((_, message) => messages.add(message));
+      addTearDown(() => registerShowMessageHandler((_, _) {}));
+      final ops = ArchiveListingFakeOps()
+        ..files = [archiveFixtureFile('old.cbz')];
+      final manager = ComicBackupManager(
+        operations: ops,
+        readConfig: archiveFixtureConfig,
+      );
+      await manager.refreshListing();
+      final fresh = Completer<List<BackupFile>>();
+      ops.onList = (_) => fresh.future;
+      await mount(tester, manager);
+      await tester.tap(find.byType(CheckboxListTile));
+      await tester.pump();
+      await tester.tap(find.text('Delete'.tl));
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(find.text('Delete selected archive files?'.tl), findsOneWidget);
+      fresh.complete([archiveFixtureFile('old.cbz', size: 200)]);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Confirm'.tl));
+      await tester.pumpAndSettle();
+      expect(ops.deleteCalls, 0);
+      expect(
+        messages,
+        contains(
+          'Selected archive files changed. Please select them again.'.tl,
+        ),
+      );
+    },
+  );
+
+  testWidgets('an empty successful cache stays distinguishable from loading', (
+    tester,
+  ) async {
+    final ops = ArchiveListingFakeOps();
+    final manager = ComicBackupManager(
+      operations: ops,
+      readConfig: archiveFixtureConfig,
+    );
+    await manager.refreshListing();
+    final fresh = Completer<List<BackupFile>>();
+    ops.onList = (_) => fresh.future;
+    await mount(tester, manager);
+    expect(find.text('No archive files'.tl), findsOneWidget);
+    fresh.completeError(StateError('offline'));
+    await tester.pumpAndSettle();
+    expect(find.text('No archive files'.tl), findsOneWidget);
+    expect(
+      find.text('Refresh failed. Showing the last loaded archive list.'.tl),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets(
+    'a late completion after leaving the page does not update disposed UI',
+    (tester) async {
+      final gate = Completer<List<BackupFile>>();
+      final ops = ArchiveListingFakeOps()..onList = (_) => gate.future;
+      final manager = ComicBackupManager(
+        operations: ops,
+        readConfig: archiveFixtureConfig,
+      );
+      await mount(tester, manager);
+      await tester.pumpWidget(const SizedBox());
+      gate.complete([archiveFixtureFile('new.cbz')]);
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      expect(manager.cachedListing()!.files.single.name, 'new.cbz');
+    },
+  );
+
+  for (final language in ['zh-CN', 'zh-TW', 'en-US', 'de-DE', 'ja-JP']) {
+    testWidgets(
+      'refresh failure retains data and supports large text: $language',
+      (tester) async {
+        appdata.settings['language'] = language;
+        final ops = ArchiveListingFakeOps()
+          ..files = [archiveFixtureFile('old.cbz')];
+        final manager = ComicBackupManager(
+          operations: ops,
+          readConfig: archiveFixtureConfig,
+        );
+        await manager.refreshListing();
+        ops.onList = (_) async => throw StateError('offline');
+        await mount(
+          tester,
+          manager,
+          size: language == 'ja-JP'
+              ? const Size(667, 375)
+              : const Size(375, 667),
+          textScale: 2,
+          brightness: language == 'zh-TW' || language == 'ja-JP'
+              ? Brightness.dark
+              : Brightness.light,
+        );
+        await tester.pumpAndSettle();
+        expect(
+          find.text('Refresh failed. Showing the last loaded archive list.'.tl),
+          findsOneWidget,
+        );
+        expect(tester.takeException(), isNull);
+        await captureUiRegression(
+          tester,
+          repaint,
+          'archive-cached-error-$language',
+        );
+        ops.onList = null;
+        ops.files = [archiveFixtureFile('new.cbz')];
+        await tester.ensureVisible(find.text('Retry'.tl));
+        await tester.tap(find.text('Retry'.tl));
+        await tester.pumpAndSettle();
+        expect(find.text('new.cbz'), findsOneWidget);
+        expect(find.text('old.cbz'), findsNothing);
+        expect(
+          find.text('Refresh failed. Showing the last loaded archive list.'.tl),
+          findsNothing,
+        );
+      },
+    );
+  }
+}

@@ -11,6 +11,7 @@
   ![License](https://img.shields.io/badge/License-GPL--3.0-10B981?style=flat-square)
   <br>
   [![Downloads](https://img.shields.io/github/downloads/CyrilPeng/venera-next/total?style=flat-square&color=2ea44f&logo=github)](https://tooomm.github.io/github-release-stats/?user=CyrilPeng&repo=venera-next)
+  [![VeneraNext auf Ko-fi unterstützen](https://img.shields.io/badge/Ko--fi-Unterst%C3%BCtzen-FF5E5B?style=flat-square&logo=kofi&logoColor=white)](https://ko-fi.com/cyrilpeng)
   [![Afdian](https://img.shields.io/badge/Afdian-Sponsor-ff69b4?style=flat-square)](https://ifdian.net/a/cyril/plan)
 
   <a href="https://trendshift.io/repositories/140830?utm_source=repository-badge&amp;utm_medium=badge&amp;utm_campaign=badge-repository-140830" target="_blank" rel="noopener noreferrer"><img src="https://trendshift.io/api/badge/repositories/140830" alt="VeneraNext-Repository-Badge auf Trendshift" width="250" height="55" /></a>
@@ -55,13 +56,18 @@
 
 [VeneraNext](https://github.com/CyrilPeng/venera-next) führt die Entwicklung von [Venera](https://github.com/venera-app/venera) fort, einem mit Flutter entwickelten Comicreader für **Android, Android TV, Windows, Linux, iOS, macOS und HarmonyOS**.
 
+> [!WARNING]
+> **`veneranext.click` hat keine Verbindung zum Projekt VeneraNext. Lade die App weder von dieser Website noch aus anderen ungeprüften Quellen herunter.**
+>
+> Die einzige offizielle Projektwebsite ist [cyrilpeng.github.io/Venera-Next/](https://cyrilpeng.github.io/Venera-Next/) auf GitHub Pages. Offizielle Installationspakete findest du unter [GitHub Releases](https://github.com/CyrilPeng/Venera-Next/releases/latest).
+
 Dieser Fork macht das Lesen flüssiger: Im Wasserfallmodus geht es ohne Verlassen des Lesefensters über Kapitelgrenzen hinweg weiter. Langes Drücken auf Favorisieren überspringt die Ordnerauswahl; für nächtliches Lesen und E-Ink-Geräte gibt es eigene Anpassungen. Lokaler Import, Offline-Downloads, Lesestatistiken und geräteübergreifende Synchronisation erleichtern das Finden und Lesen von Comics sowie das Verfolgen laufender Serien.
 
 Die App unterstützt Venera-kompatible JavaScript-Erweiterungen, lokales Lesen, Suche, Kategorien, Favoriten und Downloads. Anmeldung, Kommentare und Bewertungen hängen von der jeweiligen Comic-Quelle ab.
 
 Die App-Oberfläche unterstützt vereinfachtes und traditionelles Chinesisch, Englisch, Deutsch und Japanisch. Die Auswahl steht unter **Einstellungen → App → Sprache**.
 
-**Direktzugriff:** [Installation](#download-and-installation) · [Bedienung](#usage-guide) · [Eine Quelle schreiben](doc/api/comic_source.en.md) · [JavaScript-API](doc/api/js.en.md) · [Änderungsprotokoll](CHANGELOG.md)
+**Direktzugriff:** [Projektwebsite](https://cyrilpeng.github.io/Venera-Next/) · [Installation](#download-and-installation) · [Bedienung](#usage-guide) · [Eine Quelle schreiben](doc/api/comic_source.en.md) · [JavaScript-API](doc/api/js.en.md) · [Änderungsprotokoll](CHANGELOG.md)
 
 > [!IMPORTANT]
 > Dieses Repository pflegt den Reader und die Erweiterungslaufzeit. Es stellt keine Comic-Quellen bereit, bündelt oder hostet sie nicht und empfiehlt sie auch nicht. Rechtmäßig nutzbare Erweiterungen müssen selbst eingerichtet werden; Inhalte und Verfügbarkeit hängen von der jeweiligen Erweiterung und ihrem Dienst ab.
@@ -101,7 +107,7 @@ Bei einer Neuinstallation wird dieser Ordner automatisch angelegt; sein Standard
 
 - **Kapitelübergreifender Wasserfallmodus (Standard außerhalb von TV):** Am Kapitelende einfach weiterlesen. Das nächste Kapitel wird nahe dem Ende automatisch geladen; bereits geladene Kapitel können auch wieder nach oben durchblättert werden. Der Fortschritt entspricht der tatsächlichen Leseposition.
 - **Android TV und TV-Boxen:** Eigenes TV-Paket mit Querformat-Launcher, Fernbedienungsnavigation, sichtbarem Fokus und speichersparender Einzelansicht als Standard. Es lässt sich parallel zur mobilen App installieren.
-- **Breite Doppelseiten vertikal teilen:** Im vertikalen fortlaufenden oder Wasserfallmodus lassen sich die beiden Hälften einer Doppelseite untereinander anzeigen. Ihre Reihenfolge kann an die Leserichtung angepasst werden.
+- Aktiviere **Doppelseiten teilen** im vertikalen Modus „Fortlaufend“ oder im Wasserfallmodus, um die Seiten untereinander zu lesen. Standardmäßig steht die rechte Seite oben. Du kannst die Reihenfolge umkehren und mit der linken beginnen.
 - **Nachtabdunklung:** Comicbilder im Lesefenster abdunkeln, ohne die Systemhelligkeit zu verändern.
 - **E-Ink-Auffrischung:** Im Galeriemodus kann ein kurzes Aufblinken nach einer einstellbaren Anzahl von Seitenwechseln Geisterbilder reduzieren. Intervall und Muster sind anpassbar.
 - **Praktischere Detailseite:** Herunterladen und Lesen/Fortfahren sind leichter erreichbar; Kapitelfortschritt und Updates sind sichtbar. Die zuletzt gewählte Kapitelsortierung wird gespeichert.
@@ -119,7 +125,7 @@ Bei einer Neuinstallation wird dieser Ordner automatisch angelegt; sein Standard
 ### 2.4 Kernfunktionen
 
 - **Erweiterbare Quellen:** JavaScript-Erweiterungen können Suche, quellenübergreifende Suche, Entdecken-Seiten, Kategorien, Ranglisten und Tagübersetzungen bereitstellen.
-- **Flexibles Lesen:** Seitenwechsel im Galeriemodus, Scrollen innerhalb eines Kapitels, Zoom und mehrere Bilder pro Ansicht; Bedienung per Touch, Tastatur oder mobilen Lautstärketasten.
+- **Flexibles Lesen** umfasst Blättern in der Galerie, Scrollen innerhalb eines Kapitels, Zoom und mehrere Bilder pro Ansicht. Die Bedienung erfolgt per Touch oder Tastatur. Unter Android kannst du auch mit den Lautstärketasten blättern.
 - **Favoriten und Offline-Zugriff:** Lokale und Online-Favoriten, Verlauf, gespeicherte Bilder und Downloadwarteschlange. Heruntergeladene Kapitel sind offline lesbar.
 - **Quellenabhängige Interaktion:** Konten, Cookies, Kommentare und Antworten, Likes und Bewertungen, soweit die Erweiterung sie implementiert.
 - **Mehrere Geräte:** WebDAV-Synchronisation der App-Daten, Import/Export und [Headless-Befehle](doc/user/headless.en.md) für Skripte.
@@ -237,9 +243,9 @@ Die IPA aus der [neuesten stabilen Veröffentlichung](https://github.com/CyrilPe
 - **Vorladen:** Unter Einstellungen → Lesen die Anzahl vorgeladener Bilder festlegen, um kommende Seiten vorzubereiten und Wartezeiten zu reduzieren. Mehr Bilder benötigen auch mehr Daten und Arbeitsspeicher.
 - **Fortsetzen:** Kapitel und Seite werden gespeichert. Im Wasserfallmodus zählt das tatsächlich gelesene Kapitel. Aufsteigend/Absteigend auf der Detailseite ändert nur die Darstellung der Liste.
 - **Individuelle Leseeinstellungen:** Gerätespezifische oder comicspezifische Einstellungen aktivieren, um nicht jedes Mal neu anpassen zu müssen.
-- Das Lesemenü lässt sich über seine Werkzeugleiste sperren und mit dem kleinen Schloss am Rand entsperren. Umblättern, Scrollen und Zoom sind auch bei gesperrtem Menü verfügbar. Vertikales fortlaufendes Lesen und Wasserfall bieten die Option „Weiße Seitenränder beschneiden“, die standardmäßig ausgeschaltet ist. Der Zuschnitt wirkt sich nur auf die Anzeige aus. Siehe [Seitenränder und Zuschnitt](doc/user/reader_width.en.md) (Englisch).
+- Das Lesemenü lässt sich über seine Werkzeugleiste sperren und durch Tippen auf das kleine Schloss entsperren. Das Schloss kann durch Gedrückthalten verschoben werden und rastet an jedem Bildschirmrand ein. Hoch- und Querformat speichern ihre Position getrennt; bei Inaktivität wird der Hintergrund dezenter. Die Leseeinstellungen bieten eine schnelle Positionierung. Umblättern, Scrollen und Zoom bleiben verfügbar. Siehe [Lesemenüsperre](doc/user/reader_menu_lock.en.md) (Englisch). Vertikales fortlaufendes Lesen und Wasserfall bieten die Option „Weiße Seitenränder beschneiden“, die standardmäßig ausgeschaltet ist. Der Zuschnitt wirkt sich nur auf die Anzeige aus. Siehe [Seitenränder und Zuschnitt](doc/user/reader_width.en.md) (Englisch).
 
-| Einzelansicht | Geteilte Doppelseite |
+| Doppelseite vor dem Teilen | Seiten nach dem Teilen untereinander |
 |---|---|
 | <a href="https://git-pictures.cyrilworkshop.dpdns.org/veneranext/Single%20Page%20View.jpg"><img src="https://git-pictures.cyrilworkshop.dpdns.org/veneranext/Single%20Page%20View.jpg" alt="Breite Seite vor dem Teilen" width="100%" /></a> | <a href="https://git-pictures.cyrilworkshop.dpdns.org/veneranext/Double%20Page%20View.jpg"><img src="https://git-pictures.cyrilworkshop.dpdns.org/veneranext/Double%20Page%20View.jpg" alt="Dieselbe Doppelseite mit aktivierter Teilung" width="100%" /></a> |
 
@@ -395,11 +401,12 @@ Online-Lesen nutzt Erweiterungen, die mit der JavaScript-API kompatibel sind. Be
 <a id="sponsors"></a>
 ## 11. Sponsoren
 
-VeneraNext ist kostenlos und quelloffen. Freiwillige Spenden unterstützen die weitere Pflege. Wir empfehlen die [Stufe für 30 ¥ pro Monat auf Afdian](https://ifdian.net/a/cyril/plan).
+[![VeneraNext auf Ko-fi unterstützen](https://img.shields.io/badge/Ko--fi-Unterst%C3%BCtzen-FF5E5B?style=for-the-badge&logo=kofi&logoColor=white)](https://ko-fi.com/cyrilpeng)
+[![VeneraNext auf Afdian unterstützen](https://img.shields.io/badge/Afdian-Sponsor-ff69b4?style=for-the-badge)](https://ifdian.net/a/cyril)
 
-Solange dein Sponsoring für 30 ¥ pro Monat aktiv ist, erscheint dein Afdian-Spitzname in der App und auf GitHub unter „Aktuelle Sponsoren“. Die Stufe für 10 ¥ pro Monat hat eine eigene Liste. Wenn du deinen Namen entfernen lassen möchtest, wende dich an den Projektbetreuer.
+VeneraNext ist kostenlos und quelloffen. Freiwillige Spenden unterstützen die weitere Pflege.
 
-Sponsorenliste und Anzeigeregeln stehen in [SPONSORS.md](SPONSORS.md) (Chinesisch).
+[Individueller und gemeinsamer Dank](https://cyrilpeng.github.io/Venera-Next/sponsors/) · [Regeln zur Würdigung](SPONSORS.md) (auf Chinesisch)
 
 ---
 

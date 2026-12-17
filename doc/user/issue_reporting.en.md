@@ -34,6 +34,12 @@ The page retains 500 entries at most; restarting does not reload the previous se
 
 The default per-entry length limit normally suffices. Temporarily disable it only when a complete error response is specifically needed and can be redacted. Do not substitute complete backups, databases or private comics for logs.
 
+### Slow WebDAV archive listings
+
+Builds with archive timing diagnostics write one `ComicArchiveListing` entry after each directory read finishes. Open **Local → Archive**, wait for the list or error, then export the logs as above and retain that entry.
+
+`http_wait_us` includes connection, transfer and asynchronous waits. `response_to_list_us` measures list parsing and callback waits after the response reaches the WebDAV SDK. `client_cleanup_us` measures connection cleanup, and `total_us` covers the complete listing operation. Values are microseconds, not CPU time or server-only latency; incomplete stages are `null`. The entry contains no URLs, filenames or credentials. Other extension output in the exported file still needs review and redaction.
+
 ## Reading performance capture
 
 Released `v1.18.2` and later versions provide this entry. The first candidate containing it was `v1.18.2-rc.6+242`; older versions may lack it.

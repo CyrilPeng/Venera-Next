@@ -171,8 +171,13 @@ class _FavoritesFolderSidebarState extends State<FavoritesFolderSidebar>
         children: [
           Icon(Icons.local_activity, color: context.colorScheme.secondary),
           const SizedBox(width: 12),
-          Text("Local".tl),
-          const Spacer(),
+          Expanded(
+            child: Text(
+              "Local".tl,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+          ),
           MenuButton(
             // Route-status rebuilds keep the same library actions available.
             menuIdentity: (_manager, _managerGeneration),
@@ -231,8 +236,13 @@ class _FavoritesFolderSidebarState extends State<FavoritesFolderSidebar>
         children: [
           Icon(Icons.cloud, color: context.colorScheme.secondary),
           const SizedBox(width: 12),
-          Text("Network".tl),
-          const Spacer(),
+          Expanded(
+            child: Text(
+              "Network".tl,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+          ),
           IconButton(
             icon: const Icon(Icons.settings),
             onPressed: () {
