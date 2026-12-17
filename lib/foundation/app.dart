@@ -6,6 +6,7 @@ import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 import 'package:yaml/yaml.dart';
 
+import 'app_profile.dart';
 import 'harmonyos.dart';
 
 class _App {
@@ -59,6 +60,7 @@ class _App {
       final paths = await _prepareWindowsStoragePaths(
         dataPath: dataPath,
         cachePath: cachePath,
+        subtitleTest: AppProfile.current.subtitleTest,
       );
       dataPath = paths.dataPath;
       cachePath = paths.cachePath;
@@ -79,24 +81,38 @@ class _App {
   prepareWindowsStoragePathsForTesting({
     required String dataPath,
     required String cachePath,
-  }) => _prepareWindowsStoragePaths(dataPath: dataPath, cachePath: cachePath);
+    bool subtitleTest = false,
+  }) => _prepareWindowsStoragePaths(
+    dataPath: dataPath,
+    cachePath: cachePath,
+    subtitleTest: subtitleTest,
+  );
 
   Future<({String dataPath, String cachePath})> _prepareWindowsStoragePaths({
     required String dataPath,
     required String cachePath,
+    required bool subtitleTest,
   }) async {
     // PathProviderWindows appends the EXE's CompanyName and ProductName to
     // RoamingAppData/LocalAppData. Display metadata must not move stored data.
-    String stablePath(String providerPath) => p.join(
-      p.dirname(p.dirname(p.normalize(providerPath))),
-      _windowsCompanyDirectory,
-      _windowsProductDirectory,
+    Future<String> preparePath(String providerPath) async {
+      final directory = p.join(
+        p.dirname(p.dirname(p.normalize(providerPath))),
+        _windowsCompanyDirectory,
+        subtitleTest ? 'VeneraNextSubtitleTest' : _windowsProductDirectory,
+      );
+      if (subtitleTest) {
+        await Directory(directory).create(recursive: true);
+      } else {
+        await _migrateLegacyWindowsPath(directory);
+      }
+      return directory;
+    }
+
+    return (
+      dataPath: await preparePath(dataPath),
+      cachePath: await preparePath(cachePath),
     );
-    final data = stablePath(dataPath);
-    final cache = stablePath(cachePath);
-    await _migrateLegacyWindowsPath(data);
-    await _migrateLegacyWindowsPath(cache);
-    return (dataPath: data, cachePath: cache);
   }
 
   Future<void> _migrateLegacyWindowsPath(String currentPath) async {

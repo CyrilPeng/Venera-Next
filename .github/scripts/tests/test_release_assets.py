@@ -102,6 +102,19 @@ class ReleaseAssetTests(unittest.TestCase):
             self.assertIn(f"venera-next-{version.replace('-', '_')}-42-x86_64.pkg.tar.zst", expected["linux_x64"])
             self.assertIn(f"venera-next_{version.replace('-', '~')}_arm64.deb", expected["linux_arm64"])
 
+    def test_subtitle_artifacts_do_not_match_stable_installers(self):
+        stable = assets.expected_files(self.context)
+        trial = assets.expected_files(self.context, subtitle_test=True)
+        self.assertEqual(set(trial), {"android_mobile", "android_tv", "windows"})
+        self.assertEqual(trial["windows"], {
+            "VeneraNext-SubtitleTest-1.2.3-windows.zip",
+            "VeneraNext-SubtitleTest-1.2.3-windows-installer.exe",
+        })
+        for platform, paths in trial.items():
+            with self.subTest(platform=platform):
+                self.assertTrue(all(name.endswith("-manifest.json") for name in paths & stable[platform]))
+                self.assertEqual(len(paths), len(stable[platform]))
+
     def test_font_transform_and_encoded_asset_are_exact_and_missing_or_wrong_content_fails(self):
         original = self.payload(font=True)
         assets.check_payload(original.__getitem__, set(original), "", self.root, self.context, font=True)

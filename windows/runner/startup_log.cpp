@@ -12,6 +12,8 @@
 #include <filesystem>
 #include <system_error>
 
+#include "application_identity.h"
+
 namespace {
 
 std::wstring log_directory;
@@ -54,7 +56,8 @@ std::wstring LogDirectory() {
   }
   std::filesystem::path directory(local_app_data);
   CoTaskMemFree(local_app_data);
-  return (directory / L"com.github.cyrilpeng" / L"VeneraNext" / L"logs").wstring();
+  return (directory / L"com.github.cyrilpeng" / VENERA_PRODUCT_DIRECTORY /
+          L"logs").wstring();
 }
 
 bool WriteEntry(const std::wstring& directory, const std::string& entry) {

@@ -1,0 +1,2 @@
+fixtures/*.acbf -text
+fixtures/*.cbz binary

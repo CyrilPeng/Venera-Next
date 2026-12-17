@@ -55,6 +55,6 @@ StartupUpdateCheck createStartupUpdateCheck({
   checkSources: () async {
     await sources.checkUpdates();
   },
-  applicationCheckEnabled: () => true,
+  applicationCheckEnabled: () => !AppProfile.current.subtitleTest,
   checkApplication: checkApplication,
 );

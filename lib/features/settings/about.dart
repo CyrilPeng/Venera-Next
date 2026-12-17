@@ -99,21 +99,22 @@ class _AboutSettingsState extends State<AboutSettings> {
             const SizedBox(height: 8),
           ],
         ).toSliver(),
-        ListTile(
-          title: Text("Check for updates".tl),
-          trailing: FilledButton(
-            onPressed: _checking == null ? _checkUpdate : null,
-            child: _checkingNetwork
-                ? SizedBox.square(
-                    dimension: 16,
-                    child: CircularProgressIndicator(
-                      strokeWidth: 2,
-                      semanticsLabel: 'Check for updates'.tl,
-                    ),
-                  )
-                : Text('Check'.tl),
-          ),
-        ).toSliver(),
+        if (!AppProfile.current.subtitleTest)
+          ListTile(
+            title: Text("Check for updates".tl),
+            trailing: FilledButton(
+              onPressed: _checking == null ? _checkUpdate : null,
+              child: _checkingNetwork
+                  ? SizedBox.square(
+                      dimension: 16,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2,
+                        semanticsLabel: 'Check for updates'.tl,
+                      ),
+                    )
+                  : Text('Check'.tl),
+            ),
+          ).toSliver(),
         ListTile(
           title: Text("Changelog".tl),
           trailing: const Icon(Icons.keyboard_arrow_right),
@@ -121,11 +122,12 @@ class _AboutSettingsState extends State<AboutSettings> {
             context.to(() => const ChangelogPage());
           },
         ).toSliver(),
-        SwitchSetting.preference(
-          title: 'Notify about updates on startup'.tl,
-          preference: AppPreferences.notifyUpdateOnStart,
-        ).toSliver(),
-        if (AppProfile.current.isTv)
+        if (!AppProfile.current.subtitleTest)
+          SwitchSetting.preference(
+            title: 'Notify about updates on startup'.tl,
+            preference: AppPreferences.notifyUpdateOnStart,
+          ).toSliver(),
+        if (AppProfile.current.isTv && !AppProfile.current.subtitleTest)
           ListTile(
             leading: const Icon(Icons.tv),
             title: const Text('Android TV'),

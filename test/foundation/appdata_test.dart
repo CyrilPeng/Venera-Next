@@ -257,6 +257,46 @@ void main() {
     },
   );
 
+  test('Windows subtitle profile keeps its own library and cache', () async {
+    final root = Directory.systemTemp.createTempSync('venera-subtitle-paths-');
+    addTearDown(() => root.deleteSync(recursive: true));
+    final roaming = p.join(root.path, 'Roaming');
+    final local = p.join(root.path, 'Local');
+    for (final base in [roaming, local]) {
+      for (final company in ['com.github.cyrilpeng', 'CyrilPeng_venera-next']) {
+        final stable = Directory(p.join(base, company, 'VeneraNext'))
+          ..createSync(recursive: true);
+        File(p.join(stable.path, 'stable')).writeAsStringSync(company);
+      }
+    }
+    final paths = await App.prepareWindowsStoragePathsForTesting(
+      dataPath: p.join(roaming, 'Cyril Peng', 'VeneraNextSubtitleTest'),
+      cachePath: p.join(local, 'Cyril Peng', 'VeneraNextSubtitleTest'),
+      subtitleTest: true,
+    );
+    for (final (base, path) in [
+      (roaming, paths.dataPath),
+      (local, paths.cachePath),
+    ]) {
+      expect(
+        path,
+        p.join(base, 'com.github.cyrilpeng', 'VeneraNextSubtitleTest'),
+      );
+      expect(Directory(path).listSync(), isEmpty);
+    }
+    final library = File(p.join(paths.dataPath, 'local.db'));
+    library.writeAsStringSync('trial');
+    final reopened = await App.prepareWindowsStoragePathsForTesting(
+      dataPath: paths.dataPath,
+      cachePath: paths.cachePath,
+      subtitleTest: true,
+    );
+    expect(
+      File(p.join(reopened.dataPath, 'local.db')).readAsStringSync(),
+      'trial',
+    );
+  });
+
   test('Windows author rename still migrates legacy data and cache', () async {
     final root = Directory.systemTemp.createTempSync('venera-author-legacy-');
     addTearDown(() => root.deleteSync(recursive: true));

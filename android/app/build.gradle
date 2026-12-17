@@ -7,6 +7,9 @@ plugins {
 
 ext.abiCodes = ["armeabi-v7a": 1, "arm64-v8a": 2, "x86_64": 3]
 
+def subtitleTest = System.getenv("VENERA_SUBTITLE_TEST") == "true"
+def artifactPrefix = subtitleTest ? "VeneraNext-SubtitleTest" : "VeneraNext"
+
 def localProperties = new Properties()
 def localPropertiesFile = rootProject.file("local.properties")
 if (localPropertiesFile.exists()) {
@@ -73,7 +76,7 @@ android {
     }
 
     defaultConfig {
-        applicationId = "com.github.cyrilpeng.veneranext"
+        applicationId = subtitleTest ? "com.github.cyrilpeng.veneranext.subtitles" : "com.github.cyrilpeng.veneranext"
         // You can update the following values to match your application needs.
         // For more information, see: https://docs.flutter.dev/deployment/android#reviewing-the-gradle-build-configuration.
         minSdk = flutter.minSdkVersion
@@ -86,10 +89,12 @@ android {
     productFlavors {
         mobile {
             dimension "device"
+            manifestPlaceholders = [veneraAppLabel: subtitleTest ? "VeneraNext Subtitle Test" : "VeneraNext"]
         }
         tv {
             dimension "device"
             applicationIdSuffix ".tv"
+            manifestPlaceholders = [veneraAppLabel: subtitleTest ? "VeneraNext Subtitle Test TV" : "VeneraNext TV"]
             // Keep upgrades above the retired Alpha sequence (100000 + run).
             versionCode = flutterVersionCode.toInteger() + 200000
         }
@@ -118,13 +123,13 @@ android {
             def platform = variant.flavorName == "tv" ? "android-tv" : "android"
             if (variant.buildType.name == "release") {
                 if (abi != null) {
-                    outputFileName = "VeneraNext-${variant.versionName}-${platform}-${abi}.apk"
+                    outputFileName = "${artifactPrefix}-${variant.versionName}-${platform}-${abi}.apk"
                     def abiVersionCode = project.ext.abiCodes.get(abi)
                     if (abiVersionCode != null) {
                         versionCodeOverride = variant.versionCode * 10 + abiVersionCode
                     }
                 } else {
-                    outputFileName = "VeneraNext-${variant.versionName}-${platform}.apk"
+                    outputFileName = "${artifactPrefix}-${variant.versionName}-${platform}.apk"
                     versionCodeOverride = variant.versionCode * 10
                 }
             } else if (variant.buildType.name == "debug") {

@@ -4,6 +4,8 @@ param(
     [string]$Application,
     [Parameter(Mandatory, ParameterSetName = 'Installer')]
     [string]$Installer,
+    [Parameter(ParameterSetName = 'Installer')]
+    [switch]$SubtitleTest,
     [string]$OutputDirectory = 'build/windows/startup-smoke'
 )
 
@@ -14,16 +16,25 @@ $ErrorActionPreference = 'Stop'
 if (-not $IsWindows -or $env:GITHUB_ACTIONS -ne 'true') {
     throw 'Full application startup tests require a disposable GitHub Actions Windows runner.'
 }
-if (@(Get-Process -Name VeneraNext -ErrorAction SilentlyContinue).Count -ne 0) {
-    throw 'VeneraNext is already running. Refusing to touch existing processes.'
-}
-foreach ($hive in 'HKLM:', 'HKCU:') {
-    foreach ($subkey in 'SOFTWARE', 'SOFTWARE\WOW6432Node') {
-        $key = "$hive\$subkey\Microsoft\Windows\CurrentVersion\Uninstall\{C6B7E69A-0FD6-4F2A-AC64-7D1AE8A40FB8}_is1"
-        if (Test-Path -LiteralPath $key) {
-            throw 'An existing VeneraNext installation was found. Use a fresh runner.'
+$product = if ($SubtitleTest) { 'VeneraNextSubtitleTest' } else { 'VeneraNext' }
+$displayName = if ($SubtitleTest) { 'VeneraNext Subtitle Test' } else { 'VeneraNext' }
+$stableAppId = '{C6B7E69A-0FD6-4F2A-AC64-7D1AE8A40FB8}'
+$testAppId = '{4DCF1A23-5B6E-45BC-9377-89A0CA28D694}'
+$exeName = "$product.exe"
+$relativeProfile = "com.github.cyrilpeng\$product"
+function Find-Installations([string]$AppId) {
+    foreach ($hive in 'HKLM:', 'HKCU:') {
+        foreach ($subkey in 'SOFTWARE', 'SOFTWARE\WOW6432Node') {
+            $key = "$hive\$subkey\Microsoft\Windows\CurrentVersion\Uninstall\${AppId}_is1"
+            if (Test-Path -LiteralPath $key) { Get-ItemProperty -LiteralPath $key }
         }
     }
+}
+if (@(Get-Process -Name @('VeneraNext', $product) -ErrorAction SilentlyContinue).Count -ne 0) {
+    throw 'VeneraNext is already running. Refusing to touch existing processes.'
+}
+if (@(Find-Installations $stableAppId).Count -or @(Find-Installations $testAppId).Count) {
+    throw 'An existing VeneraNext installation was found. Use a fresh runner.'
 }
 if (Test-Path -LiteralPath 'C:\Program Files (x86)\Venera') {
     throw 'A legacy Venera installation was found. Use a fresh runner.'
@@ -31,6 +42,7 @@ if (Test-Path -LiteralPath 'C:\Program Files (x86)\Venera') {
 foreach ($root in $env:APPDATA, $env:LOCALAPPDATA) {
     foreach ($relative in @(
         'com.github.cyrilpeng\VeneraNext',
+        $relativeProfile,
         'CyrilPeng_venera-next\VeneraNext',
         'CyrilPeng_venera-next\venera',
         'com.github.wgh136\venera'
@@ -48,7 +60,7 @@ if (-not $output.StartsWith($workspace, [StringComparison]::OrdinalIgnoreCase)) 
 }
 $testRoot = Join-Path $output ([Guid]::NewGuid().ToString('N'))
 New-Item -ItemType Directory -Path $testRoot -Force | Out-Null
-$startupLog = Join-Path $env:LOCALAPPDATA 'com.github.cyrilpeng\VeneraNext\logs\windows-startup.log'
+$startupLog = Join-Path $env:LOCALAPPDATA "$relativeProfile\logs\windows-startup.log"
 $appPath = $null
 $uninstaller = $null
 $started = [Collections.Generic.List[Diagnostics.Process]]::new()
@@ -170,18 +182,20 @@ function Has-StartupEvent([int]$ProcessId, [string]$Event) {
 try {
     if ($PSCmdlet.ParameterSetName -eq 'Installer') {
         $installerPath = (Resolve-Path -LiteralPath $Installer).Path
-        $installDir = Join-Path $testRoot 'installed'
-        $appPath = Join-Path $installDir 'VeneraNext.exe'
+        $installDir = if ($SubtitleTest) { Join-Path $env:ProgramFiles $displayName } else { Join-Path $testRoot 'installed' }
+        if (Test-Path -LiteralPath $installDir) { throw "Install directory already exists: $installDir" }
+        $appPath = Join-Path $installDir $exeName
         $uninstaller = Join-Path $installDir 'unins000.exe'
         $installLog = Join-Path $testRoot 'installer.log'
+        $options = @('/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/SP-', '/ALLUSERS', "/LOG=`"$installLog`"")
+        if (-not $SubtitleTest) { $options += "/DIR=`"$installDir`"" }
         $setup = Start-Process -FilePath $installerPath -WindowStyle Hidden -PassThru `
-            -ArgumentList @('/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/SP-', '/ALLUSERS',
-                "/DIR=`"$installDir`"", "/LOG=`"$installLog`"")
+            -ArgumentList $options
         $started.Add($setup)
         $null = $setup.Handle
         Wait-ForExit $setup 180 0
         Start-Sleep -Seconds 2
-        if (@(Get-Process -Name VeneraNext -ErrorAction SilentlyContinue).Count -ne 0 -or
+        if (@(Get-Process -Name $product -ErrorAction SilentlyContinue).Count -ne 0 -or
             (Test-Path -LiteralPath $startupLog)) {
             throw 'Silent installation unexpectedly started VeneraNext.'
         }
@@ -191,6 +205,18 @@ try {
     }
     if (-not (Test-Path -LiteralPath $appPath -PathType Leaf)) {
         throw "Application not found: $appPath"
+    }
+    if ($SubtitleTest) {
+        $registrations = @(Find-Installations $testAppId)
+        if ($registrations.Count -ne 1 -or $registrations[0].DisplayName -cne $displayName -or
+            @(Find-Installations $stableAppId).Count -ne 0 -or
+            (Get-Item -LiteralPath $appPath).VersionInfo.ProductName -cne $product) {
+            throw 'The installed subtitle build has an unexpected identity.'
+        }
+        $portableBinary = 'build/windows/x64/runner/Release/VeneraNextSubtitleTest.exe'
+        if ((Get-FileHash -LiteralPath $appPath).Hash -ne (Get-FileHash -LiteralPath $portableBinary).Hash) {
+            throw 'The test installer did not install the verified executable.'
+        }
     }
 
     # Run before interactive startup, using only this runner's fresh profile.
@@ -214,6 +240,16 @@ try {
         return $primary.MainWindowHandle -ne [IntPtr]::Zero -and
             (Has-StartupEvent $primary.Id 'First Flutter frame rendered')
     } 'First launch did not produce a window and a Flutter frame.' 60
+    if ($SubtitleTest) {
+        $database = Join-Path $env:APPDATA "$relativeProfile\local.db"
+        if ($primary.MainWindowTitle -cne $displayName -or
+            -not (Test-Path -LiteralPath $database -PathType Leaf) -or
+            (Test-Path -LiteralPath (Join-Path $env:APPDATA 'com.github.cyrilpeng\VeneraNext')) -or
+            (Test-Path -LiteralPath (Join-Path $env:LOCALAPPDATA 'com.github.cyrilpeng\VeneraNext'))) {
+            throw 'The running subtitle build did not use its separate window and data profile.'
+        }
+        Write-Output 'PASS: separate install, window, cache and application data identity.'
+    }
     foreach ($stage in @(
         'Runtime platform process=', 'COM initialized',
         'Preparing Flutter project', 'Reading entrypoint arguments',
@@ -256,7 +292,7 @@ try {
     Get-ChildItem -LiteralPath (Split-Path -Parent $appPath) -File |
         Where-Object { $_.Extension -in '.exe', '.dll' } |
         ForEach-Object { Copy-Item -LiteralPath $_.FullName -Destination $brokenDir }
-    $broken = Start-TestProcess (Join-Path $brokenDir 'VeneraNext.exe') 'missing-data'
+    $broken = Start-TestProcess (Join-Path $brokenDir $exeName) 'missing-data'
     Wait-ForExit $broken 30 -ExpectFailure
     if (-not (Has-StartupEvent $broken.Id 'Creating Flutter engine and view')) {
         throw 'A failing startup did not leave native diagnostics.'
@@ -269,7 +305,7 @@ try {
     # Only stop handles started by this test, plus an installer-launched instance
     # whose executable path belongs to this fresh test installation.
     if ($uninstaller -and $appPath) {
-        Get-Process -Name VeneraNext -ErrorAction SilentlyContinue |
+        Get-Process -Name $product -ErrorAction SilentlyContinue |
             Where-Object { $_.Path -eq $appPath } |
             ForEach-Object { $started.Add($_) }
     }

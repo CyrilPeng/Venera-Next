@@ -1,4 +1,3 @@
-import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
@@ -11,11 +10,7 @@ import 'package:venera_next/foundation/reader_border_crop.dart';
 import 'package:venera_next/foundation/translations.dart';
 import 'image_dimensions.dart';
 import 'auto_reading.dart';
-
-Size _stackedSize(Rect source, double center) => Size(
-  math.max(center - source.left, source.right - center),
-  source.height * 2,
-);
+import 'subtitles/overlay.dart';
 
 class ComicImage extends StatefulWidget {
   /// Modified from flutter Image
@@ -39,6 +34,7 @@ class ComicImage extends StatefulWidget {
     this.filterQuality = FilterQuality.medium,
     this.isAntiAlias = false,
     this.splitWideImage = false,
+    this.subtitleImage,
     this.splitWideImageInvert = false,
     this.showImageDimensions = false,
     this.manualBorderCrop,
@@ -85,6 +81,7 @@ class ComicImage extends StatefulWidget {
   final bool isAntiAlias;
 
   final bool splitWideImage;
+  final ({String chapter, String imageKey})? subtitleImage;
 
   final bool splitWideImageInvert;
   final bool showImageDimensions;
@@ -467,7 +464,7 @@ class ComicImageState extends State<ComicImage> with WidgetsBindingObserver {
           final source = _sourceRect(cacheSize);
           final displaySize =
               widget.splitWideImage && shouldSplitWideImage(cacheSize)
-              ? _stackedSize(source, cacheSize.width / 2)
+              ? stackedImageSize(source, cacheSize.width / 2)
               : source.size;
           if (width == double.infinity) {
             width = constrains.maxWidth;
@@ -537,6 +534,35 @@ class ComicImageState extends State<ComicImage> with WidgetsBindingObserver {
                   filterQuality: widget.filterQuality,
                 );
 
+          final subtitle = widget.subtitleImage;
+          if (subtitle != null && SubtitleScope.of(context) != null) {
+            result = Stack(
+              fit: StackFit.passthrough,
+              children: [
+                result,
+                Positioned.fill(
+                  child: PageSubtitleLayer(
+                    chapter: subtitle.chapter,
+                    imageKey: subtitle.imageKey,
+                    original: decodedOriginalSize(_imageStream, _imageInfo!),
+                    decoded: imageSize,
+                    crop: sourceRect,
+                    fit: widget.fit ?? BoxFit.scaleDown,
+                    alignment: widget.alignment.resolve(
+                      Directionality.maybeOf(context),
+                    ),
+                    split: shouldSplit,
+                    invert:
+                        widget.splitWideImageInvert ^
+                        (widget.matchTextDirection &&
+                            Directionality.maybeOf(context) ==
+                                TextDirection.rtl),
+                    scale: _imageInfo!.scale,
+                  ),
+                ),
+              ],
+            );
+          }
           if (!widget.excludeFromSemantics) {
             result = Semantics(
               container: widget.semanticLabel != null,
@@ -654,7 +680,7 @@ class _SplitWideImage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final displaySize = split
-        ? _stackedSize(sourceRect, image.width / 2)
+        ? stackedImageSize(sourceRect, image.width / 2)
         : sourceRect.size;
     Widget result = CustomPaint(
       size: Size(
@@ -734,7 +760,7 @@ class _SplitWideImagePainter extends CustomPainter {
 
     final center = image.width / 2;
     final sourceSize = split
-        ? _stackedSize(sourceRect, center)
+        ? stackedImageSize(sourceRect, center)
         : sourceRect.size;
     final displaySize = sourceSize / scale;
     final fitted = applyBoxFit(fit ?? BoxFit.scaleDown, displaySize, size);
@@ -770,23 +796,12 @@ class _SplitWideImagePainter extends CustomPainter {
           splitInvert ^
           (matchTextDirection && textDirection == TextDirection.rtl),
     )) {
-      final rightHalf = slice.sourceLeft > 0;
-      final source = Rect.fromLTRB(
-        rightHalf ? center : sourceRect.left,
-        sourceRect.top,
-        rightHalf ? sourceRect.right : center,
-        sourceRect.bottom,
+      final region = slice.paintedRegion(
+        crop: sourceRect,
+        center: center,
+        destination: destination,
       );
-      // Scale both halves alike even when the reader crops the outer margins
-      // differently. The seam still uses the original page's midpoint.
-      final width = destination.width * source.width / sourceSize.width;
-      final target = Rect.fromLTWH(
-        destination.center.dx - width / 2,
-        destination.top + destination.height * slice.displayTop,
-        width,
-        destination.height * slice.displayHeight,
-      );
-      canvas.drawImageRect(image, source, target, paint);
+      canvas.drawImageRect(image, region.source, region.target, paint);
     }
   }
 

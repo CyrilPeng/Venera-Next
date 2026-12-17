@@ -27,4 +27,26 @@ void main() {
       );
     },
   );
+
+  test('subtitle builds show the channel and source on every device', () {
+    for (final flavor in ['', 'mobile', 'tv']) {
+      final profile = AppProfile(
+        flavor: flavor,
+        build: 'build.255',
+        revision: '0123456789ab',
+        subtitleTest: true,
+      );
+      expect(profile.isTv, flavor == 'tv');
+      expect(
+        profile.applicationTitle,
+        flavor == 'tv'
+            ? 'VeneraNext Subtitle Test TV'
+            : 'VeneraNext Subtitle Test',
+      );
+      expect(
+        profile.displayVersion('1.18.6'),
+        '1.18.6 / Subtitle Test / 0123456789ab',
+      );
+    }
+  });
 }

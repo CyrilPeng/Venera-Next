@@ -394,7 +394,7 @@ def prepare_project(args):
         raise ValueError("Missing generated-project ownership marker")
     records = verify_dependencies()
     # Host integration tests read the same canonical examples as source authors.
-    for name in ("lib", "assets", "test", "doc/examples"):
+    for name in ("lib", "assets", "test", "doc/examples", "spec/comic-subtitles/fixtures"):
         destination = require_within(project / name, project)
         if destination.exists():
             shutil.rmtree(destination)

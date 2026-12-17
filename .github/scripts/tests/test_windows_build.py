@@ -42,6 +42,24 @@ class WindowsBuildTest(unittest.TestCase):
                 build.main('arm64')
             package.assert_not_called()
 
+    def test_subtitle_build_uses_same_profile_for_app_and_both_packages(self):
+        with (
+            patch.dict('os.environ', {'VENERA_SUBTITLE_TEST': 'true', 'GITHUB_SHA': 'abc12345' * 5}),
+            patch.object(build, 'read_version', return_value='1.18.6'),
+            patch.object(build, 'validate_icon_resources'),
+            patch.object(build, 'clean_windows_runner_build'),
+            patch.object(build, 'run') as run,
+            patch.object(build, 'create_portable_zip') as portable,
+            patch.object(build, 'build_installer') as installer,
+        ):
+            build.main()
+            run.assert_called_once_with([
+                'flutter', 'build', 'windows', '--dart-define=VENERA_SUBTITLE_TEST=true',
+                '--dart-define=TEST_REVISION=abc12345abc1',
+            ])
+            portable.assert_called_once_with('1.18.6', 'x64', subtitle_test=True)
+            installer.assert_called_once_with('1.18.6', 'x64', subtitle_test=True)
+
     def test_installer_failure_restores_exact_template_bytes(self):
         for arch in ('x64', 'arm64'):
             _, _, template = build.architecture_paths(arch)
