@@ -4,11 +4,14 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:venera_next/app_shell/main_page.dart';
 import 'package:venera_next/components/gesture.dart';
 import 'package:venera_next/components/navigation_bar.dart';
 import 'package:venera_next/components/system_bar_insets.dart';
 import 'package:venera_next/components/tv_navigation.dart';
+import 'package:venera_next/features/settings/home_layout.dart';
 import 'package:venera_next/features/settings/settings_page.dart';
+import 'package:venera_next/features/sync/data_sync_scope.dart';
 import 'package:venera_next/foundation/app_language.dart';
 import 'package:venera_next/foundation/app_locale.dart';
 import 'package:venera_next/foundation/app_page_route.dart';
@@ -18,11 +21,14 @@ import 'package:venera_next/foundation/harmonyos.dart';
 import 'package:venera_next/foundation/translations.dart';
 import 'package:venera_next/routing/app_navigation.dart';
 
+import '../support/data_sync_fixture.dart';
 import '../support/ui_regression_capture.dart';
 
 class _PaneHarness {
-  _PaneHarness(EdgeInsets padding) : insets = ValueNotifier(padding);
+  _PaneHarness(EdgeInsets padding, {this.pageBuilder})
+    : insets = ValueNotifier(padding);
 
+  final Widget Function(int)? pageBuilder;
   final navigation = GlobalKey<NavigatorState>();
   final observer = NaviObserver();
   final boundary = GlobalKey();
@@ -110,12 +116,14 @@ class _PaneHarness {
             },
           ),
         ],
-        pageBuilder: (_) => Builder(
-          builder: (context) {
-            contentMedia = MediaQuery.of(context);
-            return Scaffold(body: Center(child: Text('Favorites'.tl)));
-          },
-        ),
+        pageBuilder:
+            pageBuilder ??
+            (_) => Builder(
+              builder: (context) {
+                contentMedia = MediaQuery.of(context);
+                return Scaffold(body: Center(child: Text('Favorites'.tl)));
+              },
+            ),
       ),
     ),
   );
@@ -363,6 +371,137 @@ void main() {
       await tester.pumpWidget(const SizedBox.shrink());
     },
   );
+
+  for (final size in [const Size(1280, 720), const Size(854, 480)]) {
+    testWidgets('TV remote moves between home and the rail at $size', (
+      tester,
+    ) async {
+      final sync = SyncTestFixture();
+      addTearDown(sync.disposeController);
+      final initialPage = appdata.settings['initialPage'];
+      final hiddenModules = appdata.settings['hiddenHomeModules'];
+      addTearDown(() {
+        appdata.settings['initialPage'] = initialPage;
+        appdata.settings['hiddenHomeModules'] = hiddenModules;
+      });
+      appdata.settings['initialPage'] = '0';
+      appdata.settings['hiddenHomeModules'] = [
+        for (final module in HomeModule.values) module.id,
+      ];
+      tester.view.physicalSize = size;
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      await tester.pumpWidget(
+        DataSyncScope(
+          controller: sync.controller,
+          child: MaterialApp(
+            builder: (_, child) => TvNavigation(enabled: true, child: child!),
+            home: const Scaffold(body: MainPage()),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      Future<void> press(LogicalKeyboardKey key) async {
+        await tester.sendKeyEvent(key);
+        await tester.pumpAndSettle();
+      }
+
+      FocusNode focusOf(IconData icon) =>
+          Focus.of(tester.element(find.byIcon(icon)));
+      final sponsor = focusOf(Icons.favorite_border);
+      if (focusOf(Icons.home).hasPrimaryFocus) {
+        await press(LogicalKeyboardKey.arrowRight);
+      }
+      for (var i = 0; i < 4 && !sponsor.hasPrimaryFocus; i++) {
+        await press(LogicalKeyboardKey.arrowDown);
+      }
+      expect(sponsor.hasPrimaryFocus, isTrue);
+      await press(LogicalKeyboardKey.arrowRight);
+      expect(
+        focusOf(Icons.dashboard_customize_outlined).hasPrimaryFocus,
+        isTrue,
+      );
+      await press(LogicalKeyboardKey.arrowLeft);
+      expect(sponsor.hasPrimaryFocus, isTrue);
+      await press(LogicalKeyboardKey.arrowDown);
+      expect(sponsor.hasPrimaryFocus, isTrue);
+      await press(LogicalKeyboardKey.arrowLeft);
+      expect(focusOf(Icons.home).hasPrimaryFocus, isTrue);
+      await press(LogicalKeyboardKey.arrowDown);
+      expect(focusOf(Icons.local_activity_outlined).hasPrimaryFocus, isTrue);
+      await press(LogicalKeyboardKey.arrowRight);
+      expect(sponsor.hasPrimaryFocus, isTrue);
+      await press(LogicalKeyboardKey.arrowLeft);
+      expect(focusOf(Icons.local_activity_outlined).hasPrimaryFocus, isTrue);
+      for (var i = 0; i < 3; i++) {
+        await press(LogicalKeyboardKey.arrowDown);
+      }
+      expect(focusOf(Icons.settings).hasPrimaryFocus, isTrue);
+      await press(LogicalKeyboardKey.select);
+      expect(find.byType(SettingsPage), findsOneWidget);
+      await tester.pumpWidget(const SizedBox.shrink());
+    });
+  }
+
+  testWidgets('TV remote enters the new page during a tab transition', (
+    tester,
+  ) async {
+    final harness = _PaneHarness(
+      EdgeInsets.zero,
+      pageBuilder: (index) => Scaffold(
+        key: ValueKey(index),
+        body: TextButton(onPressed: () {}, child: Text('Page $index')),
+      ),
+    );
+    await harness.mount(tester, const Size(1280, 720), tv: true);
+    final original = Focus.of(tester.element(find.text('Page 1')));
+    original.requestFocus();
+    await tester.pumpAndSettle();
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowLeft);
+    await tester.pumpAndSettle();
+    await tester.sendKeyEvent(LogicalKeyboardKey.select);
+    await tester.pump();
+    expect(harness.pageChanges, 1);
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+    await tester.pumpAndSettle();
+    expect(
+      Focus.of(tester.element(find.text('Page 0'))).hasPrimaryFocus,
+      isTrue,
+    );
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('TV left edge stays inside pushed routes and dialogs', (
+    tester,
+  ) async {
+    final harness = _PaneHarness(EdgeInsets.zero);
+    await harness.mount(tester, const Size(1280, 720), tv: true);
+    final navigator = harness.navigation.currentState!;
+    Widget button(String label) =>
+        TextButton(autofocus: true, onPressed: () {}, child: Text(label));
+    Future<void> checkLeft(String label) async {
+      await tester.pumpAndSettle();
+      final focus = Focus.of(tester.element(find.text(label)));
+      expect(focus.hasPrimaryFocus, isTrue);
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowLeft);
+      await tester.pumpAndSettle();
+      expect(focus.hasPrimaryFocus, isTrue);
+    }
+
+    navigator.push<void>(
+      AppPageRoute(builder: (_) => Scaffold(body: button('Details'))),
+    );
+    await checkLeft('Details');
+    showDialog<void>(
+      context: tester.element(find.text('Details')),
+      useRootNavigator: false,
+      builder: (_) => AlertDialog(actions: [button('Dismiss')]),
+    );
+    await checkLeft('Dismiss');
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
 
   testWidgets('TV focus scrolls the settings action above its safe bottom', (
     tester,

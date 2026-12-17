@@ -104,6 +104,8 @@ class NaviPaneState extends State<NaviPane>
 
   late AnimationController controller;
 
+  final _tvTraversal = _TvPaneTraversal();
+
   final _naviItemTapListeners = <NaviItemTapListener>[];
 
   void addNaviItemTapListener(NaviItemTapListener listener) {
@@ -172,6 +174,7 @@ class NaviPaneState extends State<NaviPane>
   @override
   void dispose() {
     controller.dispose();
+    _tvTraversal.dispose();
     widget.observer.removeListener(onNavigatorStateChange);
     widget.observer._releaseDetachedNavigator();
     mainViewUpdateHandler = null;
@@ -213,6 +216,7 @@ class NaviPaneState extends State<NaviPane>
   Widget build(BuildContext context) {
     onRebuild(context);
     final mq = MediaQuery.of(context);
+    final tv = TvNavigation.enabledOf(context);
     final sideInsets = (App.isMobile && mq.orientation == Orientation.landscape)
         ? EdgeInsets.only(
             left: math.max(mq.viewPadding.left, mq.systemGestureInsets.left),
@@ -238,7 +242,9 @@ class NaviPaneState extends State<NaviPane>
                 left: _kFoldedSideBarWidth * ((value - 2.0).clamp(-1.0, 0.0)),
                 top: 0,
                 bottom: 0,
-                child: buildLeft(),
+                child: tv
+                    ? FocusScope(node: _tvTraversal.rail, child: buildLeft())
+                    : buildLeft(),
               ),
               Positioned.fill(
                 left:
@@ -249,6 +255,9 @@ class NaviPaneState extends State<NaviPane>
               ),
             ],
           );
+          if (tv) {
+            content = FocusTraversalGroup(policy: _tvTraversal, child: content);
+          }
           if (sideInsets != EdgeInsets.zero) {
             content = Padding(padding: sideInsets, child: content);
           }
@@ -436,6 +445,46 @@ class NaviPaneState extends State<NaviPane>
         ),
       ),
     );
+  }
+}
+
+/// Only the two main panes share horizontal edges. Pushed routes and dialogs
+/// have their own scopes and keep their usual directional traversal.
+class _TvPaneTraversal extends ReadingOrderTraversalPolicy {
+  final rail = FocusScopeNode(debugLabel: 'TV navigation');
+  final content = FocusScopeNode(debugLabel: 'TV main content');
+
+  @override
+  bool inDirection(FocusNode currentNode, TraversalDirection direction) {
+    if (super.inDirection(currentNode, direction)) return true;
+
+    final scope = currentNode.nearestScope;
+    final FocusScopeNode target;
+    if (scope == content && direction == TraversalDirection.left) {
+      target = rail;
+    } else if (scope == rail && direction == TraversalDirection.right) {
+      target = content;
+    } else {
+      return false;
+    }
+
+    if (target.context == null || !target.canRequestFocus) return false;
+    final previous = target.focusedChild;
+    final next =
+        previous != null && previous.canRequestFocus && !previous.skipTraversal
+        ? previous
+        : target.traversalDescendants.firstOrNull;
+    if (next == null) return false;
+    requestFocusCallback(
+      next,
+      alignmentPolicy: ScrollPositionAlignmentPolicy.keepVisibleAtEnd,
+    );
+    return true;
+  }
+
+  void dispose() {
+    rail.dispose();
+    content.dispose();
   }
 }
 
@@ -805,6 +854,15 @@ class _NaviMainView extends StatefulWidget {
 class _NaviMainViewState extends State<_NaviMainView> {
   NaviPaneState get state => widget.state;
 
+  // A quick right press after selecting a tab must skip the fading page.
+  static Widget _tvPageLayout(Widget? current, List<Widget> outgoing) =>
+      AnimatedSwitcher.defaultLayoutBuilder(
+        current == null
+            ? null
+            : ExcludeFocus(key: current.key, excluding: false, child: current),
+        [for (final page in outgoing) ExcludeFocus(key: page.key, child: page)],
+      );
+
   @override
   void initState() {
     state.mainViewUpdateHandler = _update;
@@ -838,7 +896,8 @@ class _NaviMainViewState extends State<_NaviMainView> {
   Widget build(BuildContext context) {
     var shouldShowAppBar = state.controller.value < 2;
     final showTop = shouldShowAppBar && !state.widget.pageOwnsAppBar;
-    return Column(
+    final tv = TvNavigation.enabledOf(context);
+    final view = Column(
       children: [
         if (showTop) state.buildTop().paddingTop(context.padding.top),
         Expanded(
@@ -847,6 +906,9 @@ class _NaviMainViewState extends State<_NaviMainView> {
             removeTop: showTop,
             child: AnimatedSwitcher(
               duration: fastAnimationDuration,
+              layoutBuilder: tv
+                  ? _tvPageLayout
+                  : AnimatedSwitcher.defaultLayoutBuilder,
               child: state.buildMainViewContent(),
             ),
           ),
@@ -855,5 +917,8 @@ class _NaviMainViewState extends State<_NaviMainView> {
           state.buildBottom().paddingBottom(context.padding.bottom),
       ],
     );
+    return tv
+        ? FocusScope(node: state._tvTraversal.content, child: view)
+        : view;
   }
 }
