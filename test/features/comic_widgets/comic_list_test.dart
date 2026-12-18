@@ -119,7 +119,7 @@ void main() {
     (const Size(320, 760), Brightness.light),
     (const Size(812, 390), Brightness.dark),
   ]) {
-    testWidgets('batch selection follows the visible current page at $size', (
+    testWidgets('batch selection survives paging and honors filters at $size', (
       tester,
     ) async {
       _prepareSelection('paging');
@@ -186,13 +186,13 @@ void main() {
       );
       semantics.dispose();
 
-      await tester.tap(find.byTooltip('Select all'));
+      await tester.tap(find.byTooltip('Select this page'));
       await tester.pumpAndSettle();
       expect(find.text('Selected 2 comics'), findsOneWidget);
-      await tester.tap(find.byTooltip('Deselect all'));
+      await tester.tap(find.byTooltip('Deselect this page'));
       await tester.pumpAndSettle();
       expect(find.text('Selected 0 comics'), findsOneWidget);
-      await tester.tap(find.byTooltip('Select all'));
+      await tester.tap(find.byTooltip('Select this page'));
       await tester.pumpAndSettle();
       await tester.tap(add);
       await tester.pumpAndSettle();
@@ -210,16 +210,146 @@ void main() {
 
       await tester.tap(find.byTooltip('Select comics'));
       await tester.pumpAndSettle();
-      await tester.tap(find.byTooltip('Select all'));
+      await tester.tap(find.byTooltip('Select this page'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Next').first);
       await tester.pumpAndSettle();
       expect(find.text('Gamma'), findsOneWidget);
-      expect(find.byTooltip('Add to favorites'), findsNothing);
-      expect(find.byTooltip('Select comics'), findsOneWidget);
+      expect(find.text('Selected 1 comics'), findsOneWidget);
+      await tester.tap(find.byTooltip('Select this page'));
+      await tester.pumpAndSettle();
+      expect(find.text('Selected: 2 · Pages: 2'), findsOneWidget);
+      await tester.tap(add);
+      await tester.pumpAndSettle();
+      expect(submitted.last, [first, third]);
+      await tester.tap(find.byTooltip('Deselect this page'));
+      await tester.pumpAndSettle();
+      expect(find.text('Selected 1 comics'), findsOneWidget);
+      await tester.tap(find.text('Back').first);
+      await tester.pumpAndSettle();
+      expect(find.byIcon(Icons.check_circle), findsOneWidget);
+      await tester.tap(find.byWidgetPredicate((w) => w is PopupMenuButton));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Clear all pages'));
+      await tester.pumpAndSettle();
+      expect(find.text('Selected 0 comics'), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
   }
+
+  testWidgets('ranges and inversion apply only to visible unique identities', (
+    tester,
+  ) async {
+    _prepareSelection('paging');
+    final pages = <int>[];
+    final submitted = <List<Comic>>[];
+    configureComicWidgets(
+      addFavorite: (_, comics, {isCurrent, onAdded}) async {
+        if (isCurrent!()) submitted.add(comics);
+      },
+    );
+    final a = _result('A');
+    final b = _result('B');
+    final c = _result('C');
+    final d = _result('D');
+    await tester.pumpWidget(
+      _selectionHost(
+        ComicList(
+          loadPage: (page) async {
+            pages.add(page);
+            return Res(
+              page == 1 ? [a, b, _result('Hidden'), c] : [b, d, _result('D')],
+              subData: 5,
+            );
+          },
+          buildFavoriteSelectionLeading: _selectionEntry,
+        ),
+        Brightness.light,
+      ),
+    );
+    await tester.pumpAndSettle();
+    Future<void> tap(Finder finder) async {
+      await tester.tap(finder);
+      await tester.pumpAndSettle();
+    }
+
+    await tap(find.byTooltip('Select comics'));
+    await tap(find.text('C'));
+    await tap(find.byTooltip('Select range'));
+    expect(find.text('Select the end of the range'), findsOneWidget);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.text('Selected 1 comics'), findsOneWidget);
+    await tap(find.byTooltip('Select range'));
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+    expect(find.text('Selected 1 comics'), findsOneWidget);
+    await tester.longPress(find.text('A'));
+    await tester.pumpAndSettle();
+    expect(find.text('Selected 3 comics'), findsOneWidget);
+    await tap(find.text('Next'));
+    expect(find.byTooltip('Select range'), findsNothing);
+    expect(find.byIcon(Icons.check_circle), findsOneWidget);
+    await tap(find.byWidgetPredicate((w) => w is PopupMenuButton));
+    await tap(find.text('Invert this page'));
+    await tap(find.byTooltip('Add to favorites'));
+    expect(submitted.single, unorderedEquals([a, c, d]));
+    await tap(find.text('Back'));
+    await tap(find.text('A'));
+    await tap(find.text('C'));
+    await tap(find.text('A'));
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+    await tap(find.text('C'));
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+    await tap(find.byTooltip('Add to favorites'));
+    expect(submitted.last, unorderedEquals([a, b, c, d]));
+    expect(pages, [1, 2]);
+  });
+
+  testWidgets('replacing the query revokes a pending cross-page add', (
+    tester,
+  ) async {
+    _prepareSelection('paging');
+    final finish = Completer<void>();
+    late bool Function() active;
+    configureComicWidgets(
+      addFavorite: (_, comics, {isCurrent, onAdded}) async {
+        active = isCurrent!;
+        await finish.future;
+        onAdded!();
+      },
+    );
+    Widget search(String query) => _selectionHost(
+      ComicList(
+        key: ValueKey(query),
+        loadPage: (page) async => Res([_result('$query$page')], subData: 2),
+        buildFavoriteSelectionLeading: _selectionEntry,
+      ),
+      Brightness.light,
+    );
+    await tester.pumpWidget(search('cat'));
+    await tester.pumpAndSettle();
+    Future<void> tap(Finder finder) async {
+      await tester.tap(finder);
+      await tester.pumpAndSettle();
+    }
+
+    await tap(find.byTooltip('Select comics'));
+    await tap(find.text('cat1'));
+    await tap(find.text('Next'));
+    await tap(find.text('cat2'));
+    await tap(find.byTooltip('Add to favorites'));
+    expect(active(), isTrue);
+    await tester.pumpWidget(search('dog'));
+    await tester.pumpAndSettle();
+    expect(active(), isFalse);
+    await tap(find.byTooltip('Select comics'));
+    await tap(find.text('dog1'));
+    finish.complete();
+    await tester.pumpAndSettle();
+    expect(find.text('Selected 1 comics'), findsOneWidget);
+    expect(find.byIcon(Icons.check_circle), findsOneWidget);
+  });
 
   testWidgets('continuous selection does not select results loaded later', (
     tester,
