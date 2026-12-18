@@ -11,7 +11,6 @@
   ![License](https://img.shields.io/badge/License-GPL--3.0-10B981?style=flat-square)
   <br>
   [![Downloads](https://img.shields.io/github/downloads/CyrilPeng/venera-next/total?style=flat-square&color=2ea44f&logo=github)](https://tooomm.github.io/github-release-stats/?user=CyrilPeng&repo=venera-next)
-  [![Ko-fi で VeneraNext を支援](https://img.shields.io/badge/Ko--fi-支援-FF5E5B?style=flat-square&logo=kofi&logoColor=white)](https://ko-fi.com/cyrilpeng)
   [![Afdian](https://img.shields.io/badge/Afdian-Sponsor-ff69b4?style=flat-square)](https://ifdian.net/a/cyril/plan)
 
   <a href="https://trendshift.io/repositories/140830?utm_source=repository-badge&amp;utm_medium=badge&amp;utm_campaign=badge-repository-140830" target="_blank" rel="noopener noreferrer"><img src="https://trendshift.io/api/badge/repositories/140830" alt="Trendshift の VeneraNext リポジトリバッジ" width="250" height="55" /></a>
@@ -47,7 +46,6 @@
 - [11. スポンサー](#sponsors)
 - [12. 謝辞](#acknowledgements)
 - [13. ライセンス](#license)
-- [14. コミュニティリンク](#community-links)
 
 </details>
 
@@ -415,14 +413,9 @@ VeneraNext は無料のオープンソースプロジェクトで、皆さまか
 
 リーダーと拡張の基盤を提供した [Venera](https://github.com/venera-app/venera)、中国語のタグ翻訳を提供した [EhTagTranslation](https://github.com/EhTagTranslation/Database) に感謝します。また、すべての貢献者とスポンサーの皆さまに感謝します。
 
+交流とご支援をいただいた [LINUX DO](https://linux.do/) コミュニティにも感謝します。
+
 <a id="license"></a>
 ## 13. ライセンス
 
 このプロジェクトは GPL-3.0 ライセンスで公開しています。
-
----
-
-<a id="community-links"></a>
-## 14. コミュニティリンク
-
-- [LINUX DO](https://linux.do/)
