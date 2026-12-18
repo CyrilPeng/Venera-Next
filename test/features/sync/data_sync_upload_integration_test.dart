@@ -12,9 +12,11 @@ import 'package:venera_next/features/sync/data_sync_controller.dart';
 import 'package:venera_next/features/sync/data_sync_operation.dart';
 import 'package:venera_next/features/sync/data_sync_recovery.dart';
 import 'package:venera_next/features/sync/data_sync_remote.dart';
+import 'package:venera_next/features/sync/data_sync_snapshot.dart';
 import 'package:venera_next/features/sync/data_sync_transfer.dart';
 import 'package:venera_next/features/sync/data_sync_upload_journal.dart';
 import 'package:venera_next/foundation/sync_preference_store.dart';
+import 'package:venera_next/foundation/sync_configuration.dart';
 import 'package:venera_next/foundation/app.dart';
 import 'package:venera_next/foundation/appdata.dart';
 import 'package:venera_next/network/request_scope.dart';
@@ -22,6 +24,229 @@ import 'package:venera_next/network/request_scope.dart';
 import '../../support/directory_alias.dart';
 
 void main() {
+  Future<_Fixture> stable({
+    String mode = 'realtime',
+    bool confirm = true,
+  }) async {
+    final f = await _Fixture.create(useV117WebDav: true);
+    addTearDown(f.close);
+    f.server.requireConditions = false;
+    f.server.emitEtags = false;
+    f.implicit['webdavSyncMode'] = mode;
+    if (confirm) {
+      final result = await f.controller.uploadData();
+      expect(result.success, isTrue, reason: result.errorMessage);
+      f.server.requests.clear();
+    }
+    return f;
+  }
+
+  for (final mode in ['realtime', 'scheduled']) {
+    test(
+      '$mode: old pending data cannot replace a new remote on upgrade',
+      () async {
+        final f = await stable(mode: mode, confirm: false);
+        f.settings['dataVersion'] = 100;
+        f.server.snapshot(102, 'phone');
+        f.controller.start();
+        await f.controller.waitForUpload();
+        expect(f.controller.statusSnapshot.conflict, SyncConflict.unconfirmed);
+        expect(f.controller.hasPendingChanges, isTrue);
+        expect(f.server.requests.map((r) => r.method), ['PROPFIND']);
+        expect(f.settings['dataVersion'], 100);
+        expect(f.exports, 0);
+      },
+    );
+
+    test(
+      '$mode: after restart both sides changed, retain both copies',
+      () async {
+        final f = await stable(mode: mode);
+        f.localData = 'offline PC';
+        f.controller.onDataChanged();
+        await f.controller.flushPersistence();
+        await f.rebuild();
+        f.implicit.remove('webdavSyncLastAttempt');
+        f.server.snapshot(10, 'phone');
+        f.controller.start();
+        await f.controller.waitForUpload();
+        expect(f.controller.statusSnapshot.conflict, SyncConflict.changed);
+        expect(f.durableImplicit['webdavSyncPending'], isTrue);
+        expect(f.server.byMethod('PUT'), isEmpty);
+        expect(f.server.byMethod('DELETE'), isEmpty);
+        expect(f.imports, 0);
+        expect(f.server.files, hasLength(2));
+        final manual = await f.controller.uploadData();
+        expect(manual.success, isTrue, reason: manual.errorMessage);
+        expect(f.settings['dataVersion'], 11);
+        expect(f.server.files, hasLength(3));
+        expect(f.controller.hasPendingChanges, isFalse);
+      },
+    );
+  }
+
+  test(
+    'unchanged source save does not mask a newer numeric remote version',
+    () async {
+      final f = await stable();
+      f.server.snapshot(9, 'nine');
+      f.server.snapshot(10, 'ten');
+      f.server.snapshot(7, 'stale', day: 99999);
+      f.controller.onDataChanged();
+      f.controller.start();
+      await f.controller.waitForUpload();
+      expect(f.controller.lastError, isNull);
+      expect(f.localData, 'ten');
+      expect(f.controller.hasPendingChanges, isFalse);
+      expect(f.server.byMethod('PUT'), isEmpty);
+    },
+  );
+
+  test('local-only edit uploads; a later no-op trigger sends no PUT', () async {
+    final f = await stable();
+    f.controller.start();
+    await f.controller.waitForDownload();
+    f.localData = 'updated';
+    f.controller.onDataChanged();
+    await f.controller.waitForUpload();
+    expect(f.controller.lastError, isNull);
+    expect(f.settings['dataVersion'], 9);
+    expect(f.server.files, hasLength(2));
+    f.controller.onDataChanged();
+    await f.controller.waitForUpload();
+    expect(f.controller.statusSnapshot.phase, SyncPhase.current);
+    expect(f.server.byMethod('PUT'), hasLength(1));
+    expect(f.controller.hasPendingChanges, isFalse);
+  });
+
+  for (final failure in ['listing', 'rejected', 'tampered', 'concurrent']) {
+    test(
+      '$failure upload does not advance local version or delete old backups',
+      () async {
+        final f = await stable();
+        final old = f.server.files.keys.single;
+        f.localData = 'new';
+        f.controller.onDataChanged();
+        f.server.failure = failure;
+        f.controller.start();
+        await f.controller.waitForUpload();
+        expect(f.controller.lastError, isNotNull);
+        expect(f.durableImplicit['webdavSyncPending'], isTrue);
+        expect(f.settings['dataVersion'], 8);
+        expect(f.server.files.containsKey(old), isTrue);
+        expect(f.server.byMethod('DELETE'), isEmpty);
+        if (failure == 'concurrent') expect(f.server.files, hasLength(3));
+        if (failure == 'listing') expect(f.server.byMethod('PUT'), isEmpty);
+      },
+    );
+  }
+
+  test(
+    'new local edit during GET prevents import and automatic follow-up PUT',
+    () async {
+      final f = await stable();
+      f.server.snapshot(10, 'remote');
+      f.server.onRead = () {
+        f.localData = 'changed during GET';
+        f.controller.onDataChanged();
+      };
+      f.controller.start();
+      await f.controller.waitForDownload();
+      expect(f.controller.statusSnapshot.conflict, SyncConflict.localEdit);
+      expect(f.imports, 0);
+      expect(f.controller.hasPendingChanges, isTrue);
+      expect(f.server.byMethod('PUT'), isEmpty);
+    },
+  );
+
+  test(
+    'same version forks and missing snapshots never select a side',
+    () async {
+      final f = await stable();
+      f.server.snapshot(8, 'other', suffix: '-b');
+      f.controller.start();
+      await f.controller.waitForDownload();
+      expect(f.controller.statusSnapshot.conflict, SyncConflict.ambiguous);
+      f.server.files.clear();
+      f.controller.checkForAutomaticSync(startup: true);
+      await f.controller.waitForDownload();
+      expect(f.controller.statusSnapshot.conflict, SyncConflict.missing);
+      expect(f.server.requests.map((r) => r.method), ['PROPFIND', 'PROPFIND']);
+    },
+  );
+
+  test(
+    'same legacy name and size do not establish identical content',
+    () async {
+      final f = await stable(confirm: false);
+      f.server.snapshot(8, 'first');
+      expect((await f.controller.downloadData(force: true)).success, isTrue);
+      f.server.snapshot(8, 'other');
+      f.localData = 'local edit';
+      f.controller.onDataChanged();
+      f.controller.start();
+      await f.controller.waitForUpload();
+      expect(f.controller.statusSnapshot.conflict, SyncConflict.changed);
+      expect(f.server.byMethod('PUT'), isEmpty);
+      expect(f.localData, 'local edit');
+    },
+  );
+
+  for (final mode in ['no tag', 'tag', 'refused']) {
+    test('verified upload rotates only identified backups: $mode', () async {
+      final f = await stable();
+      f.server.emitEtags = mode != 'no tag';
+      for (var i = 10; i < 20; i++) {
+        f.server.store('20000-$i-${'a' * 32}-${'a' * 64}.venera', [i]);
+      }
+      f.server.failure = mode;
+      final result = await f.controller.uploadData();
+      expect(result.success, isTrue, reason: result.errorMessage);
+      expect(f.controller.lastError, isNull);
+      final requests = f.server.requests;
+      if (mode == 'no tag') {
+        expect(f.server.byMethod('DELETE'), isEmpty);
+      } else {
+        expect(
+          requests.indexWhere((r) => r.method == 'DELETE'),
+          greaterThan(requests.indexWhere((r) => r.method == 'GET')),
+        );
+        expect(f.server.byMethod('DELETE').first.ifMatch, isNotNull);
+      }
+      expect(f.server.files, hasLength(mode == 'tag' ? 10 : 12));
+    });
+  }
+
+  test('saving an existing schedule does not replay initial upload', () async {
+    final f = await stable();
+    final result = await f.controller.configure(
+      config: [f.server.url, '', ''],
+      excludedFields: '',
+      syncMode: DataSyncMode.scheduled,
+      minutes: 60,
+      initialUpload: true,
+    );
+    expect(result.success, isTrue);
+    expect(f.server.requests, isEmpty);
+    expect(f.controller.currentIntervalMinutes, 60);
+    expect(f.durableImplicit['webdavSyncSnapshot'], isNotNull);
+  });
+
+  test(
+    'changed sync filters cannot reuse a previous content comparison',
+    () async {
+      final f = await stable();
+      f.settings['disableSyncFields'] = 'theme';
+      f.localData = 'filtered';
+      f.controller.onDataChanged();
+      f.controller.start();
+      await f.controller.waitForUpload();
+      expect(f.controller.statusSnapshot.conflict, SyncConflict.unconfirmed);
+      expect(f.server.byMethod('PUT'), isEmpty);
+      expect(f.controller.hasPendingChanges, isTrue);
+    },
+  );
+
   test(
     'v1.17 SDK upload and redirected download use the real native rhttp adapter',
     () async {
@@ -43,9 +268,11 @@ void main() {
       fixture.server.store('$day-7.venera', [9]);
       final uploaded = await fixture.controller.uploadData();
       expect(uploaded.success, isTrue, reason: uploaded.errorMessage);
-      expect(fixture.server.byMethod('GET'), isEmpty);
-      expect(fixture.server.byMethod('PUT').single.name, '$day-8.venera');
-      expect(fixture.server.files, hasLength(1));
+      expect(fixture.server.byMethod('GET'), hasLength(2));
+      expect(fixture.server.byMethod('PUT').single.name, startsWith('$day-8-'));
+      expect(fixture.server.files, hasLength(2));
+      fixture.server.requests.clear();
+      fixture.server.downloadQueries.clear();
       fixture.server.store('99999-100.venera', [4, 5, 6]);
       final downloaded = await fixture.controller.downloadData();
       expect(downloaded.success, isTrue, reason: downloaded.errorMessage);
@@ -60,7 +287,7 @@ void main() {
   );
 
   test(
-    'v1.17 upload uses SDK deletion and PUT without GET probes or ETags',
+    'stable SDK verifies the new upload and preserves legacy archives without ETags',
     () async {
       final fixture = await _Fixture.create(useV117WebDav: true);
       addTearDown(fixture.close);
@@ -77,20 +304,17 @@ void main() {
 
       final result = await fixture.controller.uploadData();
       expect(result.success, isTrue, reason: result.errorMessage);
-      expect(fixture.server.byMethod('GET'), isEmpty);
-      expect(fixture.server.byMethod('DELETE').map((r) => r.name), [
-        today,
-        oldest,
-      ]);
       expect(
-        fixture.server.byMethod('DELETE').every((r) => r.ifMatch == null),
-        isTrue,
+        fixture.server.byMethod('GET').single.name,
+        fixture.server.byMethod('PUT').single.name,
       );
+      expect(fixture.server.byMethod('DELETE'), isEmpty);
+      expect(fixture.server.files.keys, containsAll([today, oldest]));
       final put = fixture.server.byMethod('PUT').single;
-      expect(put.name, '$day-8.venera');
+      expect(put.name, startsWith('$day-8-'));
       expect(put.ifNoneMatch, isNull);
       expect(fixture.server.files[put.name]!.bytes, fixture.exportedBytes);
-      expect(fixture.server.files, hasLength(9));
+      expect(fixture.server.files, hasLength(11));
       expect(fixture.controller.hasPendingChanges, isFalse);
       expect(fixture.timeWrites, 1);
       expect(fixture.implicit['webdavSyncOperation'], isNull);
@@ -375,6 +599,7 @@ class _Fixture {
   bool expectUnresolvedRecoveryOnClose = false;
   bool useV117WebDav = false;
   bool useNativeRhttp = false;
+  String localData = 'local';
   int imports = 0;
   int notifications = 0;
   Uint8List? importedBytes;
@@ -508,20 +733,68 @@ class _Fixture {
   }
 }
 
-class _Participant implements DataSyncParticipant {
+class _Participant implements DataSyncParticipant, SnapshotParticipant {
+  @override
+  Future<String> fingerprint() async =>
+      sha256.convert(utf8.encode(fixture.localData)).toString();
+
+  @override
+  Future<String> exportSnapshot(
+    File file,
+    int version,
+    bool excludeFields,
+  ) async {
+    fixture.prepareCalls++;
+    fixture.exports++;
+    fixture.destinations.add(file.path);
+    final bytes = Uint8List.fromList(
+      utf8.encode(jsonEncode({'version': version, 'data': fixture.localData})),
+    );
+    fixture.exportedBytes = bytes;
+    await file.writeAsBytes(bytes);
+    return fingerprint();
+  }
+
+  @override
+  Future<String?> importSnapshot(
+    File file, {
+    required int? expectedVersion,
+    required bool force,
+    required String before,
+    required void Function() checkActive,
+    required void Function(void Function())? publishImported,
+  }) async {
+    checkActive();
+    if (await fingerprint() != before) throw SyncConflict.localEdit;
+    fixture.imports++;
+    final bytes = fixture.importedBytes = await file.readAsBytes();
+    if (bytes.first == 123) {
+      final doc = jsonDecode(utf8.decode(bytes));
+      fixture.settings['dataVersion'] = doc['version'];
+      fixture.localData = doc['data'];
+    }
+    return fingerprint();
+  }
+
+  @override
+  Future<void> confirmSnapshot(int version, int milliseconds) async {
+    fixture.settings['dataVersion'] = version;
+    await recordSyncTime(milliseconds);
+  }
+
   _Participant(this.fixture);
   final _Fixture fixture;
 
   @override
   String get cachePath => fixture.root.path;
   @override
-  int? get version => fixture.settings['dataVersion'] as int;
+  int get version => fixture.settings['dataVersion'] as int;
   @override
   Future<int> prepareUploadVersion() async {
     fixture.prepareCalls++;
-    fixture.settings['dataVersion'] = version! + 1;
+    fixture.settings['dataVersion'] = version + 1;
     await fixture.saveSettings();
-    return version!;
+    return version;
   }
 
   @override
@@ -605,6 +878,20 @@ class _WebDavServer {
   final files = <String, _Stored>{};
   final requests = <_Request>[];
   final errors = <Object>[];
+  String? failure;
+  void Function()? onRead;
+  void snapshot(
+    int version,
+    String data, {
+    int day = 20731,
+    String suffix = '',
+  }) {
+    store(
+      '$day-$version$suffix.venera',
+      utf8.encode(jsonEncode({'version': version, 'data': data})),
+    );
+  }
+
   bool loseNextPutResponse = false;
   bool requireConditions = true;
   bool emitEtags = true;
@@ -665,6 +952,10 @@ class _WebDavServer {
         case 'OPTIONS':
           request.response.statusCode = HttpStatus.ok;
         case 'PROPFIND':
+          if (failure == 'listing') {
+            request.response.statusCode = 503;
+            return;
+          }
           if (name.isNotEmpty) throw StateError('Wrong listing root');
           request.response.statusCode = HttpStatus.multiStatus;
           request.response.headers.contentType = ContentType(
@@ -673,6 +964,7 @@ class _WebDavServer {
           );
           request.response.write(_listing());
         case 'GET':
+          onRead?.call();
           final entry = files[name];
           if (entry == null) {
             request.response.statusCode = HttpStatus.notFound;
@@ -691,6 +983,10 @@ class _WebDavServer {
             request.response.add(entry.bytes);
           }
         case 'PUT':
+          if (failure == 'rejected') {
+            request.response.statusCode = 507;
+            return;
+          }
           if (requireConditions &&
               request.headers.value(HttpHeaders.ifNoneMatchHeader) != '*') {
             throw StateError('Unconditional PUT is forbidden');
@@ -698,7 +994,8 @@ class _WebDavServer {
           if (files.containsKey(name) && requireConditions) {
             request.response.statusCode = HttpStatus.preconditionFailed;
           } else {
-            store(name, body.takeBytes());
+            store(name, failure == 'tampered' ? [1, 2, 3] : body.takeBytes());
+            if (failure == 'concurrent') snapshot(9, 'other', suffix: '-other');
             if (loseNextPutResponse) {
               loseNextPutResponse = false;
               final socket = await request.response.detachSocket(
@@ -711,6 +1008,10 @@ class _WebDavServer {
             }
           }
         case 'DELETE':
+          if (failure == 'refused') {
+            request.response.statusCode = HttpStatus.preconditionFailed;
+            return;
+          }
           final condition = request.headers.value(HttpHeaders.ifMatchHeader);
           if (requireConditions && (condition == null || condition == '*')) {
             throw StateError('Unconditional DELETE is forbidden');
@@ -741,7 +1042,7 @@ class _WebDavServer {
       '''<?xml version="1.0"?>
 <D:multistatus xmlns:D="DAV:">
 <D:response><D:href>$path</D:href><D:propstat><D:prop><D:resourcetype><D:collection/></D:resourcetype></D:prop><D:status>HTTP/1.1 200 OK</D:status></D:propstat></D:response>
-${files.entries.map((entry) => '<D:response><D:href>$path${entry.key}</D:href><D:propstat><D:prop><D:resourcetype/><D:getcontentlength>${entry.value.bytes.length}</D:getcontentlength></D:prop><D:status>HTTP/1.1 200 OK</D:status></D:propstat></D:response>').join()}
+${files.entries.map((entry) => '<D:response><D:href>$path${entry.key}</D:href><D:propstat><D:prop><D:resourcetype/>${emitEtags ? '<D:getetag>${entry.value.etag}</D:getetag>' : ''}<D:getcontentlength>${entry.value.bytes.length}</D:getcontentlength></D:prop><D:status>HTTP/1.1 200 OK</D:status></D:propstat></D:response>').join()}
 </D:multistatus>''';
 
   Future<void> close() => server.close(force: true);

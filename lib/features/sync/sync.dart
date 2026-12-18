@@ -6,4 +6,5 @@ export 'package:venera_next/foundation/sync_configuration.dart'
     show DataSyncMode;
 export 'sync_status_summary.dart';
 export 'data_sync_controller.dart';
+export 'data_sync_snapshot.dart' show SyncConflict, SyncPhase;
 export 'data_sync_scope.dart';

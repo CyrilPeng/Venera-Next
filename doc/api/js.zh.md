@@ -171,7 +171,7 @@ Convert.hexEncode(Convert.sha256(Convert.encodeUtf8("example")))
 
 图片解码前可用 `onResponse` 做字节转换；解码后的图像重排使用 `modifyImage`。它在独立引擎运行，不能捕获源实例或主引擎闭包。`Image` API 只应在这个图片处理上下文使用。
 
-缩略图恢复目前属于未发布更新。每次下载或封面刷新最多追加两次恢复，间接封面地址共用此预算；返回 `null` 或无效配置后停止本轮源恢复。新配置需要继续恢复时，应再次包含 `onLoadFailed`。该钩子在下载或字节处理失败后调用，不用于 Flutter 后续解码、取消、资源释放或缓存写入错误。
+每次下载或封面刷新最多追加两次恢复，间接封面地址共用此预算；返回 `null` 或无效配置后停止本轮源恢复。新配置需要继续恢复时，应再次包含 `onLoadFailed`。该钩子在下载或字节处理失败后调用，不用于 Flutter 后续解码、取消、资源释放或缓存写入错误。
 
 ```javascript
 onThumbnailLoad(url) {
@@ -220,7 +220,7 @@ compute("(a, b) => a + b", 2, 3)
 `Comic`、`ComicDetails`、`Comment`、章节结构、分页包装和跳转目标的字段见[漫画源编写指南](comic_source.zh.md#2-数据与章节规则)。特别注意：
 
 - 详情必须有对象形状的 `tags`（没有标签时用 `{}`）；列表 tags 使用数组。
-- `chapters` 支持有序 `{id, title}` 数组或 `{title, chapters}` 分组数组，保留源顺序和整数形式的 ID；旧章节对象继续兼容。新数组格式为待发布能力，完整规则见[章节与阅读顺序](comic_source.zh.md#章节与阅读顺序)。
+- `chapters` 支持有序 `{id, title}` 数组或 `{title, chapters}` 分组数组，保留源顺序和整数形式的 ID；旧章节对象继续兼容。完整规则见[章节与阅读顺序](comic_source.zh.md#章节与阅读顺序)。
 - `Comment.content` 支持旧字符串或有序 `text/image/break/spoiler` 内容块。新内容块按源顺序展示，不自动解析文本中的 HTML；规则、资源边界和示例见[评论、评分与归档](comic_source.zh.md#评论评分与归档)。
 - `loadEp` 返回 `{images: string[]}`。
 - `onThumbnailLoad` 同步返回配置，而 `onImageLoad` 可异步。

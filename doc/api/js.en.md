@@ -169,7 +169,7 @@ Prefer plain objects for ImageLoadingConfig; the constructor is not required.
 | `modifyImage?: string` | Script defining `function modifyImage(image)` and returning Image; body images only |
 | `onLoadFailed()` | Return a replacement configuration synchronously or asynchronously for bounded body-image and thumbnail recovery |
 
-Thumbnail recovery is currently unreleased. Each download or cover refresh allows at most two additional recovery attempts; indirect cover addresses share that budget. Returning `null` or an invalid configuration stops source recovery for the current attempt. To allow another recovery, the replacement must include `onLoadFailed` again. The hook covers download and byte-processing failures, not subsequent Flutter decoding, cancellation, resource cleanup or cache writes.
+Each download or cover refresh allows at most two additional recovery attempts; indirect cover addresses share that budget. Returning `null` or an invalid configuration stops source recovery for the current attempt. To allow another recovery, the replacement must include `onLoadFailed` again. The hook covers download and byte-processing failures, not subsequent Flutter decoding, cancellation, resource cleanup or cache writes.
 
 ```javascript
 onThumbnailLoad(url) {
@@ -220,7 +220,7 @@ Read loaders may be retried by the app. Do not perform remote writes inside them
 See the [Comic Source Guide](comic_source.en.md#2-data-and-chapter-rules) for Comic, ComicDetails, Comment, chapters, pagination wrappers, and navigation targets. In particular:
 
 - Details require object-shaped tags, using `{}` when empty; list tags are arrays.
-- `chapters` accepts ordered `{id, title}` arrays or `{title, chapters}` group arrays, preserving source order and integer IDs. Legacy chapter objects remain supported. The array API is unreleased; see [Chapters and reading order](comic_source.en.md#chapters-and-reading-order).
+- `chapters` accepts ordered `{id, title}` arrays or `{title, chapters}` group arrays, preserving source order and integer IDs. Legacy chapter objects remain supported. See [Chapters and reading order](comic_source.en.md#chapters-and-reading-order).
 - `Comment.content` accepts legacy strings or ordered `text/image/break/spoiler` blocks. Blocks preserve source order without automatically interpreting text as HTML; see [Comments, ratings, and archives](comic_source.en.md#comments-ratings-and-archives) for examples and resource limits.
 - `loadEp` returns `{images: string[]}`.
 - `onThumbnailLoad` is synchronous; `onImageLoad` may be asynchronous.

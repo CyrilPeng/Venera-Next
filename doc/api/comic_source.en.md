@@ -98,7 +98,7 @@ Keep IDs consistent across search, details, favorites, downloads, and history. E
 
 For an unchaptered comic, use `chapters: null` and handle `epId == null` in `loadEp`. An empty object or array is an empty directory, not an unchaptered comic.
 
-**Ordered arrays are a new, unreleased API; validate them with a commit test build first.** The host preserves source group order, chapter order, and stable IDs, without inferring order from titles or IDs. A flat directory can use:
+The host preserves source group order, chapter order, and stable IDs, without inferring order from titles or IDs. A flat directory can use:
 
 ```javascript
 chapters: [
@@ -221,7 +221,7 @@ Fields include `url`, `method`, `data`, `headers`, `onResponse`, `modifyImage`, 
 - Covers/thumbnails do not inherit body-image headers. Configure `onThumbnailLoad` separately.
 - `onResponse(bytes)` transforms response bytes; `modifyImage` is a script string executed in a separate image-processing engine.
 - `onLoadFailed()` supplies a replacement configuration for bounded body-image and thumbnail recovery. Thumbnails do not support `modifyImage`.
-- Thumbnail recovery is a new, unreleased capability. Each thumbnail download or cover refresh allows at most two additional recovery attempts. A replacement may retain `onLoadFailed`; returning `null` or a non-configuration result stops recovery for that attempt. The hook covers download and `onResponse` failures, not subsequent Flutter decoding. Cancellation, resource cleanup and cache-write failures do not invoke it.
+- Each thumbnail download or cover refresh allows at most two additional recovery attempts. A replacement may retain `onLoadFailed`; returning `null` or a non-configuration result stops recovery for that attempt. The hook covers download and `onResponse` failures, not subsequent Flutter decoding. Cancellation, resource cleanup and cache-write failures do not invoke it.
 - `comic.loadThumbnails(id, next)` returns `{thumbnails: string[], next}`. It lists thumbnails, while `onThumbnailLoad` configures their requests. Cropped thumbnail references can use `url@x=start-end&y=start-end`.
 
 Let the app download, cache, and preload images. Do not download an entire comic into memory during detail loading.
@@ -278,7 +278,7 @@ These belong to `comic`. Loaders and submission callbacks may return Promises.
 
 `Comment` supplies `userName` and `content`, with optional `avatar`, `time`, `id`, `replyCount`, `isLiked`, `score`, and `voteStatus` (1/0/-1). Chapter reply buttons require both `id` and `replyCount`. Send-comment APIs still receive the user's input as a string.
 
-`content` accepts either a legacy string or ordered blocks. **Structured comments are a new, unreleased API; validate them with a commit test build first.**
+`content` accepts either a legacy string or ordered blocks.
 
 ```javascript
 new Comment({
@@ -311,7 +311,7 @@ Legacy strings retain the existing `a/b/i/u/s/br/span/img` parser, limited font 
 
 ### Optional collapsed submissions and per-comment actions
 
-These extensions are unreleased; validate them with the corresponding commit build. Sources that do not declare them keep the existing UI and four-argument submission contract.
+Sources that do not declare them keep the existing UI and four-argument submission contract.
 
 ```javascript
 comic = {
