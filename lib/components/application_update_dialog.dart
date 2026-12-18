@@ -366,6 +366,8 @@ class _ApplicationUpdateDialogState extends State<ApplicationUpdateDialog> {
 
   @override
   Widget build(BuildContext context) {
+    // Keep the scrollbar in the dialog's horizontal margin, outside the text.
+    const contentPadding = EdgeInsets.symmetric(horizontal: 20);
     final media = MediaQuery.of(context);
     final available =
         media.size.height -
@@ -392,7 +394,7 @@ class _ApplicationUpdateDialogState extends State<ApplicationUpdateDialog> {
           maxHeight: available.clamp(0, double.infinity),
         ),
         child: Padding(
-          padding: const EdgeInsets.all(24),
+          padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 24),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -401,79 +403,90 @@ class _ApplicationUpdateDialogState extends State<ApplicationUpdateDialog> {
                 child: Scrollbar(
                   controller: _scroll,
                   thumbVisibility: true,
-                  child: CustomScrollView(
-                    key: const ValueKey('application-update-content'),
-                    controller: _scroll,
-                    shrinkWrap: true,
-                    slivers: [
-                      SliverToBoxAdapter(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            Row(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Padding(
-                                  padding: const EdgeInsets.only(
-                                    top: 2,
-                                    right: 12,
-                                  ),
-                                  child: Icon(
-                                    Icons.system_update_alt,
-                                    color: theme.colorScheme.primary,
-                                  ),
-                                ),
-                                Expanded(
-                                  child: Semantics(
-                                    namesRoute: true,
-                                    child: Text(
-                                      'New version available'.tl,
-                                      style: theme.textTheme.titleLarge,
+                  child: Padding(
+                    padding: contentPadding,
+                    child: CustomScrollView(
+                      key: const ValueKey('application-update-content'),
+                      controller: _scroll,
+                      scrollBehavior: ScrollConfiguration.of(
+                        context,
+                      ).copyWith(scrollbars: false),
+                      shrinkWrap: true,
+                      slivers: [
+                        SliverToBoxAdapter(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              Row(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Padding(
+                                    padding: const EdgeInsets.only(
+                                      top: 2,
+                                      right: 12,
+                                    ),
+                                    child: Icon(
+                                      Icons.system_update_alt,
+                                      color: theme.colorScheme.primary,
                                     ),
                                   ),
-                                ),
-                              ],
-                            ),
-                            const SizedBox(height: 16),
-                            _bodyHeader(context),
-                          ],
+                                  Expanded(
+                                    child: Semantics(
+                                      namesRoute: true,
+                                      child: Text(
+                                        'New version available'.tl,
+                                        style: theme.textTheme.titleLarge,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                              const SizedBox(height: 16),
+                              _bodyHeader(context),
+                            ],
+                          ),
                         ),
-                      ),
-                      if (_expanded)
-                        SliverList.builder(
-                          itemCount: _lines.length,
-                          itemBuilder: (_, index) =>
-                              ChangelogMarkdownBlock(_lines[index]),
-                        ),
-                    ],
+                        if (_expanded)
+                          SliverList.builder(
+                            itemCount: _lines.length,
+                            itemBuilder: (_, index) =>
+                                ChangelogMarkdownBlock(_lines[index]),
+                          ),
+                      ],
+                    ),
                   ),
                 ),
               ),
               const SizedBox(height: 16),
-              Wrap(
-                alignment: WrapAlignment.end,
-                spacing: 8,
-                runSpacing: 8,
-                children: [
-                  TextButton(
-                    style: TextButton.styleFrom(
-                      minimumSize: const Size(48, 48),
-                    ),
-                    onPressed: () {
-                      if (_active) Navigator.of(context).pop();
-                    },
-                    child: Text('Cancel'.tl),
-                  ),
-                  if (_file != null && _package?.canInstall == true)
+              Padding(
+                padding: contentPadding,
+                child: Wrap(
+                  alignment: WrapAlignment.end,
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
                     TextButton(
-                      onPressed: _busy ? null : () => _start(exportOnly: true),
                       style: TextButton.styleFrom(
                         minimumSize: const Size(48, 48),
                       ),
-                      child: Text('Save as'.tl),
+                      onPressed: () {
+                        if (_active) Navigator.of(context).pop();
+                      },
+                      child: Text('Cancel'.tl),
                     ),
-                  primary,
-                ],
+                    if (_file != null && _package?.canInstall == true)
+                      TextButton(
+                        onPressed: _busy
+                            ? null
+                            : () => _start(exportOnly: true),
+                        style: TextButton.styleFrom(
+                          minimumSize: const Size(48, 48),
+                        ),
+                        child: Text('Save as'.tl),
+                      ),
+                    primary,
+                  ],
+                ),
               ),
             ],
           ),

@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:archive/archive.dart';
 import 'package:dio/dio.dart';
@@ -99,6 +100,7 @@ class _ArchiveClient extends Fake implements webdav.Client {
   _ArchiveClient(this.archive, this.version);
   final File archive;
   final int version;
+  final written = <String, Uint8List>{};
   int reads = 0;
   @override
   final c = webdav.WdDio();
@@ -106,7 +108,20 @@ class _ArchiveClient extends Fake implements webdav.Client {
   Future<List<webdav.File>> readDir(
     String path, [
     CancelToken? cancelToken,
-  ]) async => [webdav.File(name: '1-$version.venera', isDir: false)];
+  ]) async => [
+    webdav.File(name: '1-$version.venera', isDir: false),
+    for (final name in written.keys) webdav.File(name: name, isDir: false),
+  ];
+  @override
+  Future<void> write(
+    String path,
+    Uint8List data, {
+    void Function(int, int)? onProgress,
+    CancelToken? cancelToken,
+  }) async {
+    written[path] = data;
+  }
+
   @override
   Future<void> read2File(
     String path,
@@ -115,6 +130,10 @@ class _ArchiveClient extends Fake implements webdav.Client {
     CancelToken? cancelToken,
   }) async {
     reads++;
+    if (written[path] case final data?) {
+      await File(savePath).writeAsBytes(data);
+      return;
+    }
     await archive.copy(savePath);
   }
 }
@@ -325,6 +344,53 @@ void main() {
           },
         );
       }
+
+      test(
+        'verified stable archive round trip preserves libraries and does not re-upload bookkeeping',
+        () async {
+          final client = _ArchiveClient(await snapshot(), 8);
+          final transfer = createV117DataSyncTransfer(
+            createClient: (_) => client,
+          );
+          final sync = createApplicationDataSync(transfer: () => transfer);
+          try {
+            final upload = await sync.uploadData();
+            expect(upload.success, isTrue, reason: upload.errorMessage);
+            expect(appdata.settings['dataVersion'], 9);
+            final outgoing = ZipDecoder().decodeBytes(
+              client.written.values.single,
+            );
+            final contents = jsonDecode(
+              utf8.decode(outgoing.findFile('appdata.json')!.content),
+            );
+            expect(contents['settings']['dataVersion'], 9);
+            expect(contents.containsKey('webdavSyncSnapshot'), isFalse);
+            expect(
+              await importSyncAppData(
+                client.archive,
+                force: true,
+                checkActive: () {},
+              ),
+              DataSyncCommitState.applied,
+            );
+            expectLibrary('desktop', newComic: true);
+            final download = await sync.downloadData(force: true);
+            expect(download.success, isTrue, reason: download.errorMessage);
+            expectLibrary('phone', newComic: false);
+            expect(appdata.searchHistory, ['phone']);
+            expect(appdata.settings['dataVersion'], 9);
+            appdata.implicitData['webdavSyncMode'] = 'realtime';
+            sync.start();
+            await sync.waitForDownload();
+            await sync.waitForUpload();
+            expect(sync.lastError, isNull);
+            expect(client.written, hasLength(1));
+            expectNoStaging();
+          } finally {
+            await sync.closeAndWait();
+          }
+        },
+      );
 
       test(
         'default WebDAV controller clears the red sync error after a duplicate-source import',
