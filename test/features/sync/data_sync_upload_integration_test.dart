@@ -12,6 +12,7 @@ import 'package:venera_next/features/sync/data_sync_controller.dart';
 import 'package:venera_next/features/sync/data_sync_operation.dart';
 import 'package:venera_next/features/sync/data_sync_recovery.dart';
 import 'package:venera_next/features/sync/data_sync_remote.dart';
+import 'package:venera_next/features/sync/data_sync_snapshot.dart';
 import 'package:venera_next/features/sync/data_sync_transfer.dart';
 import 'package:venera_next/features/sync/data_sync_upload_journal.dart';
 import 'package:venera_next/foundation/sync_preference_store.dart';

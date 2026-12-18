@@ -5,6 +5,7 @@ import 'package:venera_next/foundation/app_data_operations.dart';
 import 'package:venera_next/features/sync/data_sync_content_fingerprint.dart';
 import 'package:venera_next/features/comic_source/source_transaction_journal.dart';
 import 'dart:io';
+import 'package:venera_next/features/sync/data_sync_snapshot.dart';
 import 'package:venera_next/features/sync/data_sync_transfer.dart';
 import 'package:venera_next/features/sync/data_sync_commit.dart';
 import 'package:venera_next/features/sync/data_sync_recovery.dart';

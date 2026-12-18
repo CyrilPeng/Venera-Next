@@ -9,6 +9,7 @@ import 'package:venera_next/network/webdav.dart';
 import 'package:uuid/uuid.dart';
 import 'data_sync_commit.dart';
 import 'data_sync_operation.dart';
+import 'data_sync_snapshot.dart';
 import 'data_sync_transfer.dart';
 import 'data_sync_recovery.dart';
 import 'data_sync_content.dart';

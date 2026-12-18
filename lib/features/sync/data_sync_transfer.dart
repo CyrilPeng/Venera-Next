@@ -12,7 +12,6 @@ import 'package:uuid/uuid.dart';
 import 'package:venera_next/network/webdav.dart';
 
 export 'data_sync_remote_port.dart';
-export 'data_sync_snapshot.dart';
 
 /// Application data participating in archive synchronization.
 abstract interface class DataSyncParticipant {
