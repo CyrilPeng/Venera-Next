@@ -34,6 +34,9 @@ class ValidateReleaseTests(unittest.TestCase):
                 '    version: "2.11.1"\n'
             ),
         }
+        for name in ("comic_source", "js"):
+            for lang in ("zh", "en"):
+                files[f"doc/api/{name}.{lang}.md"] = "# API\n"
         installer = (
             "[Setup]\nUninstallDisplayName={#MyAppName}\n[Run]\n"
             'Filename: "{app}\\{#MyAppExeName}"; '
@@ -96,6 +99,22 @@ class ValidateReleaseTests(unittest.TestCase):
     def test_release_tag_is_checked_by_default(self):
         output = self.invoke(ref="refs/tags/v1.2.3", ref_type="tag")
         self.assertIn("Release metadata for v1.2.3 is valid", output)
+
+    def test_only_stable_release_blocks_stale_api_wording(self):
+        for name, marker in (
+            ("js.zh", "缩略图恢复目前属于未发布更新。"),
+            ("js.en", "The array API is unreleased."),
+            ("comic_source.zh", "以下扩展属于待发布版本。"),
+            ("comic_source.en", "Use a commit test build first."),
+            ("comic_source.en", "Validate with the corresponding commit build."),
+        ):
+            with self.subTest(name=name):
+                path = f"doc/api/{name}.md"
+                doc = self.root / path
+                doc.write_text(f"# API\n{marker}\n", encoding="utf-8")
+                self.invoke("--build-only")
+                self.assertIn(f"{path}:2:", self.invoke("--tag", "v1.2.3", status=1))
+                doc.write_text("# API\n", encoding="utf-8")
 
     def test_release_rejects_malformed_and_mismatched_tags(self):
         for tag in ("main", "v9.9.9", "v1.2.3-rc.1"):
