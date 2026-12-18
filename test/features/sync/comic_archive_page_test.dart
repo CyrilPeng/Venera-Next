@@ -146,6 +146,41 @@ void main() {
     variant: TargetPlatformVariant.only(TargetPlatform.android),
   );
 
+  testWidgets(
+    'landscape search keeps matches visible above the keyboard with a selection',
+    (tester) async {
+      final ops = ArchiveListingFakeOps()
+        ..files = [
+          archiveFixtureFile('One.cbz'),
+          archiveFixtureFile('Two.cbz'),
+        ];
+      final manager = ComicBackupManager(
+        operations: ops,
+        readConfig: archiveFixtureConfig,
+      );
+      await mount(tester, manager, size: const Size(720, 360));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('One.cbz'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Search'));
+      tester.view.viewInsets = const FakeViewPadding(bottom: 212);
+      addTearDown(tester.view.resetViewInsets);
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField), 'one');
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      expect(find.text('One.cbz').hitTestable(), findsOneWidget);
+      expect(
+        tester.getBottomLeft(find.text('One.cbz')).dy,
+        lessThan(360 - 212),
+      );
+      tester.view.resetViewInsets();
+      await tester.pumpAndSettle();
+      expect(find.text('Selected files: 1'), findsOneWidget);
+      expect(find.text('Download and Import').hitTestable(), findsOneWidget);
+    },
+  );
+
   testWidgets('a cached directory remains browsable during the fresh request', (
     tester,
   ) async {

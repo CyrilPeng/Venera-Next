@@ -156,9 +156,10 @@ class _ComicArchivePageState extends State<ComicArchivePage> {
                   : null,
             ),
             Expanded(child: buildBody()),
-            if (selected.isNotEmpty) buildActions(),
           ],
         ),
+        // The keyboard can cover the actions instead of squeezing out the list.
+        bottomNavigationBar: selected.isNotEmpty ? buildActions() : null,
       ),
     );
   }
@@ -214,6 +215,7 @@ class _ComicArchivePageState extends State<ComicArchivePage> {
               onChanged: isWorking
                   ? null
                   : (value) {
+                      if (_searching) FocusScope.of(context).unfocus();
                       setState(() {
                         if (value == true) {
                           selected.add(file);
