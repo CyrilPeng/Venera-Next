@@ -113,6 +113,7 @@ class _Fixture {
   Widget host({
     Brightness brightness = Brightness.light,
     double textScale = 1,
+    TargetPlatform platform = TargetPlatform.android,
   }) => RepaintBoundary(
     key: captureKey,
     child: MaterialApp(
@@ -120,7 +121,7 @@ class _Fixture {
       debugShowCheckedModeBanner: false,
       theme: ThemeData(
         brightness: brightness,
-        platform: TargetPlatform.android,
+        platform: platform,
         fontFamily: Platform.environment['APP_UPDATE_QA_FONT'] == null
             ? null
             : 'AppUpdateQA',
@@ -286,7 +287,11 @@ void main() {
 
   for (final language in ['zh-CN', 'zh-TW', 'en-US', 'de-DE', 'ja-JP']) {
     for (final brightness in Brightness.values) {
-      for (final size in [const Size(375, 812), const Size(812, 375)]) {
+      for (final (size, platform) in const [
+        (Size(375, 812), TargetPlatform.android),
+        (Size(812, 375), TargetPlatform.android),
+        (Size(1024, 768), TargetPlatform.windows),
+      ]) {
         testWidgets(
           'bounded release notes, fixed actions and Escape: $language $brightness $size',
           (tester) async {
@@ -301,7 +306,11 @@ void main() {
             );
             try {
               await tester.pumpWidget(
-                fixture.host(brightness: brightness, textScale: 2),
+                fixture.host(
+                  brightness: brightness,
+                  textScale: 2,
+                  platform: platform,
+                ),
               );
               final shown = fixture.show();
               await tester.pumpAndSettle();
@@ -344,6 +353,27 @@ void main() {
               expect(
                 find.text('Last release change').hitTestable(),
                 findsOneWidget,
+              );
+              // Desktop scroll behavior can add a second thumb over the text.
+              final track = find.descendant(
+                of: find.byType(ApplicationUpdateDialog),
+                matching: find.byWidgetPredicate(
+                  (w) =>
+                      w is CustomPaint &&
+                      w.foregroundPainter is ScrollbarPainter,
+                ),
+              );
+              expect(track, findsOneWidget);
+              final thumb =
+                  tester.widget<CustomPaint>(track).foregroundPainter!
+                      as ScrollbarPainter;
+              final thumbLeft =
+                  tester.getRect(track).right -
+                  thumb.crossAxisMargin -
+                  thumb.thickness;
+              expect(
+                tester.getRect(find.text('Last release change')).right,
+                lessThan(thumbLeft),
               );
               expect(
                 find.text('Download update'.tl).hitTestable(),

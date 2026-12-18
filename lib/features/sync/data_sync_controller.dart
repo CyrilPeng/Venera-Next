@@ -9,6 +9,7 @@ import 'package:venera_next/network/webdav.dart';
 import 'package:uuid/uuid.dart';
 import 'data_sync_commit.dart';
 import 'data_sync_operation.dart';
+import 'data_sync_snapshot.dart';
 import 'data_sync_transfer.dart';
 import 'data_sync_recovery.dart';
 import 'data_sync_content.dart';
@@ -43,6 +44,8 @@ class _SyncCompletion {
 
 class DataSyncStatusSnapshot {
   const DataSyncStatusSnapshot({
+    this.phase,
+    this.conflict,
     this.isConfigured = false,
     required this.isEnabled,
     required this.isUploading,
@@ -57,8 +60,11 @@ class DataSyncStatusSnapshot {
   final bool isDownloading;
   final int lastSyncTime;
   final String? lastError;
+  final SyncPhase? phase;
+  final SyncConflict? conflict;
 
-  bool get isSyncing => isUploading || isDownloading;
+  bool get isSyncing =>
+      phase == SyncPhase.checking || isUploading || isDownloading;
 
   bool get shouldShow => isConfigured || isEnabled || isSyncing;
 
@@ -193,6 +199,7 @@ class DataSyncController with ChangeNotifier {
     // Import notifications describe the downloaded snapshot, not local edits.
     if (_disposed || _publishingImported) return;
     _changeGeneration++;
+    if (_phase == SyncPhase.current) _phase = null;
     if (!hasConfiguration) return;
     if (!_tryOwnership()) return;
     if (!hasPendingChanges) {
@@ -215,7 +222,8 @@ class DataSyncController with ChangeNotifier {
         currentMode == DataSyncMode.realtime &&
         !_exitHeld &&
         !_configuring) {
-      if (_content == null) {
+      if (_useV117WebDav && _conflict != null) return;
+      if (_content == null && !_useV117WebDav) {
         unawaited(uploadData());
       } else {
         checkForAutomaticSync(startup: true);
@@ -231,6 +239,13 @@ class DataSyncController with ChangeNotifier {
   bool get hasConfiguration => _validateConfig()?.isValid == true;
 
   bool get hasPendingChanges => _syncPreferences.pending;
+
+  bool isCurrentConnection(List<String> config) {
+    final active = _syncPreferences.configuration.connection;
+    return active != null &&
+        !active.isEmpty &&
+        listEquals(config, [active.url, active.user, active.password]);
+  }
 
   Timer? _scheduleTimer;
   bool _disposed = false;
@@ -302,9 +317,14 @@ class DataSyncController with ChangeNotifier {
       // A first interrupted upload has no baseline until recovery confirms it.
       final upload = completion.operation.direction == DataSyncDirection.upload;
       unawaited(
+        _startTask(upload ? _DataSyncTask.upload : _DataSyncTask.download),
+      );
+    } else if (_useV117WebDav) {
+      unawaited(
         _startTask(
-          upload ? _DataSyncTask.upload : _DataSyncTask.download,
-          upload ? _uploadNow : () => _downloadNow(),
+          hasPendingChanges ? _DataSyncTask.upload : _DataSyncTask.download,
+
+          automatic: true,
         ),
       );
     } else if (_content == null) {
@@ -355,7 +375,7 @@ class DataSyncController with ChangeNotifier {
       unawaited(
         _startTask(
           hasPendingChanges ? _DataSyncTask.upload : _DataSyncTask.download,
-          hasPendingChanges ? _uploadNow : () => _downloadNow(),
+
           automatic: true,
         ),
       );
@@ -395,6 +415,7 @@ class DataSyncController with ChangeNotifier {
     final configurationDone = _configurationDone = Completer<void>();
     _scheduleTimer?.cancel();
     SyncPreferenceCheckpoint? previous;
+    Object? previousSnapshot;
     var previousGeneration = _changeGeneration;
     var retainDraft = false;
     var result = const Res<bool>(true);
@@ -424,14 +445,16 @@ class DataSyncController with ChangeNotifier {
               operation.direction == DataSyncDirection.upload
                   ? _DataSyncTask.upload
                   : _DataSyncTask.download,
-              operation.direction == DataSyncDirection.upload
-                  ? _uploadNow
-                  : () => _downloadNow(),
             );
           }
         } else {
           previous = _syncPreferences.capture();
           previousGeneration = _changeGeneration;
+          final sameConnection = _useV117WebDav && isCurrentConnection(config);
+          previousSnapshot = _syncPreferences.snapshot;
+          if (_useV117WebDav && !sameConnection) {
+            _syncPreferences.snapshot = null;
+          }
           _syncPreferences.applyDraft(config, excludedFields);
           final selected = config.isEmpty ? DataSyncMode.manual : syncMode;
           _syncPreferences.setSchedule(selected, minutes);
@@ -439,19 +462,20 @@ class DataSyncController with ChangeNotifier {
           var transferred = false;
           if (config.isNotEmpty && !hasConfiguration) {
             result = const Res.error('Invalid WebDAV configuration');
-          } else if (config.isNotEmpty && syncMode != DataSyncMode.manual) {
+          } else if (!sameConnection &&
+              config.isNotEmpty &&
+              syncMode != DataSyncMode.manual) {
             // This configuration was admitted before any exit barrier. Its
             // required transfer must finish even after public admissions close.
             result = initialUpload
                 ? await _startTask(
                     _DataSyncTask.upload,
-                    _uploadNow,
                     saveConfiguration: true,
                     previousConfiguration: previous,
                   )
                 : await _startTask(
                     _DataSyncTask.download,
-                    () => _downloadNow(),
+                    force: _useV117WebDav,
                     saveConfiguration: true,
                     previousConfiguration: previous,
                   );
@@ -461,7 +485,13 @@ class DataSyncController with ChangeNotifier {
           if (result.success) {
             _syncPreferences.lastAttempt = _now.millisecondsSinceEpoch;
             if (config.isEmpty) _syncPreferences.pending = false;
-            if (!transferred) await _persistConfiguration();
+            if (!transferred) {
+              await _persistConfiguration();
+              if (!sameConnection || selected == DataSyncMode.manual) {
+                _phase = null;
+                _conflict = null;
+              }
+            }
             retainDraft = true;
           }
         }
@@ -475,6 +505,7 @@ class DataSyncController with ChangeNotifier {
           final checkpoint = previous;
           Future<void> restore() async {
             _syncPreferences.restore(checkpoint);
+            if (_useV117WebDav) _syncPreferences.snapshot = previousSnapshot;
             if (_changeGeneration != previousGeneration && hasConfiguration) {
               _syncPreferences.pending = true;
             }
@@ -578,6 +609,8 @@ class DataSyncController with ChangeNotifier {
   _DataSyncTask? _pendingTaskType;
 
   String? _lastError;
+  SyncPhase? _phase;
+  SyncConflict? _conflict;
 
   String? get lastError => _lastError;
 
@@ -648,6 +681,8 @@ class DataSyncController with ChangeNotifier {
   }
 
   DataSyncStatusSnapshot get statusSnapshot => DataSyncStatusSnapshot(
+    phase: _phase,
+    conflict: _conflict,
     isConfigured: hasConfiguration,
     isEnabled: isEnabled,
     isUploading: _isUploading,
@@ -685,9 +720,9 @@ class DataSyncController with ChangeNotifier {
       return const Res(true);
     }
     if (_activeTask != null) {
-      return _schedulePendingTask(_DataSyncTask.upload, _uploadNow);
+      return _schedulePendingTask(_DataSyncTask.upload);
     }
-    return _startTask(_DataSyncTask.upload, _uploadNow);
+    return _startTask(_DataSyncTask.upload);
   }
 
   Future<Res<bool>> downloadData({bool force = false}) async {
@@ -703,18 +738,15 @@ class DataSyncController with ChangeNotifier {
     if (_recoveryGuard() case final failure?) return Res.failure(failure);
     if (_completion != null && _activeTask != null) return _activeTask!;
     if (_activeTask != null) {
-      return _schedulePendingTask(
-        _DataSyncTask.download,
-        () => _downloadNow(force: force),
-      );
+      return _schedulePendingTask(_DataSyncTask.download, force: force);
     }
-    return _startTask(_DataSyncTask.download, () => _downloadNow(force: force));
+    return _startTask(_DataSyncTask.download, force: force);
   }
 
   Future<Res<bool>> _schedulePendingTask(
-    _DataSyncTask task,
-    Future<Res<bool>> Function() run,
-  ) {
+    _DataSyncTask task, {
+    bool force = false,
+  }) {
     if (_pendingTask != null) {
       return Future.value(const Res(true));
     }
@@ -724,12 +756,12 @@ class DataSyncController with ChangeNotifier {
       (_) {
         _pendingTask = null;
         _pendingTaskType = null;
-        return _startTask(task, run);
+        return _startTask(task, force: force);
       },
       onError: (_) {
         _pendingTask = null;
         _pendingTaskType = null;
-        return _startTask(task, run);
+        return _startTask(task, force: force);
       },
     );
     _pendingTask = pendingTask;
@@ -1163,8 +1195,8 @@ class DataSyncController with ChangeNotifier {
   }
 
   Future<Res<bool>> _startTask(
-    _DataSyncTask task,
-    Future<Res<bool>> Function() run, {
+    _DataSyncTask task, {
+    bool force = false,
     bool saveConfiguration = false,
     SyncPreferenceCheckpoint? previousConfiguration,
     bool automatic = false,
@@ -1179,7 +1211,7 @@ class DataSyncController with ChangeNotifier {
     activeTask =
         _runTask(
           task,
-          run,
+          force: force,
           saveConfiguration: saveConfiguration,
           previousConfiguration: previousConfiguration,
           automatic: automatic,
@@ -1199,7 +1231,7 @@ class DataSyncController with ChangeNotifier {
                 hasPendingChanges) {
               // A queued local edit may have joined the old receipt's retry.
               // Its new generation still needs an upload of its own.
-              if (_content == null) {
+              if (_content == null && !_useV117WebDav) {
                 unawaited(uploadData());
               } else {
                 checkForAutomaticSync(startup: true);
@@ -1212,15 +1244,23 @@ class DataSyncController with ChangeNotifier {
   }
 
   Future<Res<bool>> _runTask(
-    _DataSyncTask task,
-    Future<Res<bool>> Function() run, {
+    _DataSyncTask task, {
+    bool force = false,
     required bool saveConfiguration,
     SyncPreferenceCheckpoint? previousConfiguration,
     required bool automatic,
   }) async {
     if (_useV117WebDav) {
-      return _runV117Task(task, run, saveConfiguration: saveConfiguration);
+      return _runV117Task(
+        task,
+        force: force,
+        saveConfiguration: saveConfiguration,
+        automatic: automatic,
+      );
     }
+    Future<Res<bool>> run() => task == _DataSyncTask.upload
+        ? _uploadNow()
+        : _downloadNow(force: force);
     final pending = _completion;
     final effectiveTask = pending == null
         ? task
@@ -1324,49 +1364,93 @@ class DataSyncController with ChangeNotifier {
     }
   }
 
-  /// v1.17.0 按本机 pending 标记及 dataVersion 同步，不建立内容基线，
-  /// 也不读写 RC 的操作标记；旧恢复证据保留，不应擅自删文件或回放上传。
+  /// Stable SDK transfers never replay the RC operation or recovery journals.
   Future<Res<bool>> _runV117Task(
-    _DataSyncTask task,
-    Future<Res<bool>> Function() run, {
+    _DataSyncTask task, {
+    required bool force,
+    required bool automatic,
     required bool saveConfiguration,
   }) async {
     _activeTaskType = task;
-    _isUploading = task == _DataSyncTask.upload;
-    _isDownloading = task == _DataSyncTask.download;
+    _phase = SyncPhase.checking;
+    _conflict = null;
     _lastError = null;
     _lastCommitState = DataSyncCommitState.notApplied;
     final generation = _changeGeneration;
+    final scope = RequestScope();
+    _transferScope = scope;
     try {
       if (hasConfiguration && !_configuring) {
         _syncPreferences.lastAttempt = _now.millisecondsSinceEpoch;
         await Future<void>.sync(_persistState);
       }
+      scope.check();
       notifyListeners();
-      final result = await run();
-      if (result.error) {
-        _lastError = result.errorMessage;
-      } else if (hasConfiguration &&
+      final connection = _validateConfig();
+      if (connection == null ||
+          !connection.isValid ||
+          _dataTransfer is! V117WebDavDataSyncTransfer) {
+        final result = task == _DataSyncTask.upload
+            ? await _uploadNow()
+            : await _downloadNow(force: force);
+        if (result.error) return result;
+      } else {
+        final transfer = _dataTransfer as V117WebDavDataSyncTransfer;
+        final snapshot = await transfer.synchronize(
+          connection,
+          scope: scope,
+          intent: automatic
+              ? SnapshotIntent.automatic
+              : task == _DataSyncTask.upload
+              ? SnapshotIntent.upload
+              : force
+              ? SnapshotIntent.restore
+              : SnapshotIntent.downloadNewer,
+          previous: _syncPreferences.snapshot,
+          exclusions: _syncPreferences.configuration.excludedFields,
+          checkLocal: () {
+            if (_changeGeneration != generation) throw SyncConflict.localEdit;
+          },
+          publishImported: _publishImported,
+          onPhase: (phase) {
+            _phase = phase;
+            _isUploading = phase == SyncPhase.uploading;
+            _isDownloading = phase == SyncPhase.downloading;
+            if (!_disposed) notifyListeners();
+          },
+        );
+        if (snapshot != null) {
+          _syncPreferences.snapshot = snapshot.toJson();
+          _lastCommitState = DataSyncCommitState.applied;
+        }
+      }
+      if (hasConfiguration &&
           generation == _changeGeneration &&
-          (task == _DataSyncTask.upload ||
-              _lastCommitState == DataSyncCommitState.applied)) {
+          _lastCommitState == DataSyncCommitState.applied) {
         _syncPreferences.pending = false;
       }
-      if (saveConfiguration && result.success) await _persistConfiguration();
-      return result;
+      if (saveConfiguration) {
+        await _persistConfiguration();
+      } else if (hasConfiguration && !_configuring && !_disposed) {
+        _syncPreferences.lastAttempt = _now.millisecondsSinceEpoch;
+        await Future<void>.sync(_persistState);
+      }
+      return const Res(true);
     } catch (error, stack) {
+      _phase = null;
+      _captureTransferFailure(error);
+      if (error is SyncConflict) _conflict = error;
       Log.error(_taskLogTag(task), error, stack);
       final result = Res<bool>.fromException(error, stack);
       _lastError = result.errorMessage;
       return result;
     } finally {
+      if (identical(_transferScope, scope)) _transferScope = null;
+      scope.dispose();
+      if (_phase != SyncPhase.current) _phase = null;
       _activeTaskType = null;
       _isUploading = false;
       _isDownloading = false;
-      if (hasConfiguration && !_configuring && !_disposed) {
-        _syncPreferences.lastAttempt = _now.millisecondsSinceEpoch;
-        await Future<void>.sync(_persistState);
-      }
       if (!_disposed) notifyListeners();
     }
   }

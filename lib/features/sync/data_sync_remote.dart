@@ -76,7 +76,7 @@ class WebDavDataSyncRemote implements DataSyncRemote {
     required String strongEtag,
   }) async {
     _checkOpen();
-    if (!_isStrongEtag(strongEtag)) {
+    if (!isStrongDataSyncEtag(strongEtag)) {
       throw ArgumentError.value(
         strongEtag,
         'strongEtag',
@@ -171,7 +171,7 @@ class WebDavDataSyncRemote implements DataSyncRemote {
         strongEtag:
             response.requestOptions.uri == _uri(name) &&
                 tag != null &&
-                _isStrongEtag(tag)
+                isStrongDataSyncEtag(tag)
             ? tag
             : null,
       );
@@ -392,7 +392,7 @@ class WebDavDataSyncRemote implements DataSyncRemote {
   Future<void> dispose() => _closing ??= closeWebDavClient(_client);
 }
 
-bool _isStrongEtag(String value) =>
+bool isStrongDataSyncEtag(String value) =>
     RegExp(r'^"[\x21\x23-\x7e\x80-\xff]*"$').hasMatch(value);
 
 bool _sameOrigin(Uri first, Uri second) =>
