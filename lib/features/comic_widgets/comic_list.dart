@@ -1058,34 +1058,40 @@ class ComicListState extends State<ComicList> {
     );
   }
 
+  Widget _pagingStatus(Widget body, {bool showPages = false}) {
+    // Previous pages remain actionable while the next page is unavailable.
+    if (_favoriteSelection != null) {
+      return SmoothCustomScrollView(
+        slivers: [
+          ?_buildResultsLeading(const []),
+          if (showPages) _buildSliverPageSelector(),
+          SliverFillRemaining(hasScrollBody: false, child: body),
+        ],
+      );
+    }
+    return Column(
+      children: [
+        ?widget.errorLeading,
+        if (showPages) _buildPageSelector(),
+        Expanded(child: body),
+      ],
+    );
+  }
+
   Widget buildPagingMode() {
     if (_error != null) {
-      return Column(
-        children: [
-          if (widget.errorLeading != null) widget.errorLeading!,
-          _buildPageSelector(),
-          Expanded(
-            child: NetworkError(
-              withAppbar: false,
-              message: _error!,
-              retry: () {
-                setState(() {
-                  _error = null;
-                });
-              },
-            ),
-          ),
-        ],
+      return _pagingStatus(
+        NetworkError(
+          withAppbar: false,
+          message: _error!,
+          retry: () => setState(() => _error = null),
+        ),
+        showPages: true,
       );
     }
     if (_data[_page] == null) {
       _loadPage(_page);
-      return Column(
-        children: [
-          if (widget.errorLeading != null) widget.errorLeading!,
-          const Expanded(child: Center(child: CircularProgressIndicator())),
-        ],
-      );
+      return _pagingStatus(const Center(child: CircularProgressIndicator()));
     }
     final comics = _data[_page]!;
     final visible = widget.buildFavoriteSelectionLeading == null

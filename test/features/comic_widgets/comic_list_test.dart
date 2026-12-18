@@ -237,6 +237,56 @@ void main() {
     });
   }
 
+  testWidgets(
+    'selected results stay available through a failed page and retry',
+    (tester) async {
+      _prepareSelection('paging');
+      final first = _result('First');
+      final next = Completer<Res<List<Comic>>>();
+      final added = <Comic>[];
+      var requests = 0;
+      configureComicWidgets(
+        addFavorite: (_, comics, {isCurrent, onAdded}) async {
+          expect(isCurrent!(), isTrue);
+          added.addAll(comics);
+        },
+      );
+      await tester.pumpWidget(
+        _selectionHost(
+          ComicList(
+            loadPage: (page) async {
+              if (page == 1) return Res([first], subData: 2);
+              if (++requests == 1) return next.future;
+              return Res([_result('Second')], subData: 2);
+            },
+            buildFavoriteSelectionLeading: _selectionEntry,
+          ),
+          Brightness.light,
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Select comics'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('First'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Next'));
+      await tester.pump();
+      expect(find.text('Selected 1 comics'), findsOneWidget);
+      next.complete(const Res.error('Unavailable'));
+      await tester.pumpAndSettle();
+      expect(find.text('Unavailable'), findsOneWidget);
+      await tester.tap(find.byTooltip('Add to favorites'));
+      await tester.pumpAndSettle();
+      expect(added, [first]);
+      expect(requests, 1);
+      await tester.tap(find.text('Retry'));
+      await tester.pumpAndSettle();
+      expect(find.text('Second'), findsOneWidget);
+      expect(find.text('Selected 1 comics'), findsOneWidget);
+      expect(requests, 2);
+    },
+  );
+
   testWidgets('ranges and inversion apply only to visible unique identities', (
     tester,
   ) async {
