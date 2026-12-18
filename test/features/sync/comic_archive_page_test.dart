@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:venera_next/components/scroll.dart';
 import 'package:venera_next/features/sync/comic_archive_page.dart';
 import 'package:venera_next/features/sync/comic_backup.dart';
 import 'package:venera_next/foundation/app_language.dart';
@@ -64,6 +65,86 @@ void main() {
     );
     await tester.pump();
   }
+
+  testWidgets(
+    'filtering is local, keeps selection, and never acts on hidden files',
+    (tester) async {
+      final ops = ArchiveListingFakeOps()
+        ..files = [
+          archiveFixtureFile('Alpha.CBZ'),
+          archiveFixtureFile('Beta.cbz'),
+        ];
+      final manager = ComicBackupManager(
+        operations: ops,
+        readConfig: archiveFixtureConfig,
+      );
+      await mount(tester, manager);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Beta.cbz'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Search'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField), ' ALPHA ');
+      await tester.pumpAndSettle();
+      expect(find.text('Beta.cbz'), findsNothing);
+      expect(find.text('Alpha.CBZ'), findsOneWidget);
+      expect(find.text('Delete'), findsNothing);
+      expect(find.text('Download and Import'), findsNothing);
+      expect(
+        find.text('Selected: 1 (1 hidden) · Clear filter'),
+        findsOneWidget,
+      );
+      await tester.enterText(find.byType(TextField), 'missing');
+      await tester.pumpAndSettle();
+      expect(find.text('No matching files'), findsOneWidget);
+      await tester.tap(find.byIcon(Icons.filter_alt_off_outlined));
+      await tester.pumpAndSettle();
+      expect(
+        tester
+            .widget<CheckboxListTile>(
+              find.widgetWithText(CheckboxListTile, 'Beta.cbz'),
+            )
+            .value,
+        isTrue,
+      );
+      expect(find.text('Selected files: 1'), findsOneWidget);
+      expect(ops.listCalls, 1);
+      expect(ops.deleteCalls, 0);
+    },
+  );
+
+  testWidgets(
+    'dragging the archive thumb navigates a long directory',
+    (tester) async {
+      final ops = ArchiveListingFakeOps()
+        ..files = List.generate(
+          5000,
+          (i) => archiveFixtureFile('archive-$i.cbz'),
+        );
+      await mount(
+        tester,
+        ComicBackupManager(operations: ops, readConfig: archiveFixtureConfig),
+      );
+      await tester.pumpAndSettle();
+      final controller = tester
+          .widget<AppScrollBar>(find.byType(AppScrollBar))
+          .controller;
+      final thumb = find.descendant(
+        of: find.byType(AppScrollBar),
+        matching: find.byIcon(Icons.arrow_drop_down),
+      );
+      expect(thumb, findsOneWidget);
+      await tester.drag(thumb, const Offset(0, 310));
+      await tester.pumpAndSettle();
+      expect(
+        controller.offset,
+        greaterThan(controller.position.maxScrollExtent * .3),
+      );
+      expect(ops.listCalls, 1);
+      expect(find.byType(CheckboxListTile).evaluate().length, lessThan(60));
+    },
+    variant: TargetPlatformVariant.only(TargetPlatform.android),
+  );
 
   testWidgets('a cached directory remains browsable during the fresh request', (
     tester,

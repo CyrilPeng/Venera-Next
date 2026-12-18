@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:venera_next/components/appbar.dart';
 import 'package:venera_next/components/loading.dart';
 import 'package:venera_next/components/message.dart';
+import 'package:venera_next/components/scroll.dart';
 import 'package:venera_next/features/sync/comic_backup.dart';
 import 'package:venera_next/features/sync/comic_archive_transfer_dialog.dart';
 import 'package:venera_next/foundation/context.dart';
@@ -21,11 +22,40 @@ class ComicArchivePage extends StatefulWidget {
 class _ComicArchivePageState extends State<ComicArchivePage> {
   List<BackupFile> files = [];
   final selected = <BackupFile>{};
+  final _scroll = ScrollController();
+  final _search = TextEditingController();
+  bool _searching = false;
+  String _query = '';
+  List<BackupFile> _visible = const [];
   bool isLoading = true;
   bool isWorking = false;
   String? error;
   ComicArchiveListing? _listing;
   int _refreshGeneration = 0;
+
+  bool _matches(BackupFile file) => file.name.toLowerCase().contains(_query);
+
+  void _filter() {
+    _visible = _query.isEmpty ? files : files.where(_matches).toList();
+  }
+
+  void _setQuery(String value, {bool close = false}) {
+    if (value.isEmpty && _search.text.isNotEmpty) _search.clear();
+    final query = value.trim().toLowerCase();
+    if (query != _query && _scroll.hasClients) _scroll.jumpTo(0);
+    setState(() {
+      _searching = !close;
+      _query = query;
+      _filter();
+    });
+  }
+
+  @override
+  void dispose() {
+    _search.dispose();
+    _scroll.dispose();
+    super.dispose();
+  }
 
   ComicBackupManager get _manager =>
       widget.manager ?? ComicBackupManager.instance;
@@ -35,6 +65,7 @@ class _ComicArchivePageState extends State<ComicArchivePage> {
     super.initState();
     _listing = _manager.cachedListing();
     files = _listing?.files ?? [];
+    _filter();
     refresh();
   }
 
@@ -46,6 +77,7 @@ class _ComicArchivePageState extends State<ComicArchivePage> {
       if (_listing != null && !_manager.isListingCurrent(_listing!)) {
         _listing = null;
         files = [];
+        _filter();
         selected.clear();
       }
     });
@@ -66,38 +98,67 @@ class _ComicArchivePageState extends State<ComicArchivePage> {
         final available = files.toSet();
         selected.removeWhere((file) => !available.contains(file));
       }
+      _filter();
     });
   }
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: Appbar(
-        title: Text("Comic Archive".tl),
-        actions: [
-          IconButton(
-            tooltip: isLoading ? 'Updating archive list'.tl : 'Refresh'.tl,
-            onPressed: isLoading || isWorking ? null : refresh,
-            icon: isLoading && _listing != null
-                ? const SizedBox.square(
-                    dimension: 20,
-                    child: CircularProgressIndicator(strokeWidth: 2),
-                  )
-                : const Icon(Icons.refresh),
-          ),
-        ],
-      ),
-      body: Column(
-        children: [
-          SizedBox(
-            height: 2,
-            child: isLoading && _listing != null
-                ? const LinearProgressIndicator(minHeight: 2)
-                : null,
-          ),
-          Expanded(child: buildBody()),
-          if (selected.isNotEmpty) buildActions(),
-        ],
+    return PopScope(
+      canPop: !_searching,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop && _searching) _setQuery('', close: true);
+      },
+      child: Scaffold(
+        appBar: Appbar(
+          title: _searching
+              ? TextField(
+                  controller: _search,
+                  autofocus: true,
+                  textInputAction: TextInputAction.search,
+                  onChanged: _setQuery,
+                  decoration: InputDecoration(
+                    hintText: 'Search filenames'.tl,
+                    border: InputBorder.none,
+                    isDense: true,
+                  ),
+                )
+              : Text("Comic Archive".tl),
+          actions: [
+            IconButton(
+              tooltip: _searching ? 'Clear search'.tl : 'Search'.tl,
+              icon: Icon(_searching ? Icons.close : Icons.search),
+              onPressed: isWorking
+                  ? null
+                  : () => _setQuery(
+                      '',
+                      close: _searching && _search.text.isEmpty,
+                    ),
+            ),
+            IconButton(
+              tooltip: isLoading ? 'Updating archive list'.tl : 'Refresh'.tl,
+              onPressed: isLoading || isWorking ? null : refresh,
+              icon: isLoading && _listing != null
+                  ? const SizedBox.square(
+                      dimension: 20,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
+                  : const Icon(Icons.refresh),
+            ),
+          ],
+        ),
+        body: Column(
+          children: [
+            SizedBox(
+              height: 2,
+              child: isLoading && _listing != null
+                  ? const LinearProgressIndicator(minHeight: 2)
+                  : null,
+            ),
+            Expanded(child: buildBody()),
+            if (selected.isNotEmpty) buildActions(),
+          ],
+        ),
       ),
     );
   }
@@ -122,39 +183,53 @@ class _ComicArchivePageState extends State<ComicArchivePage> {
       );
     }
     final hasRefreshError = error != null && _listing != null;
-    if (files.isEmpty && !hasRefreshError) {
-      return Center(child: Text("No archive files".tl));
+    final empty = files.isEmpty
+        ? 'No archive files'.tl
+        : 'No matching files'.tl;
+    if (_visible.isEmpty && !hasRefreshError) {
+      return Center(child: Text(empty));
     }
-    return ListView.builder(
-      itemCount: (hasRefreshError ? 1 : 0) + (files.isEmpty ? 1 : files.length),
-      itemBuilder: (context, index) {
-        if (hasRefreshError && index == 0) return _refreshError();
-        if (files.isEmpty) {
-          return Padding(
-            padding: const EdgeInsets.all(24),
-            child: Text('No archive files'.tl, textAlign: TextAlign.center),
-          );
-        }
-        final file = files[index - (hasRefreshError ? 1 : 0)];
-        return CheckboxListTile(
-          value: selected.contains(file),
-          onChanged: isWorking
-              ? null
-              : (value) {
-                  setState(() {
-                    if (value == true) {
-                      selected.add(file);
-                    } else {
-                      selected.remove(file);
-                    }
-                  });
-                },
-          title: Text(file.name),
-          subtitle: Text(
-            '${bytesToReadableString(file.size)} · ${_formatTime(file.modified)}',
-          ),
-        );
-      },
+    return AppScrollBar(
+      controller: _scroll,
+      child: ScrollConfiguration(
+        behavior: ScrollConfiguration.of(context).copyWith(scrollbars: false),
+        child: ListView.builder(
+          controller: _scroll,
+          keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+          padding: const EdgeInsets.only(right: 16),
+          itemCount:
+              (hasRefreshError ? 1 : 0) +
+              (_visible.isEmpty ? 1 : _visible.length),
+          itemBuilder: (context, index) {
+            if (hasRefreshError && index == 0) return _refreshError();
+            if (_visible.isEmpty) {
+              return Padding(
+                padding: const EdgeInsets.all(24),
+                child: Text(empty, textAlign: TextAlign.center),
+              );
+            }
+            final file = _visible[index - (hasRefreshError ? 1 : 0)];
+            return CheckboxListTile(
+              value: selected.contains(file),
+              onChanged: isWorking
+                  ? null
+                  : (value) {
+                      setState(() {
+                        if (value == true) {
+                          selected.add(file);
+                        } else {
+                          selected.remove(file);
+                        }
+                      });
+                    },
+              title: Text(file.name),
+              subtitle: Text(
+                '${bytesToReadableString(file.size)} · ${_formatTime(file.modified)}',
+              ),
+            );
+          },
+        ),
+      ),
     );
   }
 
@@ -188,27 +263,52 @@ class _ComicArchivePageState extends State<ComicArchivePage> {
   }
 
   Widget buildActions() {
+    final hidden = _query.isEmpty
+        ? 0
+        : selected.length - selected.where(_matches).length;
     return SafeArea(
       top: false,
       child: Padding(
         padding: const EdgeInsets.all(12),
-        child: Row(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
           children: [
-            Expanded(
-              child: FilledButton.icon(
-                onPressed: isWorking ? null : restoreSelected,
-                icon: const Icon(Icons.download),
-                label: Text("Download and Import".tl),
+            if (hidden > 0)
+              TextButton.icon(
+                onPressed: isWorking ? null : () => _setQuery('', close: true),
+                icon: const Icon(Icons.filter_alt_off_outlined),
+                label: Text(
+                  'Selected: @count (@hidden hidden) · Clear filter'.tlParams({
+                    'count': selected.length,
+                    'hidden': hidden,
+                  }),
+                ),
+              )
+            else ...[
+              Text(
+                'Selected files: @count'.tlParams({'count': selected.length}),
               ),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: OutlinedButton.icon(
-                onPressed: isWorking ? null : deleteSelected,
-                icon: const Icon(Icons.delete_outline),
-                label: Text("Delete".tl),
+              const SizedBox(height: 4),
+              Row(
+                children: [
+                  Expanded(
+                    child: FilledButton.icon(
+                      onPressed: isWorking ? null : restoreSelected,
+                      icon: const Icon(Icons.download),
+                      label: Text("Download and Import".tl),
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: OutlinedButton.icon(
+                      onPressed: isWorking ? null : deleteSelected,
+                      icon: const Icon(Icons.delete_outline),
+                      label: Text("Delete".tl),
+                    ),
+                  ),
+                ],
               ),
-            ),
+            ],
           ],
         ),
       ),
