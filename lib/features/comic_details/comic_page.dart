@@ -886,6 +886,7 @@ class _ComicPageState extends LoadingState<ComicPage, ComicDetails>
     return ComicCommentsPreview(
       comments: comic.comments!,
       showMore: showComments,
+      spoiler: ComicSource.find(widget.sourceKey)?.commentCapabilities?.spoiler,
     );
   }
 

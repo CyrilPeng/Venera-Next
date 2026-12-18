@@ -54,13 +54,8 @@ class ApplicationRelease {
 
 String applicationReleaseNotes(String body, String version) {
   final sections = parseChangelog(body);
-  final target = RegExp(
-    '^\\[?[vV]?${RegExp.escape(version)}'
-    r'(?:\]|\s|$)',
-  );
-  for (final section in sections) {
-    if (target.hasMatch(section.title)) return section.lines.join('\n');
-  }
+  final index = findChangelogVersion(sections, version);
+  if (index != null) return sections[index].lines.join('\n');
   if (sections.any(
     (section) =>
         section.isUnreleased ||

@@ -1,0 +1,54 @@
+name: Windows Flutter SDK 预热
+run-name: Windows Flutter SDK 预热 ${{ github.ref_name }}
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - .github/workflows/windows_flutter_sdk.yml
+      - .github/workflows/build.yml
+      - .github/workflows/pr_build.yml
+
+concurrency:
+  group: windows-flutter-sdk-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  prepare:
+    runs-on: windows-2025
+    timeout-minutes: 15
+    env:
+      GIT_CONFIG_COUNT: '1'
+      GIT_CONFIG_KEY_0: core.longpaths
+      GIT_CONFIG_VALUE_0: 'true'
+    steps:
+      - uses: actions/checkout@v7
+      - name: 准备固定版本的解压工具
+        run: choco install unzip --version=6.0.0.20250209 --no-progress -y
+      - name: 确认 Git Bash 能使用解压工具
+        shell: bash
+        run: |
+          command -v unzip
+          unzip -v
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version-file: pubspec.yaml
+          architecture: x64
+          cache: true
+      - name: 核对 SDK 与项目固定版本
+        shell: pwsh
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          $pubspec = Get-Content -LiteralPath pubspec.yaml -Raw
+          $expected = [regex]::Match($pubspec, '(?m)^  flutter:[ \t]*([^\s#]+)[ \t]*\r?$').Groups[1].Value
+          if (!$expected) { throw 'pubspec.yaml 未声明固定 Flutter 版本。' }
+          flutter --version
+          $actual = flutter --version --machine | ConvertFrom-Json
+          if ($actual.frameworkVersion -ne $expected) {
+            throw "Flutter SDK 版本不符：$($actual.frameworkVersion)，预期 $expected。"
+          }
+          Write-Output "已准备 Flutter $expected ($($actual.frameworkRevision))。"

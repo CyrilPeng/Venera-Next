@@ -19,6 +19,7 @@ class ReaderImages extends StatefulWidget {
     required this.onSettled,
     required this.contentBuilder,
     required this.errorBuilder,
+    this.loadingBuilder,
   });
 
   final ReaderController controller;
@@ -32,6 +33,7 @@ class ReaderImages extends StatefulWidget {
   final VoidCallback onSettled;
   final Widget Function(BuildContext, ReaderContentState) contentBuilder;
   final Widget Function(BuildContext, String, VoidCallback) errorBuilder;
+  final WidgetBuilder? loadingBuilder;
 
   @override
   State<ReaderImages> createState() => _ReaderImagesState();
@@ -121,11 +123,11 @@ class _ReaderImagesState extends State<ReaderImages> {
     if (widget.controller.isDisposed) return const SizedBox.expand();
     final content = widget.controller.content;
     if (_attempt?.waitingForImageWork == true) {
-      return const Center(child: CircularProgressIndicator());
+      return _buildLoading(context);
     }
     if (content.isLoading) {
       unawaited(_load());
-      return const Center(child: CircularProgressIndicator());
+      return _buildLoading(context);
     }
     if (content.error case final String error) {
       final attempt = _attempt;
@@ -135,4 +137,8 @@ class _ReaderImagesState extends State<ReaderImages> {
     }
     return widget.contentBuilder(context, content);
   }
+
+  Widget _buildLoading(BuildContext context) =>
+      widget.loadingBuilder?.call(context) ??
+      const Center(child: CircularProgressIndicator());
 }

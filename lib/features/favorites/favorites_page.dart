@@ -93,6 +93,7 @@ class _FavoritesPageState extends SettingsSaveState<FavoritesPage> {
 
   @override
   Widget build(BuildContext context) {
+    final showSidebar = context.width > favoritesTwoPanelChangeWidth;
     return protectSettings(
       Column(
         children: [
@@ -111,26 +112,25 @@ class _FavoritesPageState extends SettingsSaveState<FavoritesPage> {
                 child: Stack(
                   children: [
                     AnimatedPositioned(
-                      left: context.width <= favoritesTwoPanelChangeWidth
-                          ? -_kLeftBarWidth
-                          : 0,
+                      left: showSidebar ? 0 : -_kLeftBarWidth,
                       top: 0,
                       bottom: 0,
                       duration: const Duration(milliseconds: 200),
-                      child: FavoritesFolderSidebar(
-                        selectedFolder: folder,
-                        isNetworkSelected: isNetwork,
-                        onFolderSelected: setFolder,
-                        onFolderListReady: (list) {
-                          folderList = list;
-                        },
-                      ).fixWidth(_kLeftBarWidth),
+                      child: ExcludeFocus(
+                        excluding: !showSidebar,
+                        child: FavoritesFolderSidebar(
+                          selectedFolder: folder,
+                          isNetworkSelected: isNetwork,
+                          onFolderSelected: setFolder,
+                          onFolderListReady: (list) {
+                            folderList = list;
+                          },
+                        ).fixWidth(_kLeftBarWidth),
+                      ),
                     ),
                     Positioned(
                       top: 0,
-                      left: context.width <= favoritesTwoPanelChangeWidth
-                          ? 0
-                          : _kLeftBarWidth,
+                      left: showSidebar ? _kLeftBarWidth : 0,
                       right: 0,
                       bottom: 0,
                       child: buildBody(),

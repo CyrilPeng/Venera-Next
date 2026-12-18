@@ -377,7 +377,7 @@ class ReaderState extends State<Reader>
     bool current() => targetCurrent() && (route?.isCurrent ?? true);
     void turn(bool forward) {
       if (current() && viewport != null && !content.isLoading) {
-        toPage(imagePage + (forward ? 1 : -1));
+        controller.turnPage(forward);
       }
     }
 
@@ -513,6 +513,8 @@ class ReaderState extends State<Reader>
     final send = source.sendChapterCommentFunc,
         like = source.likeCommentFunc,
         vote = source.voteCommentFunc;
+    final capabilities = source.commentCapabilities;
+    final accountRevision = source.accountRevision;
     final sources = ComicSourceManager.current;
     final comicTitle = widget.name;
     bool current() =>
@@ -528,6 +530,7 @@ class ReaderState extends State<Reader>
         widget.name == comicTitle &&
         identical(widget.chapters, chapters) &&
         identical(ComicSource.find(sourceKey), source) &&
+        source.accountRevision == accountRevision &&
         (sources == null || identical(ComicSourceManager.current, sources)) &&
         listEquals(chapters.ids.toList(growable: false), ids) &&
         listEquals(chapters.titles.toList(growable: false), titles);
@@ -540,6 +543,7 @@ class ReaderState extends State<Reader>
         ep,
         widget.name,
         titles[ep - 1],
+        accountRevision,
       ),
       sourceKey: sourceKey,
       comicTitle: widget.name,
@@ -552,6 +556,20 @@ class ReaderState extends State<Reader>
       send: send == null
           ? null
           : (text, reply) => send(comic, chapterId, text, reply),
+      spoiler: capabilities?.spoiler,
+      sendWithOptions: capabilities?.sendChapter == null
+          ? null
+          : (text, reply, options) => capabilities!.sendChapter!(
+              comic,
+              chapterId,
+              text,
+              reply,
+              options,
+            ),
+      act: capabilities?.actChapter == null
+          ? null
+          : (id, action) =>
+                capabilities!.actChapter!(comic, chapterId, id, action),
       like: like == null
           ? null
           : (id, liked) => like(comic, chapterId, id, liked),
@@ -915,8 +933,8 @@ class ReaderState extends State<Reader>
   bool get isPageAnimating => controller.state.isAnimating;
   bool toPage(int page, {bool animated = true}) =>
       controller.toPage(page, animated: animated);
-  bool toNextPage() => toPage(page + 1);
-  bool toPrevPage() => toPage(page - 1);
+  bool toNextPage() => controller.turnPage(true);
+  bool toPrevPage() => controller.turnPage(false);
   bool toChapter(int chapter, {bool toLastPage = false}) =>
       controller.toChapter(chapter, toLastPage: toLastPage);
   bool toNextChapter() => toChapter(chapter + 1);
@@ -1519,6 +1537,7 @@ class ReaderState extends State<Reader>
         ),
       ),
       pauseAutoReading: (paused) {
+        if (paused) imageViewController?.cancelKeyboardInput();
         _screenAwakePaused = paused;
         autoReading.pause('lifecycle', paused);
         _updateScreenAwake();
@@ -2064,10 +2083,10 @@ class ReaderState extends State<Reader>
         excluding: _sessionFrozen,
         child: AbsorbPointer(
           absorbing: _sessionFrozen,
-          child: KeyboardListener(
+          child: Focus(
             focusNode: focusNode,
             autofocus: true,
-            onKeyEvent: onKeyEvent,
+            onKeyEvent: _onKeyEvent,
             child: Overlay.wrap(
               child: Material(
                 color: Theme.of(context).colorScheme.surface,
@@ -2091,14 +2110,65 @@ class ReaderState extends State<Reader>
     );
   }
 
-  void onKeyEvent(KeyEvent event) {
-    if (AppProfile.current.isTv) return;
-    if (_sessionFrozen) return;
+  KeyEventResult _onKeyEvent(FocusNode node, KeyEvent event) {
+    if (AppProfile.current.isTv ||
+        !_volumeForeground ||
+        _sessionFrozen ||
+        _session.isHeld ||
+        ModalRoute.of(context)?.isCurrent == false) {
+      return KeyEventResult.ignored;
+    }
     if (event.logicalKey == LogicalKeyboardKey.f12 && event is KeyUpEvent) {
       fullscreen();
     }
-    if (!focusNode.hasPrimaryFocus) return;
-    imageViewController?.handleKeyEvent(event);
+    if (App.isDesktop && !isOnChapterCommentsPage && _desktopShortcut(event)) {
+      return KeyEventResult.handled;
+    }
+    if (node.hasPrimaryFocus) imageViewController?.handleKeyEvent(event);
+    return KeyEventResult.ignored;
+  }
+
+  bool _desktopShortcut(KeyEvent event) {
+    final keyboard = HardwareKeyboard.instance;
+    final shell = scaffoldKey.currentState;
+    if (shell == null ||
+        keyboard.isAltPressed ||
+        keyboard.isControlPressed ||
+        keyboard.isMetaPressed) {
+      return false;
+    }
+    final key = event.logicalKey;
+    final shift = keyboard.isShiftPressed;
+    if (shift && key != LogicalKeyboardKey.space) return false;
+    if (key == LogicalKeyboardKey.keyM) {
+      // A menu button may still have focus after returning from a dialog.
+      if (!focusNode.hasPrimaryFocus &&
+          (!shell.isOpen ||
+              primaryFocus?.context
+                      ?.findAncestorWidgetOfExactType<EditableText>() !=
+                  null)) {
+        return false;
+      }
+      if (event is KeyDownEvent) {
+        imageViewController?.cancelKeyboardInput();
+        shell.openOrClose();
+      }
+      return true;
+    }
+    if (!focusNode.hasPrimaryFocus) return false;
+    final forward = switch (key) {
+      LogicalKeyboardKey.space => !shift,
+      LogicalKeyboardKey.pageDown => true,
+      LogicalKeyboardKey.pageUp => false,
+      _ => null,
+    };
+    if (forward == null) return false;
+    // Consume repeats too, so Flutter's default scroll actions cannot double-turn.
+    if (event is KeyDownEvent && !shell.isOpen) {
+      imageViewController?.cancelKeyboardInput();
+      controller.turnPage(forward);
+    }
+    return true;
   }
 
   void onTvKeyEvent(KeyEvent event) {

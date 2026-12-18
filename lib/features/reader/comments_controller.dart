@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:venera_next/features/comic_source/comic_source_api.dart'
     show Comment;
+import 'package:venera_next/features/comic_source/source_comment_capabilities.dart';
 import 'package:venera_next/foundation/image_work.dart';
 import 'package:venera_next/foundation/res.dart';
 import 'package:venera_next/network/request_scope.dart';
@@ -16,6 +17,9 @@ class ReaderChapterCommentsRequest {
     required this.isCurrent,
     required this.load,
     this.send,
+    this.sendWithOptions,
+    this.spoiler,
+    this.act,
     this.like,
     this.vote,
     this.replyComment,
@@ -27,6 +31,15 @@ class ReaderChapterCommentsRequest {
   final bool Function() isCurrent;
   final Future<Res<List<Comment>>> Function(int page, String? replyTo) load;
   final Future<Res<bool>> Function(String text, String? replyTo)? send;
+  final Future<Res<bool>> Function(
+    String text,
+    String? replyTo,
+    CommentSubmissionOptions,
+  )?
+  sendWithOptions;
+  final CommentSpoilerOption? spoiler;
+  final Future<Res<CommentActionResult>> Function(String id, String action)?
+  act;
   final Future<Res<int?>> Function(String id, bool liked)? like;
   final Future<Res<int?>> Function(String id, bool up, bool cancel)? vote;
   final Comment? replyComment;
@@ -45,6 +58,9 @@ class ReaderChapterCommentsRequest {
         isCurrent: isCurrent,
         load: load,
         send: send,
+        sendWithOptions: sendWithOptions,
+        spoiler: spoiler,
+        act: act,
         like: like,
         vote: vote,
         replyComment: comment,
@@ -61,6 +77,7 @@ class ReaderChapterCommentsController {
     required this.includeComment,
     required this.onChanged,
     required this.onError,
+    this.onMessage,
   }) {
     _removeResume = work.addResumeListener(() {
       if (_needsResume && isCurrent) refresh();
@@ -72,6 +89,7 @@ class ReaderChapterCommentsController {
   final bool Function(Comment) includeComment;
   final void Function() onChanged;
   final void Function(Object, StackTrace) onError;
+  final void Function(String)? onMessage;
   late final void Function() _removeResume;
   final _tasks = <ImageWorkTask>{};
   ImageWorkTask? _readTask;
@@ -82,6 +100,7 @@ class ReaderChapterCommentsController {
   Object? _error, _moreError;
   int _page = 1;
   int? _maxPage;
+  final _acting = <Comment>{};
 
   bool get isCurrent => !_disposed && request.isCurrent();
   bool get loading => _loading;
@@ -90,6 +109,14 @@ class ReaderChapterCommentsController {
   List<Comment> get comments => List.unmodifiable(_comments);
   Object? get error => _error;
   Object? get moreError => _moreError;
+  bool contains(Comment comment) =>
+      isCurrent &&
+      (_comments.any((item) => identical(item, comment)) ||
+          identical(request.replyComment, comment));
+  bool canAct(Comment comment) =>
+      contains(comment) &&
+      comment.id?.isNotEmpty == true &&
+      !_acting.contains(comment);
 
   Future<void> refresh({bool notify = true}) {
     if (!isCurrent) return Future.value();
@@ -172,14 +199,19 @@ class ReaderChapterCommentsController {
     }
   }
 
-  Future<bool> send(String text) async {
+  Future<bool> send(
+    String text, {
+    CommentSubmissionOptions options = const CommentSubmissionOptions(),
+  }) async {
     if (!isCurrent || _sending || text.isEmpty || request.send == null) {
       return false;
     }
     _sending = true;
     try {
       final result = await mutate(
-        () => request.send!(text, request.replyComment?.id),
+        () => options.spoiler && request.sendWithOptions != null
+            ? request.sendWithOptions!(text, request.replyComment?.id, options)
+            : request.send!(text, request.replyComment?.id),
       );
       if (result == null || !isCurrent) return false;
       // A successful send refreshes reads, never repeats the mutation.
@@ -187,6 +219,46 @@ class ReaderChapterCommentsController {
       return true;
     } finally {
       _sending = false;
+      if (isCurrent) onChanged();
+    }
+  }
+
+  Future<void> act(Comment comment, CommentAction action) async {
+    if (request.act == null ||
+        !canAct(comment) ||
+        !comment.actions.contains(action)) {
+      return;
+    }
+    final generation = _generation;
+    _acting.add(comment);
+    try {
+      final result = await mutate(
+        () => request.act!(comment.id!, action.id),
+        canPresent: () => generation == _generation && contains(comment),
+      );
+      if (result == null || generation != _generation || !contains(comment)) {
+        return;
+      }
+      final data = result.data;
+      if (data.remove) {
+        _comments.removeWhere((item) => identical(item, comment));
+      } else if (data.comment case final updated?) {
+        if (includeComment(updated)) {
+          _comments = [
+            for (final item in _comments)
+              identical(item, comment) ? updated : item,
+          ];
+        } else {
+          _comments.removeWhere((item) => identical(item, comment));
+        }
+      } else {
+        unawaited(refresh());
+      }
+      if (isCurrent) onChanged();
+      final message = data.message;
+      if (isCurrent && message != null) onMessage?.call(message);
+    } finally {
+      _acting.remove(comment);
       if (isCurrent) onChanged();
     }
   }

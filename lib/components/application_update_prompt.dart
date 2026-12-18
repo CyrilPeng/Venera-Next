@@ -40,6 +40,9 @@ class ApplicationUpdatePrompt {
     required this.service,
     RequestScope? parent,
     bool Function()? isActive,
+    this.shouldShowAutomatically,
+    this.waitUntilReady,
+    this.canPresent,
   }) : _context = context,
        _navigator = Navigator.of(context, rootNavigator: true),
        _route = ModalRoute.of(context),
@@ -54,6 +57,9 @@ class ApplicationUpdatePrompt {
   final WindowFrameController? _window;
   final RequestScope _scope;
   final bool Function()? _isActive;
+  final bool Function()? shouldShowAutomatically;
+  final Future<void> Function(RequestScope)? waitUntilReady;
+  final bool Function()? canPresent;
   DialogRoute<ApplicationUpdateInstallRequest>? _dialog;
   Future<void> Function()? _dialogCloseTask;
   ApplicationUpdateReminderLease? _reminderLease;
@@ -114,8 +120,12 @@ class ApplicationUpdatePrompt {
         }
         return;
       }
+      // A completed upgrade gets this startup's attention. The network check
+      // still runs, and manual checks retain their normal presentation policy.
+      if (silent && shouldShowAutomatically?.call() == false) return;
       if (delay > Duration.zero) await _scope.wait(delay);
       if (!context.mounted || !_active) return;
+      if (silent && shouldShowAutomatically?.call() == false) return;
       var packages = <ApplicationUpdatePackage>[];
       final platform = service.installation;
       if (platform != null) {
@@ -129,6 +139,13 @@ class ApplicationUpdatePrompt {
         }
       }
       if (!context.mounted || !_active) return;
+      if (waitUntilReady != null) {
+        do {
+          await waitUntilReady!(_scope);
+          if (!context.mounted || !_active) return;
+        } while (canPresent?.call() == false);
+      }
+      if (silent && shouldShowAutomatically?.call() == false) return;
       if (silent && service.reminder != null) {
         _reminderLease = service.reminder!.reserve();
         if (_reminderLease == null) return;

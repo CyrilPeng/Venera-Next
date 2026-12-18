@@ -2,6 +2,26 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:venera_next/features/settings/changelog_document.dart';
 
 void main() {
+  test(
+    'installed version lookup excludes unreleased, newer and prefix-matching versions',
+    () {
+      final sections = parseChangelog('''## Unreleased
+- Future work
+## v1.20.0-rc.1
+- Candidate work
+## v1.20.01
+- Different version
+## [v1.20.0] - 2026-12-11
+- Installed work
+## v1.19.0
+- Older work
+''');
+      expect(findChangelogVersion(sections, 'v1.20.0+302'), 3);
+      expect(findChangelogVersion(sections, '1.20.0-rc.1'), 1);
+      expect(findChangelogVersion(sections, '1.21.0'), isNull);
+    },
+  );
+
   test('indexes versions in document order and omits empty sections', () {
     final sections = parseChangelog('''# Changelog
 Project introduction.

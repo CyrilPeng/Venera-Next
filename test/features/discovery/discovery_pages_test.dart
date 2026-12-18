@@ -13,6 +13,7 @@ import 'package:venera_next/app_shell/main_page.dart';
 import 'package:venera_next/components/message.dart';
 import 'package:venera_next/components/appbar.dart';
 import 'package:venera_next/components/settings_save_state.dart';
+import 'package:venera_next/components/tv_navigation.dart';
 import 'package:venera_next/features/discovery/categories_page.dart';
 import 'package:venera_next/components/discovery_options.dart';
 import 'package:venera_next/routing/discovery_catalog.dart';
@@ -604,6 +605,39 @@ void main() {
         {DiscoverySwitchMode.tabs},
       );
       expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'TV left skips the hidden folder list on narrow favorites pages',
+    (tester) async {
+      final fixture = DiscoveryFixture();
+      await fixture.prepare(tester, count: 1);
+      appdata.settings['initialPage'] = '1';
+      appdata.implicitData.remove('favoriteFolder');
+      _size(tester, const Size(640, 360));
+      await tester.pumpWidget(
+        _host(
+          fixture,
+          page: const TvNavigation(enabled: true, child: MainPage()),
+        ),
+      );
+      await _settle(tester);
+      final folders = Focus.of(tester.element(find.byIcon(Icons.menu)));
+      folders.requestFocus();
+      await tester.pumpAndSettle();
+      expect(folders.hasPrimaryFocus, isTrue);
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowLeft);
+      await tester.pumpAndSettle();
+      expect(
+        Focus.of(
+          tester.element(find.byIcon(Icons.home_outlined)),
+        ).hasPrimaryFocus,
+        isTrue,
+      );
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+      await tester.pumpAndSettle();
+      expect(folders.hasPrimaryFocus, isTrue);
     },
   );
 

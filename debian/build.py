@@ -29,7 +29,7 @@ def stage_package(bundle, stage, arch, version):
         f"Architecture: {DEBIAN_ARCHES[arch]}\n"
         "Section: graphics\nPriority: optional\n"
         "Depends: libwebkit2gtk-4.1-0, libgtk-3-0\n"
-        "Maintainer: CyrilPeng <https://github.com/CyrilPeng/venera-next>\n"
+        "Maintainer: Cyril Peng <https://github.com/CyrilPeng/venera-next>\n"
         "Description: VeneraNext comic reader\n",
         encoding="utf-8",
     )

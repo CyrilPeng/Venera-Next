@@ -11,10 +11,75 @@ import 'source.dart';
 import 'types.dart';
 
 import 'source_parser_context.dart';
+import 'source_comment_capabilities.dart';
 
 class SourceCommentsParser {
   const SourceCommentsParser(this.context);
   final SourceParserContext context;
+
+  SourceCommentCapabilities? parseCapabilities() {
+    final spoiler = context.consumeSynchronous<CommentSpoilerOption?>(
+      () => context.runOwnedCode(
+        '${context.sourceExpression}.comic?.commentOptions',
+      ),
+      (raw) {
+        if (raw == null) return null;
+        if (raw is! Map) throw const FormatException('Invalid comment options');
+        final value = raw['spoiler'];
+        return value == null || value == false
+            ? null
+            : CommentSpoilerOption.fromSource(value);
+      },
+    );
+    final act = _parseAction('performCommentAction');
+    final actChapter = _parseAction('performChapterCommentAction');
+    if (spoiler == null && act == null && actChapter == null) return null;
+    return SourceCommentCapabilities(
+      spoiler: spoiler,
+      send: spoiler == null ? null : _parseSendWithOptions('sendComment'),
+      sendChapter: spoiler == null
+          ? null
+          : _parseSendWithOptions('sendChapterComment'),
+      act: act,
+      actChapter: actChapter,
+    );
+  }
+
+  SendCommentWithOptions? _parseSendWithOptions(String method) {
+    if (!context.checkExists('comic.$method')) return null;
+    // Optional submissions are never replayed automatically. A rejected write
+    // can already have reached the server; the user can refresh and retry.
+    return (id, subId, content, replyTo, options) async {
+      try {
+        await context.runCodeToCompletion<void>('''
+          ${context.sourceExpression}.comic.$method(
+            ${jsonEncode(id)}, ${jsonEncode(subId)}, ${jsonEncode(content)},
+            ${jsonEncode(replyTo)}, ${jsonEncode(options.toJson())})
+        ''', consume: (_) {});
+        return const Res(true);
+      } catch (error, stack) {
+        Log.error('Comment submission', error, stack);
+        return context.failureResult(error, stack);
+      }
+    };
+  }
+
+  PerformCommentAction? _parseAction(String method) {
+    if (!context.checkExists('comic.$method')) return null;
+    return (id, subId, commentId, actionId) async {
+      try {
+        return Res(
+          await context.runCodeToCompletion<CommentActionResult>('''
+          ${context.sourceExpression}.comic.$method(
+            ${jsonEncode(id)}, ${jsonEncode(subId)}, ${jsonEncode(commentId)}, ${jsonEncode(actionId)})
+        ''', consume: (raw) => CommentActionResult.fromSource(raw, commentId)),
+        );
+      } catch (error, stack) {
+        Log.error('Comment action', error, stack);
+        return context.failureResult(error, stack);
+      }
+    };
+  }
 
   Future<Res<bool>> _retryAfterLogin(
     Future<Res<bool>> Function() action,

@@ -21,19 +21,24 @@ export 'comment_link.dart' show openCommentLink;
 class CommentContent extends StatelessWidget {
   const CommentContent({super.key, required this.text, this.showImages = true})
     : body = null,
-      imageProvider = null;
+      imageProvider = null,
+      spoilerLabel = null,
+      expandedSpoilerLabel = null;
 
   const CommentContent.source({
     super.key,
     required CommentBody this.body,
     this.showImages = true,
     this.imageProvider,
+    this.spoilerLabel,
+    this.expandedSpoilerLabel,
   }) : text = '';
 
   final String text;
   final CommentBody? body;
   final bool showImages;
   final ImageProvider<Object> Function(String)? imageProvider;
+  final String? spoilerLabel, expandedSpoilerLabel;
 
   @override
   Widget build(BuildContext context) {
@@ -42,6 +47,8 @@ class CommentContent extends StatelessWidget {
         blocks: body!.blocks,
         showImages: showImages,
         imageProvider: imageProvider,
+        spoilerLabel: spoilerLabel,
+        expandedSpoilerLabel: expandedSpoilerLabel,
       );
     }
     final value = body?.legacyText ?? text;

@@ -18,6 +18,7 @@ import 'normalization.dart';
 import 'source_mutation_failure.dart';
 import 'source_data_storage.dart';
 import 'source_parser_context.dart';
+import 'source_comment_capabilities.dart';
 import 'source_tool.dart';
 import 'types.dart';
 
@@ -145,17 +146,6 @@ class ComicSource {
 
   bool get isLogged => data["account"] != null;
 
-  int _accountRevision = 0;
-  int get accountRevision => _accountRevision;
-
-  void _replaceData(Map<String, dynamic> draft) {
-    final next = _snapshot(draft);
-    if (jsonEncode(_data['account']) != jsonEncode(next['account'])) {
-      _accountRevision++;
-    }
-    _data = next;
-  }
-
   final String filePath;
 
   final String url;
@@ -169,6 +159,9 @@ class ComicSource {
   final ChapterCommentsLoader? chapterCommentsLoader;
 
   final SendChapterCommentFunc? sendChapterCommentFunc;
+  final SourceCommentCapabilities? commentCapabilities;
+  int _accountRevision = 0;
+  int get accountRevision => _accountRevision;
 
   final RegExp? idMatcher;
 
@@ -305,6 +298,14 @@ class ComicSource {
     final draft = Map<String, dynamic>.from(jsonDecode(jsonEncode(_data)));
     edit(draft);
     _replaceData(draft);
+  }
+
+  void _replaceData(Map<String, dynamic> value) {
+    final next = _snapshot(value);
+    if (jsonEncode(_data['account']) != jsonEncode(next['account'])) {
+      _accountRevision++;
+    }
+    _data = next;
   }
 
   Future<void> _saveEdit(SourceDataEdit edit) {
@@ -846,6 +847,7 @@ class ComicSource {
     SourceParserContext? runtimeContext,
     Map<String, dynamic> initialData = const {},
     SourceDataStorage dataStorage = const SourceDataStorage(),
+    this.commentCapabilities,
   }) : _runtimeCallbacks = runtimeCallbacks,
        _runtimeContext = runtimeContext,
        _data = _snapshot(initialData),

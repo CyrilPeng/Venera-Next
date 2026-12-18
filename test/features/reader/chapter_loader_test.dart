@@ -2,8 +2,12 @@ import 'package:venera_next/foundation/operation_failure.dart';
 import 'dart:async';
 import 'dart:ffi';
 import 'dart:io';
+import 'dart:typed_data';
 
+import 'package:dio/dio.dart';
+import 'package:flutter_qjs/flutter_qjs.dart' show JSError;
 import 'package:venera_next/network/request_scope.dart';
+import 'package:venera_next/network/owned_dio_client.dart';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:venera_next/features/comic_source/comic_source.dart';
@@ -25,6 +29,31 @@ import '../../support/native_test_environment.dart';
 const _key = 'local_chapter_test';
 final _type = ComicType.fromKey(_key);
 const _chapters = ComicChapters({'first': 'First', 'second': 'Second'});
+
+class _FallbackChapterAdapter implements HttpClientAdapter {
+  final primaryStarted = Completer<void>();
+  final fallbackStarted = Completer<void>();
+  final fallbackResponse = Completer<ResponseBody>();
+  final requests = <RequestOptions>[];
+
+  @override
+  Future<ResponseBody> fetch(
+    RequestOptions options,
+    Stream<Uint8List>? requestStream,
+    Future<void>? cancelFuture,
+  ) {
+    requests.add(options);
+    if (options.path.endsWith('/primary')) {
+      primaryStarted.complete();
+      return cancelFuture!.then((_) => throw options.cancelToken!.cancelError!);
+    }
+    fallbackStarted.complete();
+    return fallbackResponse.future;
+  }
+
+  @override
+  void close({bool force = false}) {}
+}
 
 ComicSource source(LoadComicPagesFunc load) => ComicSource(
   'Test',
@@ -222,12 +251,46 @@ void main() {
     second.dispose();
   });
 
-  test(
-    'structured late source failure keeps original cause and stack',
-    () async {
+  for (final cancelled in [false, true]) {
+    for (final failure in [
+      StateError('late source cause'),
+      JSError('Error: 包子：阅读页请求失败（HTTP 400）。', 'original JS stack'),
+    ]) {
+      test(
+        'source read failure retains diagnostics without blocking cancelled exit; cancelled=$cancelled, type=${failure.runtimeType}',
+        () async {
+          final response = Completer<Res<List<String>>>();
+          final stack = StackTrace.fromString('original chapter source stack');
+          ComicSourceManager().remove(_key);
+          ComicSourceManager().add(source((id, ep) => response.future));
+          final owner = RequestScope();
+          final checked = load(scope: owner).then<void>(
+            (_) => fail('unexpected success'),
+            onError: (Object error, StackTrace actualStack) {
+              if (cancelled) {
+                expect(error, isA<RequestCancelled>());
+              } else {
+                expect(error, same(failure));
+                expect(actualStack, same(stack));
+              }
+            },
+          );
+          if (cancelled) owner.cancel();
+          response.complete(Res.fromException(failure, stack));
+          await checked;
+          owner.dispose();
+        },
+      );
+    }
+  }
+
+  for (final failure in [
+    const FileSystemException('local write failed'),
+    Exception('unknown source failure'),
+  ]) {
+    test('cancelled source retains ${failure.runtimeType} failures', () async {
       final response = Completer<Res<List<String>>>();
-      final failure = StateError('late source cause');
-      final stack = StackTrace.fromString('original chapter source stack');
+      final stack = StackTrace.fromString('non-read failure origin');
       ComicSourceManager().remove(_key);
       ComicSourceManager().add(source((id, ep) => response.future));
       final owner = RequestScope();
@@ -242,8 +305,54 @@ void main() {
       response.complete(Res.fromException(failure, stack));
       await checked;
       owner.dispose();
-    },
-  );
+    });
+  }
+
+  test('cancelled source resource release failure still blocks exit', () async {
+    final response = Completer<Res<List<String>>>();
+    final stack = StackTrace.fromString('source resource release stack');
+    final failure = JsResourceReleaseFailure([
+      (resource: 'chapter result', error: StateError('release'), stack: stack),
+    ]);
+    ComicSourceManager().remove(_key);
+    ComicSourceManager().add(source((id, ep) => response.future));
+    final owner = RequestScope();
+    final checked = load(scope: owner).then<void>(
+      (_) => fail('unexpected success'),
+      onError: (Object error, StackTrace actualStack) {
+        expect(error, same(failure));
+        expect(actualStack, same(stack));
+      },
+    );
+    owner.cancel();
+    response.complete(Res.fromException(failure, stack));
+    await checked;
+    owner.dispose();
+  });
+
+  test('HTTP cleanup retains its type instead of its ordinary cause', () async {
+    final response = Completer<Res<List<String>>>();
+    final stack = StackTrace.fromString('HTTP cleanup origin');
+    final failure = DioCleanupFailure(
+      [(error: StateError('transport release'), stack: stack)],
+      cause: JSError('Error: Source reading page failed (HTTP 400)'),
+      stackTrace: stack,
+    );
+    ComicSourceManager().remove(_key);
+    ComicSourceManager().add(source((id, ep) => response.future));
+    final owner = RequestScope();
+    final checked = load(scope: owner).then<void>(
+      (_) => fail('unexpected success'),
+      onError: (Object error, StackTrace actualStack) {
+        expect(error, same(failure));
+        expect(actualStack, same(stack));
+      },
+    );
+    owner.cancel();
+    response.complete(Res.fromException(failure, stack));
+    await checked;
+    owner.dispose();
+  });
 
   test(
     'downloaded chapter remains readable after reopening the database',
@@ -339,9 +448,14 @@ void main() {
     },
   );
 
-  for (final reject in [false, true]) {
+  for (final rejection in [
+    null,
+    '"Connection reset by peer"',
+    'new Error("包子：阅读页请求失败（HTTP 400）。")',
+    'new RangeError("Invalid argument(s): 1")',
+  ]) {
     test(
-      'waterfall exit joins production chapter JS Promise; reject=$reject',
+      'waterfall exit joins production chapter JS Promise; rejection=$rejection',
       () async {
         App.version = 'test';
         App.isInitialized = false;
@@ -390,27 +504,16 @@ void main() {
         expect(engine.runCode('nativeChapterCalls'), 1);
         var prepared = false;
         final preparation = work.prepareForExit();
-        final checked = reject
-            ? expectLater(
-                preparation,
-                throwsA(
-                  isA<ImageWorkFailure>().having(
-                    (error) => error.failures.map((entry) => entry.error),
-                    'original JS rejection',
-                    ['Connection reset by peer'],
-                  ),
-                ),
-              ).then((_) => prepared = true)
-            : preparation.then((release) {
-                prepared = true;
-                release();
-              });
+        final checked = preparation.then((release) {
+          prepared = true;
+          release();
+        });
         await loading;
         await pumpEventQueue();
         expect(prepared, false);
         engine.runCode(
-          reject
-              ? 'void failNativeChapter("Connection reset by peer")'
+          rejection != null
+              ? 'void failNativeChapter($rejection)'
               : 'void finishNativeChapter({images: ["late-native-page"]})',
         );
         await checked;
@@ -424,4 +527,101 @@ void main() {
       skip: !nativeAvailable ? 'QuickJS native library unavailable' : false,
     );
   }
+
+  test(
+    'waterfall exit joins a cancelled primary HTTP call and a late JS fallback error',
+    () async {
+      App.version = 'test';
+      App.isInitialized = false;
+      final adapter = _FallbackChapterAdapter();
+      final engine = JsEngine.create(
+        createHttpClient: () =>
+            Dio(BaseOptions(validateStatus: (_) => true))
+              ..httpClientAdapter = adapter,
+        loadInitScript: () => File('assets/init.js').readAsBytes(),
+      );
+      await engine.init();
+      engine.runCode('''
+        void (globalThis.nativeChapterCalls = 0);
+        void (ComicSource.sources.$_key = {comic: {
+          loadEp: async (id, episode) => {
+            ++nativeChapterCalls;
+            try {
+              await Network.get("https://fixture.invalid/primary");
+            } catch (_) {
+              const fallback = await Network.get("https://fixture.invalid/fallback");
+              throw new Error("包子：阅读页请求失败（HTTP " + fallback.status + "）。");
+            }
+            return {images: ["unexpected-page"]};
+          }
+        }});
+      ''');
+      final callbacks = JsCallbackScope();
+      final parser = SourceImagesParser(
+        SourceParserContext(
+          key: _key,
+          name: 'HTTP fallback chapter',
+          callbacks: callbacks,
+          identity: JsSourceIdentity(
+            engine,
+            engine.runCode(
+                  '__sourceRuntime.identity(ComicSource.sources.$_key)',
+                )
+                as String,
+          ),
+        ),
+      );
+      ComicSourceManager().remove(_key);
+      ComicSourceManager().add(source(parser.parseLoadComicPagesFunc()!));
+      final work = ImageWork();
+      final controller =
+          WaterfallController(
+            maxChapter: 2,
+            imageWork: work,
+            load: (chapter, scope) => load(chapter: chapter, scope: scope),
+            chapterId: (chapter) => _chapters.ids.elementAt(chapter - 1),
+            onChanged: () {},
+            onPreviousError: (_, _) => fail('unexpected UI error'),
+          )..initialize(
+            WaterfallChapterSegment(
+              chapter: 1,
+              eid: 'first',
+              images: ['first-page'],
+            ),
+          );
+      try {
+        final loading = controller.ensureAfter(current: 1, threshold: 1);
+        await adapter.primaryStarted.future;
+        var prepared = false;
+        final checked = work.prepareForExit().then((release) {
+          prepared = true;
+          release();
+        });
+        await loading;
+        await adapter.fallbackStarted.future;
+        expect(adapter.requests.first.cancelToken!.isCancelled, true);
+        expect(prepared, false);
+        adapter.fallbackResponse.complete(
+          ResponseBody.fromString('{"error":"bad_request"}', 400),
+        );
+        await checked;
+        expect(engine.runCode('nativeChapterCalls'), 1);
+        expect(adapter.requests.map((request) => request.path), [
+          'https://fixture.invalid/primary',
+          'https://fixture.invalid/fallback',
+        ]);
+        expect(controller.flow.lastChapter, 1);
+        expect(controller.afterError, isNull);
+        expect(engine.debugOwnedReferenceCount, 0);
+      } finally {
+        if (!adapter.fallbackResponse.isCompleted) {
+          adapter.fallbackResponse.complete(ResponseBody.fromString('', 400));
+        }
+        await controller.dispose();
+        callbacks.dispose();
+        await engine.closeAndWait();
+      }
+    },
+    skip: !nativeAvailable ? 'QuickJS native library unavailable' : false,
+  );
 }

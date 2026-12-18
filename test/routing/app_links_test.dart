@@ -9,6 +9,7 @@ import 'package:venera_next/features/reader/exit_guard.dart';
 import 'package:venera_next/foundation/context.dart';
 import 'package:venera_next/foundation/event_subscription.dart';
 import 'package:venera_next/foundation/navigation_admission.dart';
+import 'package:venera_next/foundation/application_update_completion.dart';
 import 'package:venera_next/routing/app_links.dart';
 import 'package:venera_next/routing/app_navigation.dart';
 import 'package:venera_next/routing/handle_text_share.dart';
@@ -234,6 +235,43 @@ void main() {
     expect(find.text('Comic:example_source:42'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets(
+    'an incoming comic link retires an upgrade notice without invoking explicit dismissal',
+    (tester) async {
+      final mainKey = GlobalKey<NavigatorState>();
+      appNavigation.mainNavigatorKey = mainKey;
+      await tester.pumpWidget(_buildShellApp(mainKey: mainKey));
+      var acknowledged = false;
+      final notice = RawDialogRoute<bool>(
+        settings: const RouteSettings(
+          name: applicationUpdateCompletionRouteName,
+        ),
+        barrierDismissible: false,
+        pageBuilder: (_, _, _) => PopScope<bool>(
+          canPop: false,
+          onPopInvokedWithResult: (_, _) => acknowledged = true,
+          child: const Dialog(child: Text('Upgrade notice')),
+        ),
+      );
+      final noticeResult = appNavigation.rootNavigatorKey.currentState!.push(
+        notice,
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Upgrade notice'), findsOneWidget);
+      final handled = handleAppLink(
+        Uri.parse('https://example.test/comic/42'),
+        comicPageBuilder: _fakeComicPage,
+      );
+      await tester.pumpAndSettle();
+      expect(await handled, isTrue);
+      expect(await noticeResult, isFalse);
+      expect(acknowledged, isFalse);
+      expect(find.text('Comic:example_source:42'), findsOneWidget);
+      expect(find.text('Upgrade notice'), findsNothing);
+      expect(tester.takeException(), isNull);
+    },
+  );
 
   testWidgets('failed reader exit leaves the main navigator unchanged', (
     tester,

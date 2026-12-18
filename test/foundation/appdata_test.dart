@@ -214,6 +214,82 @@ void main() {
   });
 
   test(
+    'Windows author rename keeps existing data, cookies and cache paths',
+    () async {
+      final root = Directory.systemTemp.createTempSync('venera-author-paths-');
+      addTearDown(() => root.deleteSync(recursive: true));
+      final roaming = p.join(root.path, 'Roaming');
+      final local = p.join(root.path, 'Local');
+      final data = Directory(
+        p.join(roaming, 'com.github.cyrilpeng', 'VeneraNext'),
+      )..createSync(recursive: true);
+      final cache = Directory(
+        p.join(local, 'com.github.cyrilpeng', 'VeneraNext'),
+      )..createSync(recursive: true);
+      final saved = '{"favorites":["saved-comic"],"historyPage":3}';
+      File(p.join(data.path, 'appdata.json')).writeAsStringSync(saved);
+      File(p.join(data.path, 'cookie.db')).writeAsStringSync('saved-cookies');
+      File(p.join(cache.path, 'page.jpg')).writeAsStringSync('cached-image');
+      final legacy = Directory(
+        p.join(roaming, 'CyrilPeng_venera-next', 'VeneraNext'),
+      )..createSync(recursive: true);
+      File(p.join(legacy.path, 'appdata.json')).writeAsStringSync('older-data');
+
+      final paths = await App.prepareWindowsStoragePathsForTesting(
+        dataPath: p.join(roaming, 'Cyril Peng', 'VeneraNext'),
+        cachePath: p.join(local, 'Cyril Peng', 'VeneraNext'),
+      );
+
+      expect(paths.dataPath, data.path);
+      expect(paths.cachePath, cache.path);
+      expect(
+        File(p.join(paths.dataPath, 'appdata.json')).readAsStringSync(),
+        saved,
+      );
+      expect(
+        File(p.join(paths.dataPath, 'cookie.db')).readAsStringSync(),
+        'saved-cookies',
+      );
+      expect(
+        File(p.join(paths.cachePath, 'page.jpg')).readAsStringSync(),
+        'cached-image',
+      );
+    },
+  );
+
+  test('Windows author rename still migrates legacy data and cache', () async {
+    final root = Directory.systemTemp.createTempSync('venera-author-legacy-');
+    addTearDown(() => root.deleteSync(recursive: true));
+    final roaming = p.join(root.path, 'Roaming');
+    final local = p.join(root.path, 'Local');
+    for (final base in [roaming, local]) {
+      final legacy = Directory(
+        p.join(base, 'CyrilPeng_venera-next', 'VeneraNext'),
+      )..createSync(recursive: true);
+      File(p.join(legacy.path, 'original')).writeAsStringSync(base);
+    }
+
+    final paths = await App.prepareWindowsStoragePathsForTesting(
+      dataPath: p.join(roaming, 'Cyril Peng', 'VeneraNext'),
+      cachePath: p.join(local, 'Cyril Peng', 'VeneraNext'),
+    );
+
+    expect(
+      paths.dataPath,
+      p.join(roaming, 'com.github.cyrilpeng', 'VeneraNext'),
+    );
+    expect(
+      paths.cachePath,
+      p.join(local, 'com.github.cyrilpeng', 'VeneraNext'),
+    );
+    expect(
+      File(p.join(paths.dataPath, 'original')).readAsStringSync(),
+      roaming,
+    );
+    expect(File(p.join(paths.cachePath, 'original')).readAsStringSync(), local);
+  });
+
+  test(
     'migrates legacy Windows company directory when the new directory is empty',
     () async {
       final baseDir = Directory.systemTemp.createTempSync(

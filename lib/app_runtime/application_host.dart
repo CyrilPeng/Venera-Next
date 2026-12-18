@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'package:venera_next/foundation/app_data_operations.dart';
 import 'package:venera_next/foundation/application_update_service.dart';
+import 'package:venera_next/foundation/application_update_completion.dart';
 import 'package:venera_next/foundation/selection_operation.dart';
 import 'package:venera_next/foundation/window_hotkey_controller.dart';
 
@@ -12,6 +13,7 @@ import 'core_bootstrap.dart';
 import 'window_placement.dart';
 import 'interactive_bindings.dart';
 import 'application_updates.dart';
+import 'application_update_completion.dart';
 
 /// Lifetime of one application, including widget mounts that have already
 /// detached but still own asynchronous work. Final close never reopens it.
@@ -25,6 +27,7 @@ class ApplicationHost {
     SourceUpdateService? sourceUpdates,
     AppDataOperations? dataOperations,
     ApplicationUpdateService? applicationUpdates,
+    ApplicationUpdateCompletion? updateCompletion,
   }) : sourceUpdates =
            sourceUpdates ??
            SourceUpdateService(
@@ -32,6 +35,8 @@ class ApplicationHost {
              repositories: sourceInstallations?.repositories,
            ),
        applicationUpdates = applicationUpdates ?? createApplicationUpdates(),
+       updateCompletion =
+           updateCompletion ?? createApplicationUpdateCompletion(),
        dataOperations = dataOperations ?? AppDataOperations.instance;
 
   final CoreBootstrap core;
@@ -41,6 +46,7 @@ class ApplicationHost {
   final SourceUpdateService sourceUpdates;
   final SourceInstallations? sourceInstallations;
   final ApplicationUpdateService applicationUpdates;
+  final ApplicationUpdateCompletion updateCompletion;
   final AppDataOperations dataOperations;
   final selections = SelectionTaskRegistry();
   final _mounts = <ApplicationMount>[];
@@ -116,6 +122,7 @@ class ApplicationHost {
         attempt('interactive mount ${i + 1}', _mounts[i].closeAndWait),
     ]);
     await attempt('application updates', applicationUpdates.closeAndWait);
+    await attempt('upgrade acknowledgment', updateCompletion.closeAndWait);
     await attempt('window writes', _drainWindows);
     if (!_syncPrepared) {
       await attempt('sync preparation', () async {

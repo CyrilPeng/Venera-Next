@@ -14,6 +14,24 @@ class ChangelogSection {
   }.contains(title.toLowerCase());
 }
 
+/// Locate an exact installed/release version, excluding Unreleased and prefix
+/// matches such as 1.19.0 versus 1.19.0-rc.1 or 1.19.01.
+int? findChangelogVersion(List<ChangelogSection> sections, String version) {
+  final normalized = version
+      .trim()
+      .replaceFirst(RegExp(r'^[vV]'), '')
+      .split('+')
+      .first;
+  final target = RegExp('^\\[?[vV]?${RegExp.escape(normalized)}(?:\\]|\\s|\$)');
+  for (var index = 0; index < sections.length; index++) {
+    if (!sections[index].isUnreleased &&
+        target.hasMatch(sections[index].title)) {
+      return index;
+    }
+  }
+  return null;
+}
+
 /// Index the document once. Widgets only consume the selected section's lines.
 List<ChangelogSection> parseChangelog(String document) {
   final sections = <ChangelogSection>[];

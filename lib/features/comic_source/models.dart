@@ -1,5 +1,6 @@
 import 'package:venera_next/foundation/comic_type.dart';
 import 'package:venera_next/foundation/comment_body.dart';
+import 'package:venera_next/foundation/comment_interaction.dart';
 import 'package:venera_next/foundation/extensions.dart';
 import 'package:venera_next/foundation/history_contract.dart';
 
@@ -7,6 +8,7 @@ class Comment {
   final String userName;
   final String? avatar;
   final CommentBody body;
+  final List<CommentAction> actions;
 
   /// Legacy markup or the structured content's text projection for filtering.
   String get content => body.text;
@@ -37,9 +39,10 @@ class Comment {
     : userName = json["userName"],
       avatar = json["avatar"],
       body = CommentBody.fromSource(json["content"]),
+      actions = CommentAction.listFromSource(json['actions']),
       time = parseTime(json["time"]),
       replyCount = json["replyCount"],
-      id = json["id"].toString(),
+      id = json["id"]?.toString(),
       score = json["score"],
       isLiked = json["isLiked"],
       voteStatus = json["voteStatus"];
