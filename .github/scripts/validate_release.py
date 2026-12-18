@@ -51,6 +51,18 @@ def validate_installation_guides() -> None:
             fail(f"Installation guide is empty: {path}")
 
 
+def validate_source_api_docs() -> None:
+    pending = re.compile(
+        r"(?:待|未)发布|\bunreleased\b|commit\s*测试包|\bcommit (?:test )?build\b", re.I
+    )
+    for name in ("comic_source", "js"):
+        for lang in ("zh", "en"):
+            path = f"doc/api/{name}.{lang}.md"
+            for number, line in enumerate(read_text(path).splitlines(), 1):
+                if pending.search(line):
+                    fail(f"{path}:{number}: review pending API wording before release: {line.strip()}")
+
+
 def validate_pubspec_version(tag: str) -> None:
     try:
         check_release_files(tag)
@@ -136,6 +148,8 @@ def main() -> None:
     validate_pubspec_version(tag)
     validate_flutter_rust_bridge_lock()
     validate_windows_installer_metadata()
+    if not args.build_only and "-rc." not in tag:
+        validate_source_api_docs()
     notes = extract_release_notes(tag)
 
     if args.write_notes:
