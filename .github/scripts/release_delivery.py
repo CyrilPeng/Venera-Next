@@ -9,6 +9,7 @@ from pathlib import Path
 import re
 import subprocess
 import tempfile
+import time
 from urllib.parse import urlencode
 from urllib.request import Request, urlopen
 
@@ -27,9 +28,34 @@ def gh(*arguments):
     return harmony.gh(*arguments)
 
 
+def wait_for_release(lookup, description):
+    """Retry only reads: a successful draft creation may not be visible immediately."""
+    for delay in (1, 2, 4, None):
+        try:
+            result = lookup()
+            if result is not None:
+                return result
+        except subprocess.CalledProcessError as error:
+            try:
+                response = json.loads(error.output or b"{}")
+            except ValueError:
+                response = {}
+            status = response.get("status") if isinstance(response, dict) else None
+            if str(status) not in {"404", "408", "500", "502", "503", "504"}:
+                raise
+        except subprocess.TimeoutExpired:
+            pass
+        if delay is None:
+            raise ValueError(f"Release {description} still unavailable after 4 reads")
+        print(f"Release {description} unavailable; retrying read in {delay}s.", flush=True)
+        time.sleep(delay)
+
+
 def read_release(identifier):
-    remote = json.loads(gh("api", f"repos/{REPOSITORY}/releases/{identifier}"))
-    assets.require(type(identifier) is int and identifier > 0 and remote.get("id") == identifier,
+    assets.require(type(identifier) is int and identifier > 0, "Invalid release ID")
+    remote = wait_for_release(lambda: json.loads(gh("api", f"repos/{REPOSITORY}/releases/{identifier}")),
+                              f"ID {identifier}")
+    assets.require(isinstance(remote, dict) and type(remote.get("id")) is int and remote["id"] == identifier,
                    "Release identity changed")
     return remote
 
@@ -188,22 +214,46 @@ def production_inputs(root, source, directory, manifest, environ, security):
     return context, paths, records, expected, hap
 
 
+def check_production_release(remote, context, tag, notes):
+    assets.require(remote.get("tag_name") == tag, "Release tag changed")
+    assets.require(remote.get("target_commitish") == context["source_commit"], "Release source commit differs")
+    assets.require(release_notes_match(remote.get("body"), notes, tag), "Release notes differ from the original build")
+    assets.require(remote.get("prerelease") is ("-" in context["version"]), "Release channel differs")
+
+
+def create_draft(root, context, tag, notes):
+    # The checkout already verified the peeled commit. Compare the exact ref object
+    # as well, so annotated and lightweight tags both retain --verify-tag protection.
+    ref = f"refs/tags/{tag}"
+    local = harmony.git(root, "rev-parse", ref).decode().strip()
+    remote = json.loads(gh("api", f"repos/{REPOSITORY}/git/ref/tags/{tag}"))
+    assets.require(remote.get("ref") == ref and remote.get("object", {}).get("sha") == local,
+                   "Remote release tag differs from the verified checkout")
+    prerelease = "-" in context["version"]
+    arguments = ["api", "--method", "POST", f"repos/{REPOSITORY}/releases", "-f", "tag_name=" + tag,
+                 "-f", "target_commitish=" + context["source_commit"], "-f", "name=" + tag, "-f", "body=" + notes,
+                 "-F", "draft=true", "-F", "prerelease=" + str(prerelease).lower()]
+    if prerelease:
+        arguments.extend(("-f", "make_latest=false"))
+    created = json.loads(gh(*arguments))
+    check_production_release(created, context, tag, notes)
+    assets.require(created.get("draft") is True, "Expected a newly created draft")
+    draft = read_release(created.get("id"))
+    assets.require(draft.get("draft") is True, "Release became public before upload")
+    return draft
+
+
 def prepare_production(root, source, directory, manifest, notes, receipt, environ, *, security=None):
     context, paths, records, expected, hap = production_inputs(root, source, directory, manifest, environ, security)
+    body = notes.read_text(encoding="utf-8-sig")
     remote = find_release(expected["tag"])
     if remote is None:
-        arguments = ["release", "create", expected["tag"], "--repo", REPOSITORY, "--verify-tag", "--target",
-                     context["source_commit"], "--title", expected["tag"], "--notes-file", str(notes), "--draft"]
-        if "-" in context["version"]:
-            arguments.extend(("--prerelease", "--latest=false"))
-        gh(*arguments)
-        remote = find_release(expected["tag"])
-    assets.require(remote is not None and remote.get("target_commitish") == context["source_commit"]
-                   and release_notes_match(remote.get("body"), notes.read_text(encoding="utf-8-sig"), expected["tag"])
-                   and remote.get("prerelease") is ("-" in context["version"]), "Release source, notes or channel differs")
+        remote = create_draft(root, context, expected["tag"], body)
+    check_production_release(remote, context, expected["tag"], body)
     optional = (harmony.RUNTIME_REPORT,) if harmony.bundles_harmonyos(expected) else ()
     if remote.get("draft") is True:
         remote = upload_missing(remote, paths, records, optional=optional)
+        check_production_release(remote, context, expected["tag"], body)
     else:
         assets.check_remote_files(remote, records, optional=optional)
     harmony.check_remote_release(remote, expected, hap, published=remote.get("draft") is False)
@@ -214,10 +264,12 @@ def prepare_production(root, source, directory, manifest, notes, receipt, enviro
 
 def production(root, source, directory, manifest, notes, receipt, environ, *, publish=False, security=None):
     context, paths, records, expected, hap = production_inputs(root, source, directory, manifest, environ, security)
-    remote = find_release(expected["tag"])
-    assets.require(remote is not None and remote.get("target_commitish") == context["source_commit"]
-                   and release_notes_match(remote.get("body"), notes.read_text(encoding="utf-8-sig"), expected["tag"]),
-                   "Release source or notes differ from the original build")
+    remote = wait_for_release(lambda: find_release(expected["tag"]), expected["tag"])
+    body = notes.read_text(encoding="utf-8-sig")
+    check_production_release(remote, context, expected["tag"], body)
+    if receipt.exists():
+        state = json.loads(receipt.read_text(encoding="utf-8"))
+        assets.require(state.get("release_id") == remote["id"], "Release ID differs from the prepared release")
     published = remote.get("draft") is False
     harmony.check_remote_release(remote, expected, hap, published=published)
     assets.check_remote_files(remote, records, optional=(harmony.RUNTIME_REPORT,))
@@ -228,8 +280,7 @@ def production(root, source, directory, manifest, notes, receipt, environ, *, pu
         gh("release", "edit", expected["tag"], "--repo", REPOSITORY, "--draft=false",
            "--latest=false" if "-" in context["version"] else "--latest=true")
         remote = read_release(remote["id"])
-        assets.require(release_notes_match(remote.get("body"), notes.read_text(encoding="utf-8-sig"), expected["tag"]),
-                       "Release notes changed during publication")
+        check_production_release(remote, context, expected["tag"], body)
         harmony.check_remote_release(remote, expected, hap, published=True)
         published = True
         harmony.check_runtime(expected, hap, published=True)
