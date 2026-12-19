@@ -1135,6 +1135,87 @@ void main() {
     }
   }
 
+  testWidgets('large folder keeps its scroll position during cover writes', (
+    tester,
+  ) async {
+    final fixture = await _prepare(tester, 1200, observeQueries: true);
+    await tester.pumpWidget(fixture.host());
+    await _settle(tester);
+    final position = tester
+        .state<ScrollableState>(
+          find
+              .byWidgetPredicate(
+                (w) => w is Scrollable && w.axisDirection == AxisDirection.down,
+              )
+              .first,
+        )
+        .position;
+    position.jumpTo(3200);
+    await tester.pumpAndSettle();
+    final offset = position.pixels;
+    expect(offset, greaterThan(2000));
+    final queries = fixture.queries!..holdReads = true;
+    await tester.runAsync(() async {
+      for (final id in ['seed-0', 'seed-1', 'seed-2']) {
+        final write = fixture.manager.captureCoverUpdate(
+          id,
+          const ComicType(17),
+        );
+        await write('https://example.org/$id.jpg', () {});
+      }
+    });
+    await tester.pump();
+    await tester.pump();
+    expect(position.pixels, offset);
+    expect(find.byType(ComicTile), findsWidgets);
+    expect(queries.pending, hasLength(1));
+    await tester.runAsync(() async {
+      queries.pending.single.complete([]); // Superseded snapshot.
+      await Future<void>.delayed(Duration.zero);
+    });
+    await tester.pump();
+    expect(queries.pending, hasLength(2));
+    expect(position.pixels, offset);
+    queries.pending.last.complete(fixture.manager.getFolderComics('B'));
+    await _settle(tester);
+    expect(position.pixels, offset);
+  });
+
+  testWidgets(
+    'a failed refresh keeps the grid but a new folder never inherits it',
+    (tester) async {
+      final fixture = await _prepare(tester, 500, observeQueries: true);
+      await tester.runAsync(
+        () => fixture.manager.addComics(
+          'A',
+          List.generate(500, (i) => _comic('a-$i', 'Other $i')),
+        ),
+      );
+      await tester.pumpWidget(fixture.host());
+      await _settle(tester);
+      final queries = fixture.queries!..holdReads = true;
+      fixture.manager.notifyListeners();
+      await tester.pump();
+      queries.pending.single.completeError(StateError('read failed'));
+      await tester.pumpAndSettle();
+      expect(find.text('Retry'), findsOneWidget);
+      expect(find.byType(ComicTile), findsWidgets);
+      await tester.tap(find.text('Retry'));
+      await tester.pump();
+      await tester.pumpWidget(fixture.host(folder: 'A'));
+      expect(find.byType(ComicTile), findsNothing);
+      queries.pending[1].complete(fixture.manager.getFolderComics('B'));
+      await tester.pump();
+      expect(find.byType(ComicTile), findsNothing);
+      queries.pending[2].complete(fixture.manager.getFolderComics('A'));
+      await _settle(tester);
+      expect(
+        tester.widget<ComicTile>(find.byType(ComicTile).first).comic.id,
+        startsWith('a-'),
+      );
+    },
+  );
+
   testWidgets('switching folders replaces the active search results', (
     tester,
   ) async {
