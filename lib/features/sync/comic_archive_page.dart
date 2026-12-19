@@ -194,43 +194,63 @@ class _ComicArchivePageState extends State<ComicArchivePage> {
       controller: _scroll,
       child: ScrollConfiguration(
         behavior: ScrollConfiguration.of(context).copyWith(scrollbars: false),
-        child: ListView.builder(
+        child: CustomScrollView(
           controller: _scroll,
           keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-          padding: const EdgeInsets.only(right: 16),
-          itemCount:
-              (hasRefreshError ? 1 : 0) +
-              (_visible.isEmpty ? 1 : _visible.length),
-          itemBuilder: (context, index) {
-            if (hasRefreshError && index == 0) return _refreshError();
-            if (_visible.isEmpty) {
-              return Padding(
-                padding: const EdgeInsets.all(24),
-                child: Text(empty, textAlign: TextAlign.center),
-              );
-            }
-            final file = _visible[index - (hasRefreshError ? 1 : 0)];
-            return CheckboxListTile(
-              value: selected.contains(file),
-              onChanged: isWorking
-                  ? null
-                  : (value) {
-                      if (_searching) FocusScope.of(context).unfocus();
-                      setState(() {
-                        if (value == true) {
-                          selected.add(file);
-                        } else {
-                          selected.remove(file);
-                        }
-                      });
-                    },
-              title: Text(file.name),
-              subtitle: Text(
-                '${bytesToReadableString(file.size)} · ${_formatTime(file.modified)}',
+          slivers: [
+            if (hasRefreshError) SliverToBoxAdapter(child: _refreshError()),
+            if (_visible.isEmpty)
+              SliverToBoxAdapter(
+                child: Padding(
+                  padding: const EdgeInsets.all(24),
+                  child: Text(empty, textAlign: TextAlign.center),
+                ),
+              )
+            else
+              SliverPadding(
+                padding: const EdgeInsets.only(right: 16),
+                // Measure once at the current text scale. A thumb jump can
+                // then skip directly to its target, even with an error banner.
+                sliver: SliverPrototypeExtentList(
+                  prototypeItem: const ListTile(
+                    isThreeLine: true,
+                    title: Text('M\nM'),
+                    subtitle: Text('M'),
+                  ),
+                  delegate: SliverChildBuilderDelegate(
+                    (context, index) => _fileRow(_visible[index]),
+                    childCount: _visible.length,
+                  ),
+                ),
               ),
-            );
-          },
+          ],
         ),
+      ),
+    );
+  }
+
+  Widget _fileRow(BackupFile file) {
+    final details =
+        '${bytesToReadableString(file.size)} · ${_formatTime(file.modified)}';
+    return Tooltip(
+      message: '${file.name}\n$details',
+      excludeFromSemantics: true,
+      child: CheckboxListTile(
+        value: selected.contains(file),
+        onChanged: isWorking
+            ? null
+            : (value) {
+                if (_searching) FocusScope.of(context).unfocus();
+                setState(() {
+                  if (value == true) {
+                    selected.add(file);
+                  } else {
+                    selected.remove(file);
+                  }
+                });
+              },
+        title: Text(file.name, maxLines: 2, overflow: TextOverflow.ellipsis),
+        subtitle: Text(details, maxLines: 1, overflow: TextOverflow.ellipsis),
       ),
     );
   }

@@ -9,7 +9,7 @@
   <title>${home_title}</title>
   $alternate_links
   <link rel="icon" href="${root}assets/icon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="${root}site.css?v=layout4">
+  <link rel="stylesheet" href="${root}site.css?v=policies1">
   <script src="${root}language.js?v=reader1" defer></script>
   <link rel="stylesheet" href="${root}sampler.css?v=layout4">
   <script src="${root}trial-reader.js?v=reader4" defer></script>
@@ -219,7 +219,7 @@
             <div class="platform-body">
               <p>${windows_text}</p>
               <pre><code>winget install --id CyrilPeng.VeneraNext --exact</code></pre>
-              <div class="inline-links"><a href="https://github.com/CyrilPeng/Venera-Next/releases/latest"><svg class="icon" aria-hidden="true"><use href="#i-download"/></svg> ${release_download}</a><a href="https://github.com/CyrilPeng/Venera-Next/blob/main/${readme}#windows"><svg class="icon" aria-hidden="true"><use href="#i-book"/></svg> ${windows_guide}</a></div>
+              <div class="inline-links"><a href="https://github.com/CyrilPeng/Venera-Next/releases/latest"><svg class="icon" aria-hidden="true"><use href="#i-download"/></svg> ${release_download}</a><a href="https://github.com/CyrilPeng/Venera-Next/blob/main/${readme}#windows"><svg class="icon" aria-hidden="true"><use href="#i-book"/></svg> ${windows_guide}</a><a href="code-signing/" title="Code signing policy">$code_signing</a></div>
             </div>
           </details>
           <details name="platform" data-platform="linux">
@@ -247,6 +247,7 @@
       <div class="footer-row"><a class="brand" href="./"><img src="${root}assets/icon.svg" width="36" height="36" alt=""><span>Venera<i>Next</i></span></a>
         <nav aria-label="${resources}"><a href="https://github.com/CyrilPeng/Venera-Next"><svg class="icon" aria-hidden="true"><use href="#i-github"/></svg> GitHub</a><a href="https://github.com/CyrilPeng/Venera-Next/blob/main/$readme#$manual_anchor"><svg class="icon" aria-hidden="true"><use href="#i-book"/></svg> ${manual}</a><a href="https://github.com/CyrilPeng/Venera-Next/blob/main/doc/api/comic_source.${doc_lang}.md"><svg class="icon" aria-hidden="true"><use href="#i-source"/></svg> ${develop_sources}</a><a href="sponsors/"><svg class="icon" aria-hidden="true"><use href="#i-heart"/></svg> ${support}</a></nav>
       </div>
+      $policy_links
       <details class="credits"><summary>${credits}</summary>
         <p>$ticket_credit</p>
         <p>$credit_screens <a href="https://www.metmuseum.org/art/collection/search/45434">$wave</a> · <a href="https://www.metmuseum.org/art/collection/search/39667">$cover_china</a> · <a href="https://www.metmuseum.org/art/collection/search/11122">$cover_america</a></p>
