@@ -244,7 +244,9 @@ Future<void> _addFavorite(
   var added = false;
   await showAsyncConfirmDialog(
     context: context,
-    title: 'Select a folder'.tl,
+    title: comics.length > 1
+        ? 'Selected @c comics'.tlParams({'c': comics.length})
+        : 'Select a folder'.tl,
     content: '',
     contentBuilder: (dialogContext, enabled) => StatefulBuilder(
       builder: (context, setState) => ListTile(

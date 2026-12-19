@@ -2,6 +2,14 @@
 
 Local favorites support at most two levels. Both root folders and child folders can contain comics directly. Network favorites remain managed by their comic sources. Folder names must still be globally unique, even under different parents.
 
+## Saving Single-Source Search Results
+
+Choose **Select comics** in a single source's results. Your picks stay selected as you change pages. The toolbar shows the total and, for selections spanning multiple pages, the page count. Repeated comics count only once. Tap the heart, check the count, choose a local folder and confirm. Cancelling keeps your selection.
+
+In paged mode, select, deselect and invert affect only the current page's visible results. Use **Clear all pages** in the overflow menu to clear every selection. In continuous mode, bulk actions apply to loaded, unblocked results only. Later results are not automatically selected.
+
+Select a start, choose **Select range** (in the overflow menu on narrow screens), then tap the end. You can also long-press or Shift-click the end. Changing pages resets the range start. Leaving selection mode, refreshing, or changing the query, source or search options clears your picks.
+
 ## Upgrading And Importing Older Data
 
 - Before upgrading, export and keep a separate complete app-data backup from Settings > App > Data, and keep your original comic files.
