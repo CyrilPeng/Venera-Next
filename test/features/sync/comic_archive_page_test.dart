@@ -15,6 +15,20 @@ import 'package:venera_next/foundation/translations.dart';
 import '../../support/ui_regression_capture.dart';
 import 'support/comic_archive_fixture.dart';
 
+class _TrackedFile extends BackupFile {
+  _TrackedFile(this.index, this.reads)
+    : super(name: 'archive-$index.cbz', size: 100, modified: DateTime(2026));
+
+  final int index;
+  final Set<int> reads;
+
+  @override
+  String get name {
+    reads.add(index);
+    return super.name;
+  }
+}
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   setUpAll(AppTranslation.init);
@@ -116,11 +130,9 @@ void main() {
   testWidgets(
     'dragging the archive thumb navigates a long directory',
     (tester) async {
+      final reads = <int>{};
       final ops = ArchiveListingFakeOps()
-        ..files = List.generate(
-          5000,
-          (i) => archiveFixtureFile('archive-$i.cbz'),
-        );
+        ..files = List.generate(5000, (i) => _TrackedFile(i, reads));
       await mount(
         tester,
         ComicBackupManager(operations: ops, readConfig: archiveFixtureConfig),
@@ -134,6 +146,7 @@ void main() {
         matching: find.byIcon(Icons.arrow_drop_down),
       );
       expect(thumb, findsOneWidget);
+      reads.clear();
       await tester.drag(thumb, const Offset(0, 310));
       await tester.pumpAndSettle();
       expect(
@@ -141,10 +154,36 @@ void main() {
         greaterThan(controller.position.maxScrollExtent * .3),
       );
       expect(ops.listCalls, 1);
+      // Count transient rows too, not just widgets still mounted at rest.
+      expect(reads.length, lessThan(60));
       expect(find.byType(CheckboxListTile).evaluate().length, lessThan(60));
     },
     variant: TargetPlatformVariant.only(TargetPlatform.android),
   );
+
+  testWidgets('a long press reveals the full filename without selecting', (
+    tester,
+  ) async {
+    final name = 'A long filename ' * 4 + 'vol-42.cbz';
+    final ops = ArchiveListingFakeOps()..files = [archiveFixtureFile(name)];
+    await mount(
+      tester,
+      ComicBackupManager(operations: ops, readConfig: archiveFixtureConfig),
+      textScale: 2,
+    );
+    await tester.pumpAndSettle();
+    await tester.longPress(find.text(name));
+    await tester.pumpAndSettle();
+    expect(
+      find.textContaining('vol-42.cbz\n', findRichText: true),
+      findsOneWidget,
+    );
+    expect(
+      tester.widget<CheckboxListTile>(find.byType(CheckboxListTile)).value,
+      isFalse,
+    );
+    expect(tester.takeException(), isNull);
+  });
 
   testWidgets(
     'landscape search keeps matches visible above the keyboard with a selection',

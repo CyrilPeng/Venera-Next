@@ -302,12 +302,19 @@ class _LocalFavoritesPageState extends State<LocalFavoritesPage> {
 
   void _reconcileSelection() {
     if (!_canRefresh || _isFiltering) return;
-    _resetRange();
-    if (selectedComics.isEmpty) return;
+    if (selectedComics.isEmpty) {
+      _resetRange();
+      return;
+    }
     selectedComics = {
       for (final comic in _visibleComics)
         if (selectedComics[comic] == true) comic: true,
     };
+    // Returning from a menu or refreshing covers does not change the anchor.
+    if (!selectedComics.containsKey(_rangeStart)) {
+      _pickingRangeEnd = false;
+      _rangeStart = selectedComics.keys.lastOrNull;
+    }
     if (selectedComics.isEmpty) multiSelectMode = false;
   }
 
@@ -713,7 +720,8 @@ class _LocalFavoritesPageState extends State<LocalFavoritesPage> {
     }
     setState(() {
       selectedComics = {for (final comic in _visibleComics) comic: true};
-      _resetRange();
+      _pickingRangeEnd = false;
+      _rangeStart = selectedComics.keys.lastOrNull;
     });
   }
 
@@ -726,7 +734,8 @@ class _LocalFavoritesPageState extends State<LocalFavoritesPage> {
         for (final comic in _visibleComics)
           if (selectedComics[comic] != true) comic: true,
       };
-      _resetRange();
+      _pickingRangeEnd = false;
+      _rangeStart = selectedComics.keys.lastOrNull;
     });
   }
 

@@ -1006,6 +1006,49 @@ void main() {
     );
   }
 
+  testWidgets('closing an action keeps the range start and the pending end', (
+    tester,
+  ) async {
+    final fixture = await _prepare(tester, 4);
+    await tester.pumpWidget(fixture.host());
+    await _settle(tester);
+    await tester.longPress(_tile('seed-0'));
+    await tester.pumpAndSettle();
+    await _chooseAction(tester, 'Delete Comic');
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+    expect(find.byTooltip('Select range'), findsOneWidget);
+    await tester.tap(find.byTooltip('Select range'));
+    await tester.pumpAndSettle();
+    fixture.manager.notifyListeners();
+    await _settle(tester);
+    expect(find.text('Select the end of the range'), findsOneWidget);
+    await tester.tap(_tile('seed-3'));
+    await tester.pumpAndSettle();
+    expect(find.text('Selected 4 comics'), findsOneWidget);
+  });
+
+  testWidgets('a removed start cancels the pending range', (tester) async {
+    final fixture = await _prepare(tester, 4);
+    await tester.pumpWidget(fixture.host());
+    await _settle(tester);
+    await tester.longPress(_tile('seed-0'));
+    await tester.pumpAndSettle();
+    await tester.tap(_tile('seed-1'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Select range'));
+    await tester.pumpAndSettle();
+    await tester.runAsync(
+      () =>
+          fixture.manager.deleteComicWithId('B', 'seed-1', const ComicType(17)),
+    );
+    await _settle(tester);
+    expect(find.text('Selected 1 comics'), findsOneWidget);
+    await tester.tap(_tile('seed-3'));
+    await tester.pumpAndSettle();
+    expect(find.text('Selected 2 comics'), findsOneWidget);
+  });
+
   testWidgets('Escape cancels the pending range but keeps the start selected', (
     tester,
   ) async {
