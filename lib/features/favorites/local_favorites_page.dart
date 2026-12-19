@@ -173,6 +173,9 @@ class _LocalFavoritesPageState extends State<LocalFavoritesPage> {
   bool get _hasListError =>
       _loadError != null || (_usesReadingFilter && _readingError != null);
 
+  bool get _canUseGrid =>
+      _canReadObservedFolder && !isLoading && !_isFiltering && !_hasListError;
+
   void _invalidateDisplay() {
     _displayedCache = null;
     _visibleCache = null;
@@ -221,7 +224,9 @@ class _LocalFavoritesPageState extends State<LocalFavoritesPage> {
     comics = value;
     _blockedCache.clear();
     _invalidateCompletion();
-    _invalidateDisplay();
+    // Keep the last filtered grid until its replacement is ready. Folder
+    // changes and explicit filter changes clear it before starting a read.
+    if (!_usesReadingFilter) _invalidateDisplay();
     if (searchMode) _refreshSearchResults();
     _refreshReadingFilter();
     _reconcileSelection();
@@ -305,8 +310,8 @@ class _LocalFavoritesPageState extends State<LocalFavoritesPage> {
     if (!_canReadObservedFolder) return;
     _comicsDirty = true;
     _pendingComics = null;
-    ++_queryGeneration;
-    if (!_canRefresh && !force) return;
+    // A burst of cover writes needs one follow-up query, not one per tile.
+    if (!force && (isLoading || !_canRefresh)) return;
     _loadComics();
   }
 
@@ -315,6 +320,18 @@ class _LocalFavoritesPageState extends State<LocalFavoritesPage> {
     final manager = _observedManager;
     final generation = ++_queryGeneration;
     final folder = widget.folder;
+    bool acceptResult() {
+      if (!_canReadObservedFolder ||
+          generation != _queryGeneration ||
+          widget.folder != folder) {
+        return false;
+      }
+      isLoading = false;
+      if (!_comicsDirty) return true;
+      if (_canRefresh) _loadComics();
+      return false;
+    }
+
     _loadError = null;
     isLoading = false;
     try {
@@ -337,12 +354,7 @@ class _LocalFavoritesPageState extends State<LocalFavoritesPage> {
         unawaited(
           reading.then<void>(
             (value) {
-              if (!_canReadObservedFolder ||
-                  generation != _queryGeneration ||
-                  widget.folder != folder) {
-                return;
-              }
-              isLoading = false;
+              if (!acceptResult()) return;
               if (_canRefresh) {
                 setState(() => _replaceComics(value));
               } else {
@@ -351,12 +363,7 @@ class _LocalFavoritesPageState extends State<LocalFavoritesPage> {
             },
             onError: (Object error, StackTrace stack) {
               Log.error('Favorites query', error, stack);
-              if (!_canReadObservedFolder ||
-                  generation != _queryGeneration ||
-                  widget.folder != folder) {
-                return;
-              }
-              isLoading = false;
+              if (!acceptResult()) return;
               _loadError = error;
               if (_canRefresh) setState(() {});
             },
@@ -365,6 +372,7 @@ class _LocalFavoritesPageState extends State<LocalFavoritesPage> {
       }
     } catch (error, stack) {
       Log.error('Favorites query', error, stack);
+      isLoading = false;
       _loadError = error;
     }
     setState(() {});
@@ -456,7 +464,7 @@ class _LocalFavoritesPageState extends State<LocalFavoritesPage> {
     if (!_canReadObservedFolder || !_canRefresh) return;
     _parentWasCovered = false;
     if (_comicsDirty) {
-      _loadComics();
+      if (!isLoading) _loadComics();
       return;
     }
     final pending = _pendingComics;
@@ -645,6 +653,10 @@ class _LocalFavoritesPageState extends State<LocalFavoritesPage> {
       networkFolder = linked.$2;
       // A replacement folder is an explicit widget input, not a background
       // notification. Never retain the previous folder under its new label.
+      comics = [];
+      searchResults = [];
+      _invalidateCompletion();
+      _invalidateDisplay();
       updateComics(force: true);
     }
     if (oldWidget.folder != widget.folder ||
@@ -813,12 +825,7 @@ class _LocalFavoritesPageState extends State<LocalFavoritesPage> {
     final visibleComics = _visibleComics;
     _prepareComicGrid(displayedComics, visibleComics);
     final compactActions = context.width < changePoint && !isAllFolder;
-    final canSelect =
-        _canReadObservedFolder &&
-        !isLoading &&
-        !_isFiltering &&
-        !_hasListError &&
-        visibleComics.isNotEmpty;
+    final canSelect = _canUseGrid && visibleComics.isNotEmpty;
     final inlineSelectionActions =
         availableWidth >= 440 + MediaQuery.textScalerOf(context).scale(20) * 4;
     void enterSelection() {
@@ -1441,17 +1448,15 @@ class _LocalFavoritesPageState extends State<LocalFavoritesPage> {
                 ),
               ],
             ),
-          )
-        else if (isLoading || (_isFiltering && _displayedCache == null))
+          ),
+        if ((isLoading || _isFiltering) && displayedComics.isEmpty)
           SliverToBoxAdapter(
             child: SizedBox(
               height: 200,
               child: const Center(child: CircularProgressIndicator()),
             ),
           )
-        else ...[
-          if (_isFiltering)
-            const SliverToBoxAdapter(child: LinearProgressIndicator()),
+        else if (!_hasListError || displayedComics.isNotEmpty) ...[
           if (!searchMode && displayedComics.length < comics.length)
             SliverToBoxAdapter(
               child: Padding(
@@ -1474,6 +1479,7 @@ class _LocalFavoritesPageState extends State<LocalFavoritesPage> {
             selections: _gridSelection,
             useFavoriteDisplaySettings: true,
             menuBuilder: (c) {
+              if (!_canUseGrid) return [];
               return [
                 if (!isAllFolder)
                   MenuEntry(
@@ -1563,6 +1569,7 @@ class _LocalFavoritesPageState extends State<LocalFavoritesPage> {
               ];
             },
             onTap: (c, heroID) {
+              if (!_canUseGrid) return;
               if (multiSelectMode) {
                 setState(() {
                   if (selectedComics.containsKey(c as FavoriteItem)) {
@@ -1593,6 +1600,7 @@ class _LocalFavoritesPageState extends State<LocalFavoritesPage> {
               }
             },
             onLongPressed: (c, heroID) {
+              if (!_canUseGrid) return;
               final visible = _visibleComics;
               setState(() {
                 if (!multiSelectMode) {
@@ -1638,6 +1646,19 @@ class _LocalFavoritesPageState extends State<LocalFavoritesPage> {
         behavior: ScrollConfiguration.of(context).copyWith(scrollbars: false),
         child: body,
       ),
+    );
+    // A progress sliver would move every tile on each background refresh.
+    body = Stack(
+      children: [
+        body,
+        if ((isLoading || _isFiltering) && displayedComics.isNotEmpty)
+          const Positioned(
+            top: 0,
+            left: 0,
+            right: 0,
+            child: LinearProgressIndicator(),
+          ),
+      ],
     );
     // Changing modes must not insert/remove an ancestor of the whole grid.
     body = Focus(
