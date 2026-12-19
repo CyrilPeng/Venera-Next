@@ -17,6 +17,8 @@ import 'comic_source_fixture.dart';
 class DiscoveryFixture {
   final sources = <ComicSource>[];
   final loads = <String, int>{};
+  final searches = <(String, String)>[];
+  Future<void> Function(String source, String keyword)? beforeSearch;
   final covers = <Uint8List>[];
   late Directory root;
   late LocalFavoritesManager favorites;
@@ -122,7 +124,11 @@ class DiscoveryFixture {
                 'all',
               ),
             ],
-            (keyword, page, options) async => Res(comics),
+            (keyword, page, options) async {
+              searches.add((key, keyword));
+              await beforeSearch?.call(key, keyword);
+              return Res(comics);
+            },
             null,
           ),
         ),

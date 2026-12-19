@@ -396,13 +396,15 @@ The app translates configured source labels. Strings passed to `UI` require expl
 
 Set `comic.enableTagsTranslate: true` to use the app's existing Chinese tag translations when the service uses matching namespaces and terms. This is separate from the source's own `translation` dictionary; unmatched tags remain unchanged.
 
-### Native source tools (unreleased)
+### Native source tools
 
-Add a `type: "tool"` item to source settings to open a native page. Check `APP.supportsSourceTools === true` and return an existing `callback` item under the same key for older hosts. The [account and check-in and route speed demo](../examples/source_tools.js) can be imported as a source. It uses fictional data to show both ways to refresh a tool.
+Add a `type: "tool"` item to source settings to open a native page. Return a tool only when `APP.supportsSourceTools === true`. Older hosts may omit this property. Return a `callback` button under the same key as a fallback.
+
+Import the [check-in and route speed demo](../examples/source_tools.js) to try both update paths with fictional data. The app reads the account state again after check-in. The speed test returns a sorted list directly. For real accounts, set `requiresLogin: true`, read the current account on each load, and keep cached data separate for each account.
 
 | Setting | Use |
 | --- | --- |
-| `title` | Label in source settings and title of the page. |
+| `title` | Required label in source settings and title of the page. Up to 120 characters. |
 | `requiresLogin` | Optional. Set to `true` to enable the entry only while logged in. |
 | `load()` | Required. Returns the display data below or a Promise when the page opens or refreshes. Keep this read-only. |
 | `onAction(id)` | Required if the tool provides buttons. Called once with the displayed action ID when pressed. Return `{message?, data?}` or a Promise. Return a complete `data` object to replace the page content or omit it to make the app call `load()` separately. |
@@ -416,6 +418,8 @@ Add a `type: "tool"` item to source settings to open a native page. Check `APP.s
 | `actions: [{id, label, enabled?}]` | Up to three buttons in the order provided. IDs must be unique and start with an ASCII letter. They can contain ASCII letters, digits, underscores, and hyphens and can be up to 40 characters long. |
 
 Display fields are optional. Use plain text and `this.translate()` for source strings. Return a JSON object with bounded strings and arrays. Use the site's state for points and calendar records, and throw on action failure. If an action succeeded but you could not fetch the new data, return its success message and let the app refresh separately. If refresh fails or an action outcome is unknown, the tool keeps the previous data and requires a fresh read before the user can act again. Retrying that read never invokes the action. Page closure or source replacement discards late display results. An operation already sent to a site may complete, so use the site's state to handle repeated requests.
+
+Each JSON-encoded callback result is limited to 131,072 UTF-16 code units. Text must not be empty or whitespace-only. The default limit is 512 code units, with a limit of 120 for field, row and button labels and 2,048 for avatar URLs. The default for `enabled` is `true`.
 
 ## 7. Publishing scripts and repositories
 
@@ -446,7 +450,7 @@ The app bundles or recommends no third-party repository. Distribute legal script
 
 ## 8. Debugging, errors, and compatibility
 
-Current main branch: Comic Source → Add source → file/paste → preview/install; source menu → Edit script → Save and reload. Stable v1.16.0 uses the earlier file/link entry points. See [local debugging](../development/source_debugging.en.md) for details and version limits.
+Comic Source → Add source → select a file or paste a link → preview and install. To edit an installed source, open its menu → Edit script → Save and reload. See [local debugging](../development/source_debugging.en.md) for details and version limits.
 
 Inspect your installed template in JS Evaluator:
 
