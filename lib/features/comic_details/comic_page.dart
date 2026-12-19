@@ -37,6 +37,8 @@ import 'package:venera_next/foundation/image_provider/cached_image.dart';
 import 'package:venera_next/features/local_comics/local_comics.dart';
 import 'package:venera_next/foundation/res.dart';
 import 'package:venera_next/features/reader/reader.dart';
+import 'package:venera_next/features/search/search.dart'
+    show CrossSourceSearchButton;
 import 'package:venera_next/foundation/image_provider/read_image.dart';
 import 'package:venera_next/foundation/image_save_work.dart';
 import 'package:venera_next/foundation/log.dart';
@@ -456,9 +458,17 @@ class _ComicPageState extends LoadingState<ComicPage, ComicDetails>
                     comic.subTitle!,
                     style: ts.s14,
                   ).paddingVertical(4),
-                Text(
-                  (ComicSource.find(comic.sourceKey)?.name) ?? '',
-                  style: ts.s12,
+                Wrap(
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  spacing: 8,
+                  children: [
+                    if (ComicSource.find(comic.sourceKey) case final source?)
+                      Text(source.name, style: ts.s12),
+                    CrossSourceSearchButton(
+                      title: comic.title,
+                      sourceKey: comic.sourceKey,
+                    ),
+                  ],
                 ),
               ],
             ),

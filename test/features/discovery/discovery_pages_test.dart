@@ -4,6 +4,7 @@ import 'dart:io';
 import 'dart:ui' show SemanticsAction;
 
 import 'package:flex_seed_scheme/flex_seed_scheme.dart';
+import 'package:dio/dio.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -15,6 +16,8 @@ import 'package:venera_next/components/appbar.dart';
 import 'package:venera_next/components/settings_save_state.dart';
 import 'package:venera_next/components/tv_navigation.dart';
 import 'package:venera_next/features/discovery/categories_page.dart';
+import 'package:venera_next/features/comic_source/comic_source.dart';
+import 'package:venera_next/features/comic_source/source_repositories.dart';
 import 'package:venera_next/components/discovery_options.dart';
 import 'package:venera_next/routing/discovery_catalog.dart';
 import 'package:venera_next/routing/discovery_management.dart';
@@ -23,6 +26,9 @@ import 'package:venera_next/features/discovery/explore_page.dart';
 import 'package:venera_next/features/favorites/favorites_page.dart';
 import 'package:venera_next/features/favorites/favorites_scope.dart';
 import 'package:venera_next/features/search/search_page.dart';
+import 'package:venera_next/features/search/aggregated_search_page.dart';
+import 'package:venera_next/features/search/search_result_page.dart';
+import 'package:venera_next/components/select.dart';
 import 'package:venera_next/foundation/app.dart';
 import 'package:venera_next/foundation/app_data_operations.dart';
 import 'package:venera_next/foundation/app_locale.dart';
@@ -312,6 +318,191 @@ void main() {
               as Map;
       expect(stored['searchSources'], ['preview-1', 'preview-2']);
       expect(find.byType(DiscoveryManagementPanel), findsNothing);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'installed search order can be changed without enabling hidden sources',
+    (tester) async {
+      final fixture = DiscoveryFixture();
+      await fixture.prepare(tester, count: 3);
+      final manager = ComicSourceManager();
+      for (final source in fixture.sources) {
+        manager.add(source);
+      }
+      final queue = SourceInstallations(
+        manager: manager,
+        repositories: SourceRepositories.instance,
+        createClient: Dio.new,
+      );
+      addTearDown(() async {
+        await tester.pumpWidget(const SizedBox.shrink());
+        await tester.runAsync(() async {
+          await queue.closeAndWait();
+          await manager.closeAndWait();
+        });
+      });
+      _size(tester, const Size(430, 932));
+      appdata.settings['searchSources'] = ['preview-2', 'preview-0'];
+      await tester.pumpWidget(
+        _host(
+          fixture,
+          page: SourceInstallationsScope(
+            queue: queue,
+            child: const ComicSourcePage(),
+          ),
+        ),
+      );
+      await _settle(tester);
+      double y(String name) => tester.getTopLeft(find.text(name)).dy;
+      expect(y('示例源 03'), lessThan(y('示例源 02')));
+      expect(y('示例源 02'), lessThan(y('公共画册')));
+      await tester.tap(find.byTooltip('Manage and sort'));
+      await _settle(tester);
+      final panel = find.byType(DiscoveryManagementPanel);
+      expect(
+        tester.widget<DiscoveryManagementPanel>(panel).initialSection,
+        DiscoverySection.search,
+      );
+      await tester.tap(find.byTooltip('Reorder').first);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Move down'));
+      final owner = tester.state<SettingsSaveState>(panel);
+      await _flush(tester, owner.waitForSettingsSave());
+      await _flush(tester, owner.leaveSettings());
+      expect(appdata.settings['searchSources'], ['preview-0', 'preview-2']);
+      final stored = jsonDecode(
+        File('${fixture.root.path}/appdata.json').readAsStringSync(),
+      )['settings'];
+      expect(stored['searchSources'], ['preview-0', 'preview-2']);
+      await tester.pumpWidget(_host(fixture, page: const SearchPage()));
+      await _settle(tester);
+      await tester.pumpWidget(
+        _host(
+          fixture,
+          page: SourceInstallationsScope(
+            queue: queue,
+            child: const ComicSourcePage(),
+          ),
+        ),
+      );
+      await _settle(tester);
+      expect(y('公共画册'), lessThan(y('示例源 02')));
+      expect(y('示例源 02'), lessThan(y('示例源 03')));
+      expect(fixture.searches, isEmpty);
+    },
+  );
+
+  testWidgets('cross-source search uses the edited title and enabled order', (
+    tester,
+  ) async {
+    final fixture = DiscoveryFixture();
+    await fixture.prepare(tester, count: 3);
+    _size(tester, const Size(375, 812));
+    appdata.settings['searchSources'] = ['preview-0'];
+    await tester.pumpWidget(
+      _host(
+        fixture,
+        page: const CrossSourceSearchButton(
+          title: '  春日车票  ',
+          sourceKey: 'preview-0',
+        ),
+      ),
+    );
+    await _settle(tester);
+    expect(find.text('Search across sources'), findsNothing);
+    appdata.settings['searchSources'] = [
+      'preview-2',
+      'gone',
+      'preview-0',
+      'preview-2',
+    ];
+    await _settle(tester);
+    expect(fixture.searches, isEmpty);
+    await tester.tap(find.text('Search across sources'));
+    await _settle(tester);
+    expect(find.byType(AggregatedSearchPage), findsOneWidget);
+    expect(fixture.searches, [('preview-2', '春日车票'), ('preview-0', '春日车票')]);
+    await tester.enterText(find.byType(TextField), ' 别名 ');
+    await tester.testTextInput.receiveAction(TextInputAction.search);
+    await _settle(tester);
+    expect(fixture.searches.skip(2), [
+      ('preview-2', '别名'),
+      ('preview-0', '别名'),
+    ]);
+    await tester.pageBack();
+    await _settle(tester);
+    expect(find.text('Search across sources'), findsOneWidget);
+  });
+
+  testWidgets(
+    'a slow or failing source cannot replace a newer aggregate query',
+    (tester) async {
+      final fixture = DiscoveryFixture();
+      await fixture.prepare(tester, count: 2);
+      _size(tester, const Size(375, 812));
+      final slow = Completer<void>();
+      fixture.beforeSearch = (key, keyword) async {
+        if (key == 'preview-0') {
+          if (keyword == 'first') return slow.future;
+          throw StateError('Offline source');
+        }
+      };
+      await tester.pumpWidget(
+        _host(fixture, page: const AggregatedSearchPage(keyword: 'first')),
+      );
+      await tester.pump();
+      await tester.enterText(find.byType(TextField), 'second');
+      await tester.testTextInput.receiveAction(TextInputAction.search);
+      await tester.pump();
+      slow.complete();
+      await _settle(tester);
+      expect(find.text('Unknown error'), findsOneWidget);
+      expect(fixture.searches.last, ('preview-1', 'second'));
+      expect(find.text('春日车票'), findsWidgets);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'result source picker follows search order and switches sources',
+    (tester) async {
+      final fixture = DiscoveryFixture();
+      await fixture.prepare(tester, count: 3);
+      _size(tester, const Size(375, 812));
+      appdata.settings['searchSources'] = [
+        'preview-2',
+        'gone',
+        'preview-0',
+        'preview-2',
+      ];
+      await tester.pumpWidget(
+        _host(
+          fixture,
+          page: const SearchResultPage(text: 'test', sourceKey: 'preview-0'),
+        ),
+      );
+      // Drain the initial search history write while the test clock is active.
+      await _flush(tester, appdata.saveData(false));
+      await tester.tap(find.byIcon(Icons.tune));
+      await _settle(tester);
+      final choices = find
+          .ancestor(of: find.text('示例源 03'), matching: find.byType(Wrap))
+          .first;
+      expect(
+        tester
+            .widgetList<OptionChip>(
+              find.descendant(of: choices, matching: find.byType(OptionChip)),
+            )
+            .map((c) => c.text),
+        ['示例源 03', '公共画册'],
+      );
+      await tester.tap(find.text('示例源 03'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Confirm'));
+      await _settle(tester);
+      expect(fixture.searches.last, ('preview-2', 'test'));
       expect(tester.takeException(), isNull);
     },
   );
