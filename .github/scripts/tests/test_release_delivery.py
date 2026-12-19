@@ -94,6 +94,106 @@ class ReleaseDeliveryTests(unittest.TestCase):
                 else:
                     self.assertEqual(delivery.download_files(self.remote, records), 1)
 
+    def production_args(self, version="1.2.3"):
+        tag = "v" + version
+        self.remote.update(tag_name=tag, prerelease="-" in version, body="Original notes")
+        expected = {"schema": 3, "tagged": True, "preview": False, "source_mode": "release_commit",
+                    "distribution": "independent_beta", "release_commit": self.context["source_commit"],
+                    "tag": tag, "version": version}
+        notes = self.root / "notes.md"
+        notes.write_text(self.remote["body"])
+        inputs = (self.context | {"version": version}, self.paths, self.records, expected, {})
+        self.enterContext(patch.object(delivery, "production_inputs", return_value=inputs))
+        return self.root, self.root, self.root, self.manifest, notes, self.receipt, {}
+
+    def test_draft_creation_uses_id_even_if_list_lags_and_first_reads_fail(self):
+        args = self.production_args()
+        self.patches[2].stop()  # Exercise the actual ID read, with only the GitHub CLI mocked.
+        ref = {"ref": "refs/tags/v1.2.3", "object": {"sha": "c" * 40}}
+        reads = []
+
+        def api(*command):
+            if command[-1].endswith("/git/ref/tags/v1.2.3"):
+                return json.dumps(ref)
+            if "POST" in command:
+                self.assertIn("draft=true", command)
+                self.assertIn("prerelease=false", command)
+                self.assertIn("body=Original notes", command)
+            else:
+                self.assertEqual(command, ("api", f"repos/{delivery.REPOSITORY}/releases/99"))
+                reads.append(command)
+                if len(reads) == 1:
+                    raise subprocess.CalledProcessError(1, command, output=b'{"status":"404"}')
+                if len(reads) == 2:
+                    raise subprocess.TimeoutExpired(command, 120)
+            return json.dumps(self.remote)
+
+        with patch.object(delivery.harmony, "git", return_value=b"c" * 40), \
+                patch.object(delivery, "gh", side_effect=api) as github, patch.object(delivery.time, "sleep"):
+            delivery.prepare_production(*args)
+        self.mocks[1].assert_called_once_with("v1.2.3")
+        self.assertEqual(sum("POST" in call.args for call in github.call_args_list), 1)
+        self.assertEqual(len(self.remote["assets"]), 2)
+        self.assertEqual(json.loads(self.receipt.read_text())["release_id"], 99)
+
+    def test_failed_or_ambiguous_creation_is_never_retried(self):
+        args = self.production_args("1.2.3-rc.1")
+        ref = {"ref": "refs/tags/v1.2.3-rc.1", "object": {"sha": "a" * 40}}
+        with patch.object(delivery.harmony, "git", return_value=b"a" * 40), \
+                patch.object(delivery, "gh", side_effect=[json.dumps(ref), subprocess.TimeoutExpired("gh", 120)]) as github:
+            with self.assertRaises(subprocess.TimeoutExpired):
+                delivery.prepare_production(*args)
+            self.assertEqual(github.call_count, 2)
+            self.assertIn("prerelease=true", github.call_args.args)
+            self.assertIn("make_latest=false", github.call_args.args)
+        with patch.object(delivery.harmony, "git", return_value=b"b" * 40), \
+                patch.object(delivery, "gh", return_value=json.dumps(ref)) as github:
+            with self.assertRaisesRegex(ValueError, "Remote release tag"):
+                delivery.prepare_production(*args)
+            github.assert_called_once()
+        self.mocks[4].assert_not_called()
+
+    def test_retry_budget_and_non_transient_failures(self):
+        self.patches[2].stop()
+        with patch.object(delivery.time, "sleep") as sleep:
+            self.mocks[3].side_effect = subprocess.CalledProcessError(1, "gh", output=b'{"status":"503"}')
+            with self.assertRaisesRegex(ValueError, "ID 99 still unavailable"):
+                delivery.read_release(99)
+            self.assertEqual(self.mocks[3].call_count, 4)
+            self.assertEqual(sleep.call_count, 3)
+            sleep.reset_mock()
+            self.mocks[3].side_effect = subprocess.CalledProcessError(1, "gh", output=b'{"status":"403"}')
+            with self.assertRaises(subprocess.CalledProcessError):
+                delivery.read_release(99)
+            sleep.assert_not_called()
+
+    def test_recovery_reuses_assets_and_rejects_substituted_draft_after_list_delay(self):
+        args = self.production_args()
+        original = self.upload(99, self.paths["app.ipa"])
+        self.mocks[1].return_value = copy.deepcopy(self.remote)
+        delivery.prepare_production(*args)
+        self.assertEqual(self.remote["assets"][0], original)
+        self.mocks[4].assert_called_once_with(99, self.paths["linux~rc.deb"])
+        self.mocks[1].side_effect = [None, self.remote, self.remote | {"id": 123}]
+        with patch.object(delivery.time, "sleep") as sleep, patch.object(delivery.harmony, "check_runtime", return_value=True):
+            delivery.production(*args)
+            sleep.assert_called_once()
+            with self.assertRaisesRegex(ValueError, "Release ID differs"):
+                delivery.production(*args, publish=True)
+        self.mocks[3].assert_not_called()
+
+    def test_mismatches_stop_before_upload_without_retry(self):
+        args = self.production_args()
+        for change, error in (({"target_commitish": "b" * 40}, "source commit"), ({"body": "edited"}, "notes differ"),
+                              ({"tag_name": "v1.2.4"}, "tag changed"), ({"prerelease": True}, "channel differs")):
+            self.mocks[1].return_value = self.remote | change
+            with self.subTest(change=change), patch.object(delivery.time, "sleep") as sleep:
+                with self.assertRaisesRegex(ValueError, error):
+                    delivery.prepare_production(*args)
+                sleep.assert_not_called()
+        self.mocks[3].assert_not_called()
+        self.mocks[4].assert_not_called()
+
     def test_already_published_release_is_verified_without_publishing_again(self):
         self.remote.update(tag_name="v1.2.3-rc.1", body="Original notes")
         for path in self.paths.values():
@@ -153,7 +253,7 @@ class ReleaseDeliveryTests(unittest.TestCase):
                     if accepted:
                         operation()
                     else:
-                        with self.assertRaisesRegex(ValueError, "Release source"):
+                        with self.assertRaisesRegex(ValueError, "Release notes differ"):
                             operation()
                 github.assert_not_called()
 

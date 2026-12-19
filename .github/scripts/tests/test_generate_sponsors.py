@@ -373,6 +373,8 @@ class PrepareSponsorPagesTest(unittest.TestCase):
         for lang, (prefix, _) in sponsors.LANGUAGES.items():
             files[prefix + "index.html"] = sponsors.render_home_html(lang).encode()
             files[prefix + "sponsors/index.html"] = sponsors.render_sponsors_html(sections, lang).encode()
+            for slug in ("privacy", "code-signing"):
+                files[f"{prefix}{slug}/index.html"] = sponsors.render_policy_html(lang, slug).encode()
         files["sponsors.json"] = self.catalog(*records).encode()
         files["sponsors-v3.json"] = sponsors.render_display_json(sections).encode()
         files["sponsors-v4.json"] = (json.dumps(sponsors._legacy_display_catalog(sections), ensure_ascii=False, indent=2) + "\n").encode()
@@ -408,6 +410,8 @@ class PrepareSponsorPagesTest(unittest.TestCase):
             "index.html", "sponsors/index.html", "sponsors.json", "sponsors-v3.json", "sponsors-v4.json", "site.css", "home.js", "language.js", "sponsors.js",
             "zh-hant/index.html", "en/index.html", "de/index.html", "ja/index.html",
             "zh-hant/sponsors/index.html", "en/sponsors/index.html", "de/sponsors/index.html", "ja/sponsors/index.html",
+            *(f"{prefix}{page}/index.html" for prefix in ("", "zh-hant/", "en/", "de/", "ja/")
+              for page in ("privacy", "code-signing")),
             "assets/icon.svg",
             "sampler.js", "trial-reader.js", "sampler.css", "downloads/spring-ticket.cbz",
             "assets/ticket-1.webp", "assets/ticket-2.webp", "assets/ticket-3.webp", "assets/ticket-4.webp",
@@ -484,7 +488,7 @@ class PrepareSponsorPagesTest(unittest.TestCase):
                     self.assertIn("site_changed=true", outputs)
                     self.assertIn("repo_changed=false", outputs)
 
-    def test_each_language_has_complete_static_home_sponsor_and_reader_copy(self):
+    def test_each_language_has_complete_static_site_copy(self):
         def messages(lang):
             return json.loads((sponsors.SITE_SOURCE / "locales" / f"{lang}.json").read_bytes())
 
@@ -502,11 +506,32 @@ class PrepareSponsorPagesTest(unittest.TestCase):
                     self.assertEqual(fields(value), fields(reference[key]), key)
                 home = sponsors.render_home_html(lang)
                 ledger = sponsors.render_sponsors_html(sections, lang)
-                for document, suffix in [(home, ""), (ledger, "sponsors/")]:
+                privacy = sponsors.render_policy_html(lang, "privacy")
+                signing = sponsors.render_policy_html(lang, "code-signing")
+                for document, suffix in [(home, ""), (ledger, "sponsors/"),
+                                         (privacy, "privacy/"), (signing, "code-signing/")]:
                     self.assertIn(f'<html lang="{lang}">', document)
                     self.assertIn(f'rel="canonical" href="{sponsors.SITE_URL}{prefix}{suffix}"', document)
                     for tag in (*sponsors.LANGUAGES, "x-default"):
                         self.assertIn(f'rel="alternate" hreflang="{tag}"', document)
+                    footer = document.split("<footer", 1)[1]
+                    parent = "../" if suffix else ""
+                    for slug in ("privacy", "code-signing"):
+                        self.assertIn(f'href="{parent}{slug}/"', footer)
+                for document, slug in [(privacy, "privacy"), (signing, "code-signing")]:
+                    self.assertIn('<h1>' + html.escape(local[slug.replace("-", "_")]) + '</h1>', document)
+                    self.assertIn('href="../sponsors/"', document)
+                    self.assertNotIn('href="../sponsors/" aria-current="page"', document)
+                    page_url = f"{sponsors.SITE_URL}{prefix}{slug}/"
+                    picker = PageReferences()
+                    picker.feed(document.split('<details class="language-picker">', 1)[1].split('</details>', 1)[0])
+                    self.assertEqual(
+                        {urljoin(page_url, href) for href in picker.urls if not href.startswith("#")},
+                        {f"{sponsors.SITE_URL}{path}{slug}/" + ("?lang=zh-Hans" if not path and prefix else "")
+                         for path, _ in sponsors.LANGUAGES.values()},
+                    )
+                self.assertIn('href="code-signing/"', home.split('<footer', 1)[0])
+                self.assertIn('href="../privacy/"', signing.split('<footer', 1)[0])
                 self.assertIn(f'<h1 id="hero-title">{html.escape(local["hero_title"])}</h1>', home)
                 reader = home.split('<dialog id="trial-reader"', 1)[1].split('</dialog>', 1)[0]
                 self.assertEqual(reader.count('class="trial-page"'), 4)
