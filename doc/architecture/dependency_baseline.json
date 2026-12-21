@@ -525,6 +525,7 @@
     "components/github_mark.dart",
     "components/image.dart",
     "components/image_save_binding.dart",
+    "components/inline_spoiler_paragraph.dart",
     "components/input_dialog.dart",
     "components/js_ui.dart",
     "components/keyword_match_preview.dart",

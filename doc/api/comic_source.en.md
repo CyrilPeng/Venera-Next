@@ -301,7 +301,7 @@ new Comment({
 | `text` | Required string `text`, optional `link`. Text is literal; adjacent text fragments join without automatic HTML or URL parsing. |
 | `image` | Required `url`, optional `alt` and `link`. Images appear as blocks at their original positions. A link opens its target; otherwise tapping opens a closable, zoomable image preview. |
 | `break` | Inserts a newline; no other fields required. |
-| `spoiler` | Required block array `children`. Collapsed initially; text and images are rendered only after the user expands it. |
+| `spoiler` | Required block array `children`; optional boolean `inline` (default `false`). Collapsed initially; text and images are rendered only after the user expands it. With `inline: true` and a single line of non-blank plain-text children, it renders as an inline mask in the paragraph flow (see below). |
 
 Sources define content, order, and link targets. The App controls typography, themes, spacing, image dimensions, and interaction. Compact details previews continue omitting images and keep spoilers collapsed. User keyword filters inspect text, including spoiler text, without treating image URLs as comment text.
 
@@ -344,6 +344,8 @@ new Comment({id: "comment-17", userName: "Reader", content: "Comment text",
 Comic comments and their replies use `sendComment`; chapter comments and their replies use `sendChapterComment(comicId, epId, content, replyTo, options)`. Content remains the user's string. **The fifth argument `{spoiler: true}` is appended only when selected**; otherwise exactly the original four arguments are sent. An independent read after successful submission should return the state persisted by the site. Map that state to a `spoiler` content block; the App does not infer spoilers from text.
 
 A `spoiler` block may also specify `label` / `expandedLabel`. Block labels override the source's `collapsedLabel` / `expandedLabel`, followed by App defaults. Labels are plain text, never HTML, and must not reveal the hidden content. Source-wide labels also apply to compact comic comment previews.
+
+Set `inline: true` on a `spoiler` block for an inline plain-text mask: when `children` is a single non-blank plain-text run (no links, images, line breaks, or nested spoilers), the App masks it in place within the paragraph and reveals each mask on tap; otherwise it falls back to block folding. Hard line breaks (such as `\r` or `\n`) also fall back. A non-boolean `inline` value is an invalid field and fails the read; older clients ignore `inline` and render the block collapsed. Inline masks take their collapsed label from `label` / `collapsedLabel` / the App default; `expandedLabel` applies only to block folding.
 
 Each comment accepts at most eight `actions`. IDs must be unique within the list and match `^[a-zA-Z][a-zA-Z0-9_-]{0,39}$`. Each `label` is nonempty plain text of at most 120 JavaScript characters; an optional `confirmation` is nonempty text of at most 512 characters. All folding labels are limited to 120 characters; block labels count toward the comment text budget. Throw on unknown actions, permission failures or site rejection. The App does not infer permissions or destructive behavior from labels.
 
