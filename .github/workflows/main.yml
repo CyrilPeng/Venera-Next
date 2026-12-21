@@ -52,6 +52,9 @@ jobs:
 
   Build:
     needs: [Release_Metadata, Quality, Security]
+    permissions:
+      contents: read
+      actions: read
     uses: ./.github/workflows/build.yml
     with:
       quality_checked: true

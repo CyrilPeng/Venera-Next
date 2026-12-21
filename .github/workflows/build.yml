@@ -34,12 +34,18 @@ on:
         type: boolean
         default: true
     secrets:
+      SIGNPATH_API_TOKEN:
+        required: false
       ANDROID_KEYSTORE:
         required: false
       ANDROID_KEY_PROPERTIES:
         required: false
   workflow_dispatch:
     inputs:
+      signpath_test:
+        description: '仅分支手动构建：使用 SignPath 测试证书验证 Windows 签名，不发布'
+        type: boolean
+        default: false
       build_android:
         description: '构建 Android 手机版和 TV 版'
         required: true
@@ -215,8 +221,14 @@ jobs:
   Build_Windows:
     if: ${{ inputs.build_windows }}
     runs-on: windows-2025
-    timeout-minutes: 45
+    timeout-minutes: 165
+    permissions:
+      contents: read
+      actions: read
     env:
+      WINDOWS_SIGNING: >-
+        ${{ github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') && !contains(github.ref_name, '-') && github.repository == 'CyrilPeng/Venera-Next' && 'release'
+        || github.event_name == 'workflow_dispatch' && inputs.signpath_test && 'test' || 'off' }}
       GIT_CONFIG_COUNT: '1'
       GIT_CONFIG_KEY_0: core.longpaths
       GIT_CONFIG_VALUE_0: 'true'
@@ -232,10 +244,24 @@ jobs:
           flutter-version-file: pubspec.yaml
           architecture: x64
           cache: true
-      - name: 构建 Windows 安装包
+      - name: 编译 Windows 主程序
         run: |
           flutter pub get --enforce-lockfile
-          python windows/build.py
+          python windows/build.py --phase compile
+      - name: 签署 Windows 主程序
+        if: env.WINDOWS_SIGNING != 'off'
+        uses: ./.github/actions/sign-windows
+        with:
+          target: app
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+      - name: 从同一主程序制作便携版和安装器
+        run: python windows/build.py --phase package
+      - name: 签署 Windows 安装器
+        if: env.WINDOWS_SIGNING != 'off'
+        uses: ./.github/actions/sign-windows
+        with:
+          target: installer
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
       - name: 验证 Windows 平台、原生与窗口生命周期
         shell: pwsh
         run: |
@@ -326,7 +352,7 @@ jobs:
           retention-days: 30
       - uses: actions/upload-artifact@v7
         with:
-          name: windows_build
+          name: ${{ env.WINDOWS_SIGNING == 'test' && 'windows-test-signed' || 'windows_build' }}
           path: |
             build/windows/VeneraNext-*-windows.zip
             build/windows/VeneraNext-*-windows-installer.exe

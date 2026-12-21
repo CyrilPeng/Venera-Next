@@ -1,0 +1,51 @@
+name: SignPath Windows
+description: Sign and verify one VeneraNext binary before packaging or publication.
+inputs:
+  target:
+    description: app or installer
+    required: true
+  api-token:
+    description: SignPath CI token
+    required: true
+runs:
+  using: composite
+  steps:
+    - name: 检查签名前的 Windows 文件和版本
+      id: prepare
+      shell: pwsh
+      env:
+        TARGET: ${{ inputs.target }}
+        SIGNPATH_RUNNER: ${{ runner.environment }}
+        RELEASE_CERT_SHA256: ${{ vars.SIGNPATH_RELEASE_CERT_SHA256 }}
+      run: '& "$env:GITHUB_ACTION_PATH/sign.ps1" -Target $env:TARGET -Phase prepare'
+    - name: 上传单个待签名文件
+      id: upload
+      uses: actions/upload-artifact@v7
+      with:
+        name: signpath-input-${{ inputs.target }}-${{ github.run_attempt }}
+        path: build/signpath/${{ inputs.target }}/unsigned/*.exe
+        if-no-files-found: error
+        retention-days: 7
+    - name: 提交 SignPath 签名请求
+      id: sign
+      uses: signpath/github-action-submit-signing-request@f6fab66967157cd0cb21458b70a4dcf0d0c273eb # v3.3
+      with:
+        api-token: ${{ inputs.api-token }}
+        organization-id: 7fb5b85e-219d-47f4-b00f-fd3075ba09cf
+        project-slug: Venera-Next
+        signing-policy-slug: ${{ env.WINDOWS_SIGNING }}-signing
+        artifact-configuration-slug: windows-${{ inputs.target }}
+        github-artifact-id: ${{ steps.upload.outputs.artifact-id }}
+        parameters: |
+          version: ${{ toJSON(steps.prepare.outputs.version) }}
+        wait-for-completion: true
+        wait-for-completion-timeout-in-seconds: '3600'
+        output-artifact-directory: build/signpath/${{ inputs.target }}/signed
+    - name: 验证签名、证书与版本后替换原文件
+      shell: pwsh
+      env:
+        TARGET: ${{ inputs.target }}
+        SIGNPATH_RUNNER: ${{ runner.environment }}
+        RELEASE_CERT_SHA256: ${{ vars.SIGNPATH_RELEASE_CERT_SHA256 }}
+        REQUEST_URL: ${{ steps.sign.outputs.signing-request-web-url }}
+      run: '& "$env:GITHUB_ACTION_PATH/sign.ps1" -Target $env:TARGET -Phase verify'
