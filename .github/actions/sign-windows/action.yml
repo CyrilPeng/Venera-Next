@@ -16,7 +16,6 @@ runs:
       env:
         TARGET: ${{ inputs.target }}
         SIGNPATH_RUNNER: ${{ runner.environment }}
-        RELEASE_CERT_SHA256: ${{ vars.SIGNPATH_RELEASE_CERT_SHA256 }}
       run: '& "$env:GITHUB_ACTION_PATH/sign.ps1" -Target $env:TARGET -Phase prepare'
     - name: 上传单个待签名文件
       id: upload
@@ -46,6 +45,5 @@ runs:
       env:
         TARGET: ${{ inputs.target }}
         SIGNPATH_RUNNER: ${{ runner.environment }}
-        RELEASE_CERT_SHA256: ${{ vars.SIGNPATH_RELEASE_CERT_SHA256 }}
         REQUEST_URL: ${{ steps.sign.outputs.signing-request-web-url }}
       run: '& "$env:GITHUB_ACTION_PATH/sign.ps1" -Target $env:TARGET -Phase verify'

@@ -226,6 +226,7 @@ jobs:
       contents: read
       actions: read
     env:
+      RELEASE_CERT_SHA256: ${{ vars.SIGNPATH_RELEASE_CERT_SHA256 }}
       WINDOWS_SIGNING: >-
         ${{ github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') && !contains(github.ref_name, '-') && github.repository == 'CyrilPeng/Venera-Next' && 'release'
         || github.event_name == 'workflow_dispatch' && inputs.signpath_test && 'test' || 'off' }}
@@ -263,6 +264,7 @@ jobs:
           target: installer
           api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
       - name: 验证 Windows 平台、原生与窗口生命周期
+        id: windows_tests
         shell: pwsh
         run: |
           $PSNativeCommandUseErrorActionPreference = $true
@@ -272,7 +274,7 @@ jobs:
           $env:PATH = $env:VENERA_NATIVE_TEST_DIRECTORY + ';' + $env:PATH
           python .github/scripts/run_flutter_tests.py --suite windows --output build/test-audit/windows
       - name: 保存 Windows 平台测试事件
-        if: ${{ always() }}
+        if: ${{ always() && (steps.windows_tests.outcome == 'success' || steps.windows_tests.outcome == 'failure') }}
         uses: actions/upload-artifact@v7
         with:
           name: windows-release-test-runs

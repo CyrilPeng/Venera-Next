@@ -50,7 +50,7 @@ $signed = (Resolve-Path -LiteralPath "$stage/signed/$name").Path
 Assert-Metadata $signed
 $signature = Get-AuthenticodeSignature -LiteralPath $signed
 $cert = $signature.SignerCertificate
-if (-not $cert -or $signature.SignatureType -ne 'Authenticode') { throw "Missing embedded signature: $name" }
+if (-not $cert) { throw "Missing signing certificate: $name" }
 $digest = $cert.GetCertHashString([Security.Cryptography.HashAlgorithmName]::SHA256)
 # Test certificate 2026 is self-signed. Only the hosted test job may temporarily
 # trust this specific public certificate, and only while WinVerifyTrust runs.
@@ -74,7 +74,10 @@ if ($test) {
           -not $signature.TimeStamperCertificate) {
     throw 'Expected the production certificate and a trusted timestamp.'
 }
-if ($signature.Status -ne 'Valid') { throw "Invalid signature on $name : $($signature.StatusMessage)" }
+if ($signature.Status -ne 'Valid' -or $signature.SignatureType -ne 'Authenticode' -or
+    $signature.SignerCertificate.Thumbprint -ne $cert.Thumbprint) {
+    throw "Invalid embedded signature on $name : $($signature.StatusMessage)"
+}
 Copy-Item -LiteralPath $signed -Destination $source -Force
 Write-Output "Verified $name ($version), certificate SHA-256: $digest"
 "- [$name / $version]($env:REQUEST_URL) — $env:WINDOWS_SIGNING, SHA-256: $((Get-FileHash -LiteralPath $source).Hash)" >> $env:GITHUB_STEP_SUMMARY
