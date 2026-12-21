@@ -251,6 +251,7 @@ jobs:
           python windows/build.py --phase compile
       - name: 签署 Windows 主程序
         if: env.WINDOWS_SIGNING != 'off'
+        timeout-minutes: ${{ env.WINDOWS_SIGNING == 'test' && 8 || 75 }}
         uses: ./.github/actions/sign-windows
         with:
           target: app
@@ -259,6 +260,7 @@ jobs:
         run: python windows/build.py --phase package
       - name: 签署 Windows 安装器
         if: env.WINDOWS_SIGNING != 'off'
+        timeout-minutes: ${{ env.WINDOWS_SIGNING == 'test' && 8 || 75 }}
         uses: ./.github/actions/sign-windows
         with:
           target: installer

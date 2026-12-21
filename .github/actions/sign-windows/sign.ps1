@@ -48,35 +48,36 @@ if ($Phase -eq 'prepare') {
 
 $signed = (Resolve-Path -LiteralPath "$stage/signed/$name").Path
 Assert-Metadata $signed
-$signature = Get-AuthenticodeSignature -LiteralPath $signed
-$cert = $signature.SignerCertificate
-if (-not $cert) { throw "Missing signing certificate: $name" }
+$cert = [Security.Cryptography.X509Certificates.X509Certificate2]::new(
+    [Security.Cryptography.X509Certificates.X509Certificate]::CreateFromSignedFile($signed))
 $digest = $cert.GetCertHashString([Security.Cryptography.HashAlgorithmName]::SHA256)
-# Test certificate 2026 is self-signed. Only the hosted test job may temporarily
-# trust this specific public certificate, and only while WinVerifyTrust runs.
+# Importing a root can prompt for desktop confirmation. Trust the pinned test
+# certificate only for this invocation, never in the runner's certificate store.
 $testThumbprint = 'FE2242A17918D083F308D4CEB4D42F3D800B6F09'
 if ($test) {
     if ($cert.Thumbprint -ne $testThumbprint) { throw 'Unexpected test certificate' }
-    $store = [Security.Cryptography.X509Certificates.X509Store]::new('Root', 'CurrentUser')
-    $store.Open('ReadWrite')
-    try {
-        if ($store.Certificates.Contains($cert)) { throw 'Test certificate was already trusted' }
-        $store.Add($cert)
-        try {
-            $signature = Get-AuthenticodeSignature -LiteralPath $signed
-        } finally {
-            $store.Remove($cert)
-        }
-    } finally {
-        $store.Dispose()
+    $tool = 'osslsigncode-2.16-windows-amd64'
+    $archive = Join-Path $env:RUNNER_TEMP "$tool.zip"
+    $verifier = Join-Path $env:RUNNER_TEMP $tool 'osslsigncode.exe'
+    if (-not (Test-Path -LiteralPath $archive)) {
+        Invoke-WebRequest -Uri "https://github.com/mtrojnar/osslsigncode/releases/download/2.16/$tool.zip" -OutFile $archive -TimeoutSec 90
     }
-} elseif ($digest -ne $env:RELEASE_CERT_SHA256 -or $cert.Thumbprint -eq $testThumbprint -or
-          -not $signature.TimeStamperCertificate) {
-    throw 'Expected the production certificate and a trusted timestamp.'
-}
-if ($signature.Status -ne 'Valid' -or $signature.SignatureType -ne 'Authenticode' -or
-    $signature.SignerCertificate.Thumbprint -ne $cert.Thumbprint) {
-    throw "Invalid embedded signature on $name : $($signature.StatusMessage)"
+    if ((Get-FileHash -LiteralPath $archive).Hash -ne '125903750deb7b633c57a81fe3c6ae945a271c30e382b9413a2af4e4d6248ee3') {
+        throw 'Unexpected osslsigncode archive SHA-256'
+    }
+    Expand-Archive -LiteralPath $archive -DestinationPath $env:RUNNER_TEMP -Force
+    $pem = Join-Path $stage 'test.pem'
+    Set-Content -LiteralPath $pem -Value $cert.ExportCertificatePem() -Encoding ascii
+    # The isolated bundle contains only the test signer, not the timestamp CA.
+    & $verifier verify -CAfile $pem -require-leaf-hash "sha256:$digest" -ignore-timestamp -in $signed
+    if ($LASTEXITCODE -ne 0) { throw "Test signature verification failed: $name" }
+} else {
+    $signature = Get-AuthenticodeSignature -LiteralPath $signed
+    if ($signature.Status -ne 'Valid' -or $signature.SignatureType -ne 'Authenticode' -or
+        $signature.SignerCertificate.Thumbprint -ne $cert.Thumbprint -or $cert.Thumbprint -eq $testThumbprint -or
+        $digest -ne $env:RELEASE_CERT_SHA256 -or -not $signature.TimeStamperCertificate) {
+        throw "Expected a valid production signature and timestamp on $name : $($signature.StatusMessage)"
+    }
 }
 Copy-Item -LiteralPath $signed -Destination $source -Force
 Write-Output "Verified $name ($version), certificate SHA-256: $digest"
