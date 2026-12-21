@@ -33,8 +33,8 @@ if ($Target -eq 'app') {
 $stage = "build/signpath/$Target"
 function Assert-Metadata([string]$Path) {
     $info = (Get-Item -LiteralPath $Path).VersionInfo
-    if ($info.ProductName.Trim() -cne 'VeneraNext' -or $info.ProductVersion.Trim() -cne $version -or
-        $info.FileVersion.Trim() -cne $version) {
+    if ($info.ProductName -cne 'VeneraNext' -or $info.ProductVersion -cne $version -or
+        $info.FileVersion -cne $version) {
         throw "Unexpected $name metadata: $($info.ProductName) / $($info.ProductVersion) / $($info.FileVersion); expected $version"
     }
 }

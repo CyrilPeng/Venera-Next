@@ -1,8 +1,10 @@
 import argparse
 from pathlib import Path
 import hashlib
+import mmap
 import re
 import shutil
+import struct
 import subprocess
 from urllib.request import Request, urlopen
 
@@ -125,6 +127,35 @@ def ensure_chinese_translation():
     temporary_path.replace(CHINESE_TRANSLATION_PATH)
 
 
+def normalize_installer_metadata(path, version):
+    # Inno Setup 6.7 copies values into space-filled VERSIONINFO fields. SignPath
+    # compares the literal strings. Keep every block and the setup payload in place.
+    header = (struct.pack("<HH", 52, 0) + "VS_VERSION_INFO\0".encode("utf-16le")
+              + b"\0\0" + struct.pack("<I", 0xFEEF04BD))
+    with path.open("r+b") as file, mmap.mmap(file.fileno(), 0) as image:
+        start = image.find(header) - 2
+        if start < 0 or image.find(header, start + 3) != -1:
+            raise ValueError("Expected one installer VERSIONINFO resource")
+        size, = struct.unpack_from("<H", image, start)
+        resource = bytearray(image[start:start + size])
+        for key, expected in [("ProductName", "VeneraNext"), ("ProductVersion", version),
+                              ("FileVersion", version)]:
+            label = (key + "\0").encode("utf-16le")
+            entry = resource.find(label) - 6
+            if entry < 0 or resource.count(label) != 1:
+                raise ValueError(f"Expected one installer {key} field")
+            length, chars, kind = struct.unpack_from("<HHH", resource, entry)
+            value = (entry + 6 + len(label) + 3) & ~3
+            end = value + 2 * chars
+            if (kind != 1 or end != entry + length or end > len(resource) or
+                    resource[value:end] != (expected.ljust(chars - 1) + "\0").encode("utf-16le")):
+                raise ValueError(f"Unexpected installer {key}")
+            text = (expected + "\0").encode("utf-16le")
+            struct.pack_into("<H", resource, entry + 2, len(text) // 2)
+            resource[value:end] = text.ljust(2 * chars, b"\0")
+        image[start:start + size] = resource
+
+
 def build_installer(full_version, arch="x64"):
     version, _, build = full_version.partition("+")
     numeric_version = version.split("-")[0] + "." + (build or "0")
@@ -147,6 +178,7 @@ def build_installer(full_version, arch="x64"):
         iss_path.write_bytes(iss_content)
 
     require_non_empty_file(installer_path)
+    normalize_installer_metadata(installer_path, full_version)
     return installer_path
 
 
