@@ -277,7 +277,12 @@ abstract class BaseImageProvider<T extends BaseImageProvider<T>>
         }
         if (error is _EmptyImageDataException) rethrow;
         if (error is FileSystemException && !retryFileSystemErrors) rethrow;
-        if (error.toString().contains('Invalid Status Code: 404') ||
+        final status = error is DioException
+            ? error.response?.statusCode
+            : null;
+        if (status == 403 ||
+            status == 404 ||
+            error.toString().contains('Invalid Status Code: 404') ||
             error.toString().contains('Invalid Status Code: 403')) {
           rethrow;
         }

@@ -651,6 +651,7 @@
     "features/reader/gesture_host.dart",
     "features/reader/image_dimensions.dart",
     "features/reader/image_export_binding.dart",
+    "features/reader/image_retry.dart",
     "features/reader/image_save.dart",
     "features/reader/image_selection.dart",
     "features/reader/images.dart",

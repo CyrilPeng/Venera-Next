@@ -9,12 +9,43 @@ import 'package:photo_view/src/core/photo_view_core.dart';
 import 'package:venera_next/features/reader/auto_reading.dart';
 import 'package:venera_next/features/reader/gallery_data.dart';
 import 'package:venera_next/features/reader/gallery_view.dart';
+import 'package:venera_next/features/reader/image_retry.dart';
 import 'package:venera_next/features/reader/page_layout.dart';
 import 'package:venera_next/features/reader/reader_controller.dart';
 import 'package:venera_next/features/reader/reader_viewport.dart';
 import 'package:venera_next/foundation/image_work.dart';
 
 void main() {
+  for (final perPage in [1, 2]) {
+    testWidgets(
+      'recover a failed gallery image on page 3 ($perPage per page)',
+      (tester) async {
+        final fixture = _GalleryFixture();
+        final missing = File('${fixture.directory.path}/unavailable.png');
+        try {
+          await fixture.mount(tester, missing: missing, perPage: perPage);
+          final photo = fixture.photo;
+          await tester.tap(find.text('Retry'));
+          await fixture.pumpFrames(tester, 5);
+          await fixture.pumpUntil(tester, () => fixture.retries.value == 1);
+          File('${fixture.directory.path}/page.png').copySync(missing.path);
+          fixture.retries.retryAll();
+          await fixture.pumpUntil(
+            tester,
+            () =>
+                fixture.gallery.autoReadingReady && fixture.retries.value == 0,
+          );
+          expect(find.text('Retry'), findsNothing);
+          expect(fixture.navigation.state.page, 3);
+          expect(fixture.photo, same(photo));
+          expect(tester.takeException(), isNull);
+        } finally {
+          await fixture.dispose(tester);
+        }
+      },
+    );
+  }
+
   for (final vertical in [false, true]) {
     for (final reverse in [false, true]) {
       for (final changeLayout in [false, true]) {
@@ -104,6 +135,7 @@ void main() {
 class _GalleryFixture {
   final directory = Directory.systemTemp.createTempSync('gallery-rotation-');
   final work = ImageWork();
+  final retries = ReaderImageRetries();
   final viewport = ReaderViewportBinding();
   final key = GlobalKey<GalleryModeState>();
   var size = const Size(375, 667);
@@ -140,16 +172,23 @@ class _GalleryFixture {
     WidgetTester tester, {
     bool vertical = false,
     bool reverse = false,
+    File? missing,
+    int perPage = 1,
   }) async {
     final image = img.Image(width: 120, height: 180)
       ..clear(img.ColorRgb8(60, 90, 120));
     final file = File('${directory.path}/page.png')
       ..writeAsBytesSync(img.encodePng(image));
-    navigation.replaceChapterImages(List.filled(12, 'file://${file.path}'));
+    final pages = List.filled(12, 'file://${file.path}');
+    if (missing != null) {
+      pages[2 * perPage] = 'file://${missing.path}';
+      navigation.restorePage(3);
+    }
+    navigation.replaceChapterImages(pages);
     data = ReaderGalleryData(
       content: navigation.content,
-      layout: const ReaderPageLayout(
-        imagesPerPage: 1,
+      layout: ReaderPageLayout(
+        imagesPerPage: perPage,
         singleImageOnFirstPage: false,
       ),
       vertical: vertical,
@@ -167,24 +206,32 @@ class _GalleryFixture {
     );
     await tester.binding.setSurfaceSize(size);
     await tester.pumpWidget(build());
-    await pumpUntil(tester, () => gallery.autoReadingReady);
+    await pumpUntil(
+      tester,
+      () => missing == null
+          ? gallery.autoReadingReady
+          : retries.value == 1 && find.text('Retry').evaluate().isNotEmpty,
+    );
   }
 
   Widget build() => MaterialApp(
-    home: MediaQuery(
-      data: MediaQueryData(size: size),
-      child: ReaderGalleryView(
-        key: key,
-        data: data,
-        imageWork: work,
-        navigation: navigation,
-        onViewportChanged: viewport.update,
-        onReady: () {},
-        onPageReported: (_, _) {},
-        onChapterChanged: () {},
-        onCollectImage: () {},
-        readerSize: () => size,
-        readImage: (_) async => null,
+    home: ReaderImageRetryScope(
+      retries: retries,
+      child: MediaQuery(
+        data: MediaQueryData(size: size),
+        child: ReaderGalleryView(
+          key: key,
+          data: data,
+          imageWork: work,
+          navigation: navigation,
+          onViewportChanged: viewport.update,
+          onReady: () {},
+          onPageReported: (_, _) {},
+          onChapterChanged: () {},
+          onCollectImage: () {},
+          readerSize: () => size,
+          readImage: (_) async => null,
+        ),
       ),
     ),
   );
@@ -251,6 +298,7 @@ class _GalleryFixture {
   Future<void> dispose(WidgetTester tester) async {
     automatic.dispose();
     await tester.pumpWidget(const SizedBox());
+    retries.dispose();
     var settled = false;
     final closing = work.dispose();
     unawaited(closing.then<void>((_) => settled = true));

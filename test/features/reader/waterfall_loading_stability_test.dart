@@ -247,6 +247,49 @@ void main() {
     });
   }
 
+  for (final vertical in [true, false]) {
+    testWidgets(
+      'retry changes image extent without jumping: vertical=$vertical',
+      (tester) async {
+        final fixture = _Fixture(
+          initialPage: 3,
+          vertical: vertical,
+          crossChapter: vertical,
+          reverse: !vertical,
+        );
+        try {
+          await fixture.mount(tester);
+          final tile = fixture.image(1, 3);
+          final image =
+              tester.widget<ComicImage>(tile).image
+                  as ReaderDisplayImageProvider;
+          fixture.streams[(1, 3)]!.failLoad();
+          await fixture.settle(tester);
+          final retry = _Stream();
+          PaintingBinding.instance.imageCache.putIfAbsent(
+            image.image,
+            () => retry,
+          );
+          final before = tester.getRect(tile);
+          await tester.tap(find.text('Retry'));
+          await fixture.settle(tester);
+          retry.frame(vertical ? 40 : 90, vertical ? 90 : 40);
+          await fixture.settle(tester);
+          final after = tester.getRect(tile);
+          expect(after.size, isNot(before.size));
+          expect(
+            vertical ? after.top : after.right,
+            closeTo(vertical ? before.top : before.right, 0.1),
+          );
+          expect(fixture.navigation.state.page, 3);
+          expect(find.text('Retry'), findsNothing);
+        } finally {
+          await fixture.dispose(tester);
+        }
+      },
+    );
+  }
+
   testWidgets('a failed resume image does not prevent a new page selection', (
     tester,
   ) async {
