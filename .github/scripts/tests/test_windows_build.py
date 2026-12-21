@@ -60,6 +60,30 @@ class WindowsBuildTest(unittest.TestCase):
             build.architecture_paths('../external')
         self.assertTrue(self.root.exists())
 
+    def test_package_preserves_previously_signed_runner_and_version(self):
+        runner, _, template = build.architecture_paths('x64')
+        release = runner / 'Release'
+        release.mkdir(parents=True)
+        (release / 'VeneraNext.exe').write_bytes(b'signed binary')
+        template.parent.mkdir(parents=True)
+        template.write_bytes((ROOT / 'windows/build.iss').read_bytes())
+        (self.root / 'pubspec.yaml').write_text('version: 1.2.3+42\n')
+
+        def compiler(command):
+            self.assertEqual(command, ['iscc', str(template)])
+            text = template.read_text(encoding='utf-8')
+            for key in ('VersionInfoVersion', 'VersionInfoProductVersion'):
+                self.assertIn(key + '=1.2.3.42', text.splitlines())
+            for key in ('VersionInfoTextVersion', 'VersionInfoProductTextVersion'):
+                self.assertIn(key + '=1.2.3+42', text.splitlines())
+            (build.WINDOWS_BUILD_DIR / 'VeneraNext-1.2.3-windows-installer.exe').write_bytes(b'installer')
+
+        with patch.object(build, 'validate_icon_resources'), patch.object(build, 'ensure_chinese_translation'), \
+                patch.object(build, 'run', side_effect=compiler):
+            build.main(phase='package')
+        with zipfile.ZipFile(build.WINDOWS_BUILD_DIR / 'VeneraNext-1.2.3-windows.zip') as archive:
+            self.assertEqual(archive.read('VeneraNext-1.2.3-windows/VeneraNext.exe'), b'signed binary')
+
     def test_version_rejects_path_traversal(self):
         (self.root / 'pubspec.yaml').write_text('version: ../../outside+1\n')
         with self.assertRaises(ValueError):

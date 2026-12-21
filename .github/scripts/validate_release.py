@@ -154,7 +154,11 @@ def main() -> None:
 
     if args.write_notes:
         validate_installation_guides()
-        Path(args.write_notes).write_text(notes + "\n", encoding="utf-8")
+        # Existing clients show only the matching ## version section.
+        body = (f"## {tag}\n\n{notes}\n\n## Windows\n\n"
+                "[代码签名政策 / Code signing policy]"
+                "(https://cyrilpeng.github.io/Venera-Next/code-signing/)\n")
+        Path(args.write_notes).write_text(body, encoding="utf-8")
 
     kind = "Build" if args.build_only else "Release"
     print(f"{kind} metadata for {tag} is valid")

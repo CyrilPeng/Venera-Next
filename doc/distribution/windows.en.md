@@ -101,9 +101,19 @@ ctest --test-dir build/windows/startup_tests -C Debug --output-on-failure
 
 `.github/scripts/test_windows_startup.ps1` installs or runs the real app. It only permits disposable GitHub Actions Windows runners and refuses to continue when an existing installation, process, or app data is detected. Do not bypass this restriction in your everyday account. Do not replace published installers when investigating older versions; ship the fix in a new patch release.
 
+## SignPath
+
+The project has been accepted into the SignPath Foundation program. A self-signed test build is not a trusted public release. See the [code signing policy](https://cyrilpeng.github.io/Venera-Next/en/code-signing/).
+
+- Link the GitHub.com build system and this repository to the SignPath project `Venera-Next`. Store the CI builds token in the Actions secret `SIGNPATH_API_TOKEN`. Use the [two ZIP configurations](windows.zh.md#signpath) for `windows-app` (VeneraNext.exe) and `windows-installer` (VeneraNext-installer.exe). Each request uploads one executable, never the bundled libraries.
+- To test, dispatch `build.yml` on a reviewed branch with only Windows and `signpath_test` enabled. The hosted runner verifies both signatures against the pinned test certificate, checks installation over the unsigned v1.20.2 release and runs the portable package. The job summary links both requests. Never publish `windows-test-signed`.
+- Before pushing a stable tag, obtain the production certificate from SignPath and set the Actions variable `SIGNPATH_RELEASE_CERT_SHA256` to its SHA-256 fingerprint (64 hex digits of the DER certificate, not the installer digest). After checking the repository, tag, commit, workflow and file, Cyril Peng must approve the app and installer requests separately. Each approval expires in the workflow after 60 minutes. Missing certificates, invalid signatures or missing production timestamps stop publication. PRs and release candidates do not use production certificates.
+
+Both packages contain the same signed executable. The installer is signed after packaging. Compiler receipts and WinGet manifests refer to the final bytes.
+
 ## Notes
 
 - Do not casually change the `AppId` in `windows/build.iss`; it affects how winget identifies installed apps.
 - The installer filename must remain `VeneraNext-<version>-windows-installer.exe`; the manifest script validates this naming.
 - If Windows ARM64 stable releases are added later, the winget installer manifest needs an `arm64` installer entry.
-- Code signing is not currently required by the scripts, but should be prioritized for winget distribution to reduce SmartScreen and installation trust issues.
+- Signing verifies publisher identity but does not guarantee immediate SmartScreen reputation for new files.

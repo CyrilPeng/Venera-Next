@@ -331,7 +331,23 @@ jobs:
         run: |
           $installers = @(Get-ChildItem -Path build/windows -File -Filter 'VeneraNext-*-windows-installer.exe')
           if ($installers.Count -ne 1) { throw '静默安装测试需要恰好一个安装包。' }
-          ./.github/scripts/test_windows_startup.ps1 -Installer $installers[0].FullName
+          $portable = Get-ChildItem -Path build/windows -File -Filter 'VeneraNext-*-windows.zip'
+          $parameters = @{
+            Installer = $installers[0].FullName
+            Portable = $portable.FullName
+            ExpectedApp = 'build/windows/x64/runner/Release/VeneraNext.exe'
+          }
+          if ($env:WINDOWS_SIGNING -ne 'off') {
+            $parameters.ExpectedApp = 'build/signpath/app/signed/VeneraNext.exe'
+            $signedInstaller = Get-FileHash -LiteralPath 'build/signpath/installer/signed/VeneraNext-installer.exe'
+            if ((Get-FileHash -LiteralPath $parameters.Installer).Hash -ne $signedInstaller.Hash) {
+              throw '待安装的程序与 SignPath 返回的安装器不一致。'
+            }
+          }
+          if ($env:WINDOWS_SIGNING -eq 'test') {
+            $parameters.UpgradeFromUnsigned = $true
+          }
+          ./.github/scripts/test_windows_startup.ps1 @parameters
       - name: 上传 Windows 启动诊断
         if: ${{ always() }}
         uses: actions/upload-artifact@v7
