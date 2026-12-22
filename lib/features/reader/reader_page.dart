@@ -587,6 +587,7 @@ class ReaderState extends State<Reader>
     return ReaderSettingsRequest(
       comicId: comic,
       sourceKey: sourceKey,
+      sourceName: comicType == ComicType.local ? null : source?.name,
       isCurrent: () =>
           mounted &&
           !_sessionFrozen &&
