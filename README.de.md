@@ -1,5 +1,5 @@
 <div align="center">
-  <a href="README.md">简体中文</a> | <a href="README.en.md">English</a> | <strong>Deutsch</strong> | <a href="README.ja.md">日本語</a>
+  <a href="README.md">简体中文</a> | <a href="README.en.md">English</a> | <strong>Deutsch</strong> | <a href="README.ja.md">日本語</a> | <a href="README.ko.md">한국어</a>
 
   <br>
   <img src="assets/readme_logo.png" alt="VeneraNext" width="200" />
@@ -63,7 +63,7 @@ Dieser Fork macht das Lesen flüssiger: Im Wasserfallmodus geht es ohne Verlasse
 
 Die App unterstützt Venera-kompatible JavaScript-Erweiterungen, lokales Lesen, Suche, Kategorien, Favoriten und Downloads. Anmeldung, Kommentare und Bewertungen hängen von der jeweiligen Comic-Quelle ab.
 
-Die App-Oberfläche unterstützt vereinfachtes und traditionelles Chinesisch, Englisch, Deutsch und Japanisch. Die Auswahl steht unter **Einstellungen → App → Sprache**.
+Die App-Oberfläche unterstützt vereinfachtes und traditionelles Chinesisch, Englisch, Deutsch, Japanisch und Koreanisch. Die Auswahl steht unter **Einstellungen → App → Sprache**.
 
 **Direktzugriff:** [Projektwebsite](https://cyrilpeng.github.io/Venera-Next/) · [Installation](#download-and-installation) · [Bedienung](#usage-guide) · [Eine Quelle schreiben](doc/api/comic_source.en.md) · [JavaScript-API](doc/api/js.en.md) · [Änderungsprotokoll](CHANGELOG.md)
 
@@ -411,12 +411,19 @@ VeneraNext ist kostenlos und quelloffen. Freiwillige Spenden unterstützen die w
 <a id="acknowledgements"></a>
 ## 12. Danksagung
 
-Vielen Dank an [Venera](https://github.com/venera-app/venera) für die Reader- und Erweiterungsgrundlage und an [EhTagTranslation](https://github.com/EhTagTranslation/Database) für die chinesischen Tagübersetzungen. Vielen Dank auch an alle Mitwirkenden und Sponsoren.
+### Open-Source-Projekte
 
-Danke an die [SignPath Foundation](https://signpath.org/) für die kostenlosen Windows-Code-Signing-Zertifikate für Open-Source-Projekte.
+Vielen Dank an [Venera](https://github.com/venera-app/venera) für die Reader- und Erweiterungsgrundlage und an [EhTagTranslation](https://github.com/EhTagTranslation/Database) für die chinesischen Tagübersetzungen.
+
+### Signatur und Community
+
+Danke an die [SignPath Foundation](https://signpath.org/) für kostenlose Windows-Code-Signing-Zertifikate für Open-Source-Projekte.
 
 Danke an die [LINUX DO](https://linux.do/)-Community für den Austausch und die Unterstützung.
 
+### Mitwirkende und Sponsoren
+
+Vielen Dank an alle Mitwirkenden und Sponsoren.
 <a id="license"></a>
 ## 13. Lizenz
 

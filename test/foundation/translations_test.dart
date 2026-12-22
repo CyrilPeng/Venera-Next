@@ -41,6 +41,7 @@ void main() {
         'Lokale Änderungen werden durch das heruntergeladene Backup überschrieben. Fortfahren?',
       ),
       ('ja-JP', 'ダウンロードしたバックアップでローカルの変更が上書きされます。続行しますか？'),
+      ('ko-KR', '다운로드한 백업이 로컬 변경 사항을 덮어씁니다. 계속하시겠습니까?'),
       ('en-US', confirmation),
       ('zh-CN', '下载备份会覆盖本地修改，是否继续？'),
     ]) {
@@ -62,7 +63,11 @@ void main() {
     }
   });
 
-  for (final language in [AppLanguage.german, AppLanguage.japanese]) {
+  for (final language in [
+    AppLanguage.german,
+    AppLanguage.japanese,
+    AppLanguage.korean,
+  ]) {
     for (final scenario in [
       (size: const Size(375, 740), scale: 1.0, dark: false),
       (size: const Size(375, 740), scale: 2.0, dark: true),
@@ -152,7 +157,11 @@ void main() {
         expect(appLocale, language.locale);
         expect(
           MaterialLocalizations.of(context).cancelButtonLabel,
-          language == AppLanguage.german ? 'Abbrechen' : 'キャンセル',
+          switch (language) {
+            AppLanguage.german => 'Abbrechen',
+            AppLanguage.korean => '취소',
+            _ => 'キャンセル',
+          },
         );
         await captureUiRegression(tester, boundary, '$prefix-settings');
         final field = find.widgetWithText(SelectSetting, 'Reading mode'.tl);

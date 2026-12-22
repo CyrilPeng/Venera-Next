@@ -285,7 +285,7 @@ class GenerateSponsorsTest(unittest.TestCase):
                 outputs = sponsors.readme_updates(sections)
                 self.assertEqual(
                     set(outputs),
-                    {"README.md", "README.en.md", "README.de.md", "README.ja.md"},
+                    {"README.md", "README.en.md", "README.de.md", "README.ja.md", "README.ko.md"},
                 )
                 for path, label in paths.items():
                     content = outputs[path.name]
@@ -408,9 +408,9 @@ class PrepareSponsorPagesTest(unittest.TestCase):
         files = {path.relative_to(self.site).as_posix() for path in self.site.rglob("*") if path.is_file()}
         self.assertEqual(files, {
             "index.html", "sponsors/index.html", "sponsors.json", "sponsors-v3.json", "sponsors-v4.json", "site.css", "home.js", "language.js", "sponsors.js",
-            "zh-hant/index.html", "en/index.html", "de/index.html", "ja/index.html",
-            "zh-hant/sponsors/index.html", "en/sponsors/index.html", "de/sponsors/index.html", "ja/sponsors/index.html",
-            *(f"{prefix}{page}/index.html" for prefix in ("", "zh-hant/", "en/", "de/", "ja/")
+            "zh-hant/index.html", "en/index.html", "de/index.html", "ja/index.html", "ko/index.html",
+            "zh-hant/sponsors/index.html", "en/sponsors/index.html", "de/sponsors/index.html", "ja/sponsors/index.html", "ko/sponsors/index.html",
+            *(f"{prefix}{page}/index.html" for prefix in ("", "zh-hant/", "en/", "de/", "ja/", "ko/")
               for page in ("privacy", "code-signing")),
             "assets/icon.svg",
             "sampler.js", "trial-reader.js", "sampler.css", "downloads/spring-ticket.cbz",

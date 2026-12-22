@@ -37,7 +37,7 @@ Get-Content -LiteralPath 'private-kofi-document.json' -Raw -Encoding UTF8 |
 gh workflow run sponsors.yml --repo CyrilPeng/Venera-Next --ref main -f dry_run=true
 ```
 
-4. Identify the run and commit using `gh run list --workflow sponsors.yml`, wait for success, and download `sponsor-sync-preview`. Review `sponsors-v4.json`, all five sponsor pages, renames, withdrawals and grouped ordering. The artifact has public presentation data and encrypted state, not the original input.
+4. Identify the run and commit using `gh run list --workflow sponsors.yml`, wait for success, and download `sponsor-sync-preview`. Review `sponsors-v4.json`, all six sponsor pages, renames, withdrawals and grouped ordering. The artifact has public presentation data and encrypted state, not the original input.
 5. When the user's task authorizes updating and deploying, complete normal publication after reviewing the preview without asking for the same authorization again:
 
 ```powershell

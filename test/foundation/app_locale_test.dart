@@ -29,6 +29,7 @@ void main() {
       const Locale('en'),
       const Locale('de', 'DE'),
       const Locale('ja', 'JP'),
+      const Locale('ko', 'KR'),
     ]);
     for (final language in AppLanguage.values) {
       appdata.settings['language'] = language.preference;
@@ -214,6 +215,16 @@ void main() {
         name: 'Japanese without region',
         system: [const Locale('ja')],
         expected: const Locale('ja', 'JP'),
+      ),
+      (
+        name: 'ko-KR: Korean',
+        system: [const Locale('ko', 'KR')],
+        expected: const Locale('ko', 'KR'),
+      ),
+      (
+        name: 'Korean without region',
+        system: [const Locale('ko')],
+        expected: const Locale('ko', 'KR'),
       ),
       (
         name: 'first supported match wins after unsupported language',

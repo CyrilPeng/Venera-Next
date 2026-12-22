@@ -1,5 +1,5 @@
 <div align="center">
-  <a href="README.md">简体中文</a> | <strong>English</strong> | <a href="README.de.md">Deutsch</a> | <a href="README.ja.md">日本語</a>
+  <a href="README.md">简体中文</a> | <strong>English</strong> | <a href="README.de.md">Deutsch</a> | <a href="README.ja.md">日本語</a> | <a href="README.ko.md">한국어</a>
 
   <br>
   <img src="assets/readme_logo.png" alt="VeneraNext" width="200" />
@@ -63,7 +63,7 @@ This fork focuses on fewer interruptions and more reading: Waterfall mode scroll
 
 The app supports Venera-compatible JavaScript extensions, local reading, search, categories, favorites, and downloads. Login, comments, and ratings depend on the comic source.
 
-The interface supports Simplified Chinese, Traditional Chinese, English, German and Japanese. Choose a language in **Settings → App → Language**.
+The interface supports Simplified Chinese, Traditional Chinese, English, German, Japanese and Korean. Choose a language in **Settings → App → Language**.
 
 **Quick links:** [Project homepage](https://cyrilpeng.github.io/Venera-Next/) · [Install](#download-and-installation) · [Usage](#usage-guide) · [Write a source](doc/api/comic_source.en.md) · [JavaScript API](doc/api/js.en.md) · [Changelog](CHANGELOG.md)
 
@@ -411,12 +411,19 @@ VeneraNext is free and open source, and voluntary donations support ongoing main
 <a id="acknowledgements"></a>
 ## 12. Acknowledgements
 
-Thanks to [Venera](https://github.com/venera-app/venera) for the reader and extension foundation, and [EhTagTranslation](https://github.com/EhTagTranslation/Database) for Chinese tag translations. Thanks also to all contributors and sponsors.
+### Open-source projects
+
+Thanks to [Venera](https://github.com/venera-app/venera) for the reader and extension foundation, and [EhTagTranslation](https://github.com/EhTagTranslation/Database) for Chinese tag translations.
+
+### Signing and community
 
 Thanks to the [SignPath Foundation](https://signpath.org/) for providing free Windows code-signing certificates to open-source projects.
 
 Thanks to the [LINUX DO](https://linux.do/) community for the discussions and support.
 
+### Contributors and sponsors
+
+Thanks to all contributors and sponsors.
 <a id="license"></a>
 ## 13. License
 

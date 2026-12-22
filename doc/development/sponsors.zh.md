@@ -48,7 +48,7 @@ Get-Content -LiteralPath '本次私有清单.json' -Raw -Encoding UTF8 |
 gh workflow run sponsors.yml --repo CyrilPeng/Venera-Next --ref main -f dry_run=true
 ```
 
-4. 用 `gh run list --workflow sponsors.yml` 找到对应提交的预览运行，等待成功，下载 `sponsor-sync-preview`。核对 `sponsors-v4.json`、五种语言的赞助页，以及新旧名单、改名、隐藏和置顶分组的变化。预览中不包含原始输入，账号状态是密文。
+4. 用 `gh run list --workflow sponsors.yml` 找到对应提交的预览运行，等待成功，下载 `sponsor-sync-preview`。核对 `sponsors-v4.json`、六种语言的赞助页，以及新旧名单、改名、隐藏和置顶分组的变化。预览中不包含原始输入，账号状态是密文。
 5. 如果本轮授权包含更新和部署，预览确认正常后直接触发正式运行，不重复请求授权：
 
 ```powershell

@@ -1,5 +1,5 @@
 <div align="center">
-  <a href="README.md">简体中文</a> | <a href="README.en.md">English</a> | <a href="README.de.md">Deutsch</a> | <strong>日本語</strong>
+  <a href="README.md">简体中文</a> | <a href="README.en.md">English</a> | <a href="README.de.md">Deutsch</a> | <strong>日本語</strong> | <a href="README.ko.md">한국어</a>
 
   <br>
   <img src="assets/readme_logo.png" alt="VeneraNext" width="200" />
@@ -63,7 +63,7 @@
 
 Venera 互換の JavaScript 拡張、ローカル読書、検索、カテゴリー、お気に入り、ダウンロードに対応します。ログイン、コメント、評価の可否は漫画ソースによって異なります。
 
-アプリの画面は簡体字中国語、繁体字中国語、英語、ドイツ語、日本語に対応します。**「設定 → アプリ → 言語」**で選択できます。
+アプリの画面は簡体字中国語、繁体字中国語、英語、ドイツ語、日本語、韓国語に対応します。**「設定 → アプリ → 言語」**で選択できます。
 
 **クイックリンク：** [プロジェクトサイト](https://cyrilpeng.github.io/Venera-Next/) · [インストール](#download-and-installation) · [使い方](#usage-guide) · [ソースの作成](doc/api/comic_source.en.md) · [JavaScript API](doc/api/js.en.md) · [変更履歴](CHANGELOG.md)
 
@@ -411,12 +411,19 @@ VeneraNext は無料のオープンソースプロジェクトで、皆さまか
 <a id="acknowledgements"></a>
 ## 12. 謝辞
 
-リーダーと拡張の基盤を提供した [Venera](https://github.com/venera-app/venera)、中国語のタグ翻訳を提供した [EhTagTranslation](https://github.com/EhTagTranslation/Database) に感謝します。また、すべての貢献者とスポンサーの皆さまに感謝します。
+### オープンソースプロジェクト
 
-[SignPath Foundation](https://signpath.org/) がオープンソースプロジェクトに無料の Windows コード署名証明書を提供していることにも感謝します。
+リーダーと拡張の基盤を提供した [Venera](https://github.com/venera-app/venera)、中国語のタグ翻訳を提供した [EhTagTranslation](https://github.com/EhTagTranslation/Database) に感謝します。
+
+### 署名とコミュニティ
+
+[SignPath Foundation](https://signpath.org/) がオープンソースプロジェクトに無料の Windows コード署名証明書を提供していることに感謝します。
 
 交流とご支援をいただいた [LINUX DO](https://linux.do/) コミュニティにも感謝します。
 
+### 貢献者とスポンサー
+
+すべての貢献者とスポンサーの皆さまに感謝します。
 <a id="license"></a>
 ## 13. ライセンス
 
