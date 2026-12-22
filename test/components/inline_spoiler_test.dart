@@ -1,6 +1,7 @@
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:venera_next/components/structured_comment_content.dart';
@@ -313,7 +314,7 @@ void main() {
           isTrue,
         );
 
-        (spans[1].recognizer as TapGestureRecognizer).onTap!();
+        tester.semantics.tap(find.semantics.byLabel('Show spoiler'.tl));
         await tester.pump();
         final revealed = paragraphSpans(tester);
         expect(revealed[1].semanticsLabel, isNull);
@@ -411,6 +412,52 @@ void main() {
       expect(tester.takeException(), isNull);
     },
   );
+
+  testWidgets('copy action masks text after an emoji, link, and line break', (
+    tester,
+  ) async {
+    final messenger = tester.binding.defaultBinaryMessenger;
+    final copied = <String>[];
+    messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+      if (call.method == 'Clipboard.setData') {
+        copied.add(call.arguments['text'] as String);
+      }
+      return null;
+    });
+    addTearDown(
+      () => messenger.setMockMethodCallHandler(SystemChannels.platform, null),
+    );
+    await tester.pumpWidget(
+      host([
+        {'type': 'text', 'text': '🎟️', 'link': 'https://example.test/'},
+        {'type': 'break'},
+        {'type': 'text', 'text': '结局：'},
+        {
+          'type': 'spoiler',
+          'inline': true,
+          'children': [
+            {'type': 'text', 'text': '意外'},
+            {'type': 'text', 'text': '重逢'},
+          ],
+        },
+        {'type': 'text', 'text': '。'},
+      ]),
+    );
+    final context = tester.element(
+      find.descendant(
+        of: find.byType(SelectionArea),
+        matching: find.byType(RichText),
+      ),
+    );
+    Actions.invoke(
+      context,
+      const SelectAllTextIntent(SelectionChangedCause.keyboard),
+    );
+    await tester.pump();
+    Actions.invoke(context, CopySelectionTextIntent.copy);
+    await tester.pump();
+    expect(copied, ['🎟️\n结局：████。']);
+  });
 
   testWidgets('replacing blocks without keys resets revealed spoilers', (
     tester,

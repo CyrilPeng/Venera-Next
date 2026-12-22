@@ -345,7 +345,19 @@ Comic comments and their replies use `sendComment`; chapter comments and their r
 
 A `spoiler` block may also specify `label` / `expandedLabel`. Block labels override the source's `collapsedLabel` / `expandedLabel`, followed by App defaults. Labels are plain text, never HTML, and must not reveal the hidden content. Source-wide labels also apply to compact comic comment previews.
 
-Set `inline: true` on a `spoiler` block for an inline plain-text mask: when `children` is a single non-blank plain-text run (no links, images, line breaks, or nested spoilers), the App masks it in place within the paragraph and reveals each mask on tap; otherwise it falls back to block folding. Hard line breaks (such as `\r` or `\n`) also fall back. A non-boolean `inline` value is an invalid field and fails the read; older clients ignore `inline` and render the block collapsed. Inline masks take their collapsed label from `label` / `collapsedLabel` / the App default; `expandedLabel` applies only to block folding.
+To hide part of a sentence, set `inline: true` on the corresponding `spoiler` block. For example:
+
+```js
+[
+  {type: "text", text: "The last person to arrive was "},
+  {type: "spoiler", inline: true, children: [{type: "text", text: "the teacher"}]},
+  {type: "text", text: "."},
+]
+```
+
+- Adjacent plain-text children may form one non-blank paragraph. Soft wrapping is fine. Links, images, hard line breaks or nested spoilers fall back to a collapsed block. Older clients ignore `inline` and collapse the block.
+- Each mask can be revealed independently. Copied text replaces hidden characters with `█`. Screen readers receive the reveal prompt: the block's `label`, the source's `collapsedLabel` or the app default, in that order. `expandedLabel` applies only to block folding. Keyword filtering still checks the original text.
+- Omitting `inline` or setting it to `null` means `false`. Any other non-boolean value fails the read.
 
 Each comment accepts at most eight `actions`. IDs must be unique within the list and match `^[a-zA-Z][a-zA-Z0-9_-]{0,39}$`. Each `label` is nonempty plain text of at most 120 JavaScript characters; an optional `confirmation` is nonempty text of at most 512 characters. All folding labels are limited to 120 characters; block labels count toward the comment text budget. Throw on unknown actions, permission failures or site rejection. The App does not infer permissions or destructive behavior from labels.
 

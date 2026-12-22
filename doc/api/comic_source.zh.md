@@ -345,7 +345,19 @@ new Comment({id: "comment-17", userName: "Reader", content: "评论正文",
 
 `spoiler` 内容块可另附 `label` / `expandedLabel`，优先于源的 `collapsedLabel` / `expandedLabel`；仍未提供时使用默认文案。标签是纯文本，不解析 HTML，不能展开时提前暴露隐藏正文。源级别标签也用于详情页的紧凑评论预览。
 
-`spoiler` 内容块设置 `inline: true` 时表示行内纯文本遮罩：仅当 `children` 为单个非空白纯文本段（不含链接、图片、换行或嵌套 `spoiler`）时，在所在段落中原位遮罩并支持逐处点击揭开；否则静默回退为块级折叠。硬换行（`\r`、`\n` 等换行控制符）同样回退。`inline` 不是布尔值按无效字段使本次读取失败；旧版客户端忽略 `inline`，仍按块级折叠渲染。行内遮罩的收起态文案沿用 `label` / `collapsedLabel` / 默认文案的优先级，`expandedLabel` 仅对块级折叠生效。
+在一句话里只隐藏部分文字时，给对应的 `spoiler` 内容块设置 `inline: true`。例如：
+
+```js
+[
+  {type: "text", text: "最后出现的是"},
+  {type: "spoiler", inline: true, children: [{type: "text", text: "主角的老师"}]},
+  {type: "text", text: "。"},
+]
+```
+
+- `children` 可包含多个相邻的纯文本块。拼接后须为非空白的单段正文。自动折行不受影响；有链接、图片、硬换行或嵌套剧透时，仍按整块折叠。旧版客户端忽略 `inline` 并按整块折叠。
+- 用户可逐处点开。未揭开的文字在复制时以 `█` 代替，读屏只读展开提示。提示依次取内容块的 `label`、源的 `collapsedLabel`、应用默认文案。`expandedLabel` 仅用于块级折叠。关键词屏蔽仍检查原文。
+- `inline` 省略或为 `null` 时按 `false` 处理。其他非布尔值会导致本次读取失败。
 
 每条评论的 `actions` 最多 8 项，列表内 `id` 唯一并匹配 `^[a-zA-Z][a-zA-Z0-9_-]{0,39}$`。`label` 是非空纯文本，最多 120 个 JavaScript 字符；可选 `confirmation` 是非空确认提示，最多 512 字符。所有折叠文案最多 120 字符；内容块上的标签计入评论文本总长度预算。未知动作、越权或站点拒绝应由源抛错，App 不按菜单名称推断权限或破坏性。
 

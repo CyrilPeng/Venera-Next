@@ -213,24 +213,17 @@ class _StructuredCommentContentState extends State<StructuredCommentContent> {
     var spans = <InlineSpan>[];
     var hiddenRanges = <(int, int)>[];
     var revealedRanges = <(int, int)>[];
-    var hasInlineSpoiler = false;
-
-    int currentSpanOffset() {
-      var length = 0;
-      for (final span in spans) {
-        length += span.toPlainText(includeSemanticsLabels: false).length;
-      }
-      return length;
-    }
+    // TextSelection offsets count UTF-16 code units, not semantics labels.
+    var offset = 0;
 
     void flush() {
       if (spans.isEmpty) return;
-      if (!hasInlineSpoiler) {
+      if (hiddenRanges.isEmpty && revealedRanges.isEmpty) {
         parts.add(
           SelectableText.rich(
             TextSpan(
               style: DefaultTextStyle.of(context).style,
-              children: List<InlineSpan>.of(spans),
+              children: spans,
             ),
           ),
         );
@@ -255,13 +248,14 @@ class _StructuredCommentContentState extends State<StructuredCommentContent> {
       spans = <InlineSpan>[];
       hiddenRanges = <(int, int)>[];
       revealedRanges = <(int, int)>[];
-      hasInlineSpoiler = false;
+      offset = 0;
     }
 
     for (var index = 0; index < widget.blocks.length; index++) {
       final block = widget.blocks[index];
       switch (block) {
         case CommentTextBlock():
+          offset += block.text.length;
           spans.add(
             TextSpan(
               text: block.text,
@@ -272,21 +266,21 @@ class _StructuredCommentContentState extends State<StructuredCommentContent> {
             ),
           );
         case CommentBreakBlock():
+          offset++;
           spans.add(const TextSpan(text: '\n'));
         case CommentImageBlock():
           flush();
           if (widget.showImages) parts.add(_image(block));
         case CommentSpoilerBlock():
           if (block.inlineText case final plainText?) {
-            hasInlineSpoiler = true;
-            final start = currentSpanOffset();
-            final end = start + plainText.length;
+            final start = offset;
+            offset += plainText.length;
 
             if (_revealedSpoilers.contains(block)) {
-              revealedRanges.add((start, end));
+              revealedRanges.add((start, offset));
               spans.add(TextSpan(text: plainText));
             } else {
-              hiddenRanges.add((start, end));
+              hiddenRanges.add((start, offset));
               final blockLabel = block.label?.trim();
               final sourceLabel = widget.spoilerLabel?.trim();
               final collapsedLabel =
