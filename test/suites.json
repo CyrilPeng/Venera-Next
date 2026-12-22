@@ -35,6 +35,7 @@
         "test/features/comic_source/source_tool_native_test.dart",
         "test/features/comic_source/source_tool_page_test.dart",
         "test/network/rhttp_active_cancellation_test.dart",
+        "test/network/image_connection_pool_test.dart",
         "test/features/local_comics/import_export/comic_import_service_test.dart",
         "test/features/reader/reader_source_exit_test.dart",
         "test/features/reader/reader_scroll_paging_test.dart",

@@ -1115,6 +1115,7 @@
     "network/cloudflare.dart",
     "network/cookie_jar.dart",
     "network/file_downloader.dart",
+    "network/image_connection_pool.dart",
     "network/image_http3_fallback.dart",
     "network/image_http_client.dart",
     "network/image_loading_config.dart",

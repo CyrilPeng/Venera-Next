@@ -18,6 +18,7 @@ import 'package:rhttp/src/rust/frb_generated.dart';
 import 'package:rhttp/src/rust/lib.dart' show CancellationToken;
 import 'package:venera_next/foundation/log.dart';
 
+import 'image_connection_pool.dart';
 import 'image_http3_fallback.dart';
 
 typedef RHttpCleanupError = ({String stage, Object error, StackTrace stack});
@@ -67,6 +68,7 @@ class RHttpStreamRequest {
     required String Function(int) statusMessage,
     RHttpStreamCallFactory? start,
     bool allowImageHttp3Fallback = false,
+    String? imageSource,
   }) {
     done = _run(
       settings,
@@ -74,6 +76,7 @@ class RHttpStreamRequest {
       statusMessage,
       start,
       allowImageHttp3Fallback,
+      imageSource,
     );
   }
 
@@ -101,6 +104,7 @@ class RHttpStreamRequest {
     String Function(int) statusMessage,
     RHttpStreamCallFactory? start,
     bool allowImageHttp3Fallback,
+    String? imageSource,
   ) async {
     try {
       var configured = await settings;
@@ -114,6 +118,7 @@ class RHttpStreamRequest {
           upload: upload,
           statusMessage: statusMessage,
           start: start,
+          imageSource: isFallback ? null : imageSource,
         );
         // Observe cleanup immediately, even while headers are still pending.
         final finished = attempt.done.then<({Object error, StackTrace stack})?>(
@@ -214,6 +219,7 @@ class _RHttpStreamAttempt {
     required Stream<Uint8List>? upload,
     required String Function(int) statusMessage,
     RHttpStreamCallFactory? start,
+    required String? imageSource,
   }) {
     _body.onCancel = () {
       cancel();
@@ -222,7 +228,7 @@ class _RHttpStreamAttempt {
       // on the original done Future owned by the adapter's idle wait.
       return done.then<void>((_) {}, onError: (Object _, StackTrace _) {});
     };
-    done = _run(settings, upload, statusMessage, start ?? _startNativeCall);
+    done = _run(settings, upload, statusMessage, start, imageSource);
   }
 
   final RequestOptions options;
@@ -268,15 +274,27 @@ class _RHttpStreamAttempt {
     Future<rhttp.ClientSettings> settings,
     Stream<Uint8List>? upload,
     String Function(int) statusMessage,
-    RHttpStreamCallFactory start,
+    RHttpStreamCallFactory? start,
+    String? imageSource,
   ) async {
+    ImageConnectionLease? lease;
     StreamSubscription<Uint8List>? subscription;
     Future<void>? nativeDone;
     var nativeSucceeded = false;
     try {
       final configured = await settings;
       if (_cancelled) throw _cancelError();
-      final call = _call = await start(options, configured, upload);
+      if (start == null && imageSource != null && upload == null) {
+        lease = await ImageConnectionPool.shared.acquire(
+          imageSource,
+          options,
+          configured,
+        );
+        if (_cancelled) throw _cancelError();
+      }
+      final call = _call = start == null
+          ? await _startNativeCall(options, configured, upload, lease?.client)
+          : await start(options, configured, upload);
       nativeDone = _cleanup('finish native request', () async {
         await call.finished;
         nativeSucceeded = true;
@@ -328,6 +346,9 @@ class _RHttpStreamAttempt {
       await _cancelling;
       _finished = true;
       _call = null;
+      if (lease != null) {
+        await _cleanup('release image connection', lease.release);
+      }
       if (subscription != null) {
         await _cleanup('release response subscription', subscription.cancel);
       }
@@ -366,6 +387,7 @@ Future<RHttpStreamCall> _startNativeCall(
   RequestOptions options,
   rhttp.ClientSettings settings,
   Stream<Uint8List>? upload,
+  rhttp.RhttpClient? client,
 ) async {
   // These accesses deliberately bind this shim to the locked rhttp/FRB codegen.
   // ignore: invalid_use_of_internal_member
@@ -420,9 +442,11 @@ Future<RHttpStreamCall> _startNativeCall(
   try {
     if (upload != null) input = StreamIterator(upload);
     body = api.crateApiHttpMakeHttpRequestReceiveStream(
+      // ignore: invalid_use_of_internal_member
+      client: client?.ref,
       // The conversion preserves proxy, DNS, TLS, redirect and timeout settings.
       // ignore: invalid_use_of_internal_member
-      settings: settings.toRustType(),
+      settings: client == null ? settings.toRustType() : null,
       method: rust.HttpMethod(method: options.method),
       url: '${settings.baseUrl ?? ''}${options.uri}',
       headers: rust.HttpHeaders.map({

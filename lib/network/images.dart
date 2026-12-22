@@ -13,6 +13,7 @@ import 'package:venera_next/foundation/consts.dart';
 import 'package:venera_next/foundation/image_processing.dart';
 
 import 'app_dio.dart';
+import 'image_connection_pool.dart';
 import 'image_http_client.dart';
 import 'image_loading_config.dart';
 import 'request_scope.dart';
@@ -302,6 +303,7 @@ abstract class ImageDownloader {
                 method: configs['method'] ?? 'GET',
                 responseType: ResponseType.stream,
               ),
+              sourceKey,
             ),
           );
 
@@ -517,8 +519,8 @@ abstract class ImageDownloader {
                     (status == 304 && canValidate)),
           );
           final http =
-              (createClient ??
-              (options) => ImageHttpClient(AppDio.forImages(options)))(options);
+              createClient?.call(options) ??
+              ImageHttpClient(AppDio.forImages(options, sourceKey));
           final result = await http.run<ThumbnailRefreshResult>((dio) async* {
             final response = await dio.request<ResponseBody>(
               requestUrl,
@@ -603,7 +605,8 @@ abstract class ImageDownloader {
   /// Cancel and join shared, independent and retired image downloads.
   static Future<void> cancelAllLoadingImages() => _requests.cancelAll();
 
-  static Future<void Function()> prepareForExit() => _requests.prepareForExit();
+  static Future<void Function()> prepareForExit() =>
+      _requests.prepareForExit().whenComplete(ImageConnectionPool.shared.clear);
 
   /// Load a comic image from the network or cache.
   /// The function will prevent multiple requests for the same image.
@@ -685,6 +688,7 @@ abstract class ImageDownloader {
                 method: configs['method'] ?? 'GET',
                 responseType: ResponseType.stream,
               ),
+              sourceKey,
             ),
           );
 
