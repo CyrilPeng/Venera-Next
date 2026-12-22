@@ -1,6 +1,7 @@
 import 'package:venera_next/foundation/application_preferences.dart';
 import 'package:venera_next/foundation/global_preference_store.dart';
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:venera_next/components/appbar.dart';
@@ -160,7 +161,7 @@ class _SearchResultPageState extends State<SearchResultPage> {
       );
     }
     return ComicList(
-      key: Key(text + options.toString() + sourceKey),
+      key: ValueKey((sourceKey, text, jsonEncode(options))),
       errorLeading: AppSearchBar(controller: controller, action: buildAction()),
       buildFavoriteSelectionLeading: (selectComics) => SliverSearchBar(
         controller: controller,
