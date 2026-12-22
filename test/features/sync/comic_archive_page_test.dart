@@ -1,8 +1,10 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:venera_next/components/scroll.dart';
 import 'package:venera_next/features/sync/comic_archive_page.dart';
 import 'package:venera_next/features/sync/comic_backup.dart';
 import 'package:venera_next/foundation/app_language.dart';
@@ -13,6 +15,20 @@ import 'package:venera_next/foundation/translations.dart';
 
 import '../../support/ui_regression_capture.dart';
 import 'support/comic_archive_fixture.dart';
+
+class _TrackedFile extends BackupFile {
+  _TrackedFile(this.index, this.reads)
+    : super(name: 'archive-$index.cbz', size: 100, modified: DateTime(2026));
+
+  final int index;
+  final Set<int> reads;
+
+  @override
+  String get name {
+    reads.add(index);
+    return super.name;
+  }
+}
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -64,6 +80,187 @@ void main() {
     );
     await tester.pump();
   }
+
+  testWidgets(
+    'filtering is local, keeps selection, and never acts on hidden files',
+    (tester) async {
+      final ops = ArchiveListingFakeOps()
+        ..files = [
+          archiveFixtureFile('Alpha.CBZ'),
+          archiveFixtureFile('Beta.cbz'),
+        ];
+      final manager = ComicBackupManager(
+        operations: ops,
+        readConfig: archiveFixtureConfig,
+      );
+      await mount(tester, manager);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Beta.cbz'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Search'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField), ' ALPHA ');
+      await tester.pumpAndSettle();
+      expect(find.text('Beta.cbz'), findsNothing);
+      expect(find.text('Alpha.CBZ'), findsOneWidget);
+      expect(find.text('Delete'), findsNothing);
+      expect(find.text('Download and Import'), findsNothing);
+      expect(
+        find.text('Selected: 1 (1 hidden) · Clear filter'),
+        findsOneWidget,
+      );
+      await tester.enterText(find.byType(TextField), 'missing');
+      await tester.pumpAndSettle();
+      expect(find.text('No matching files'), findsOneWidget);
+      await tester.tap(find.byIcon(Icons.filter_alt_off_outlined));
+      await tester.pumpAndSettle();
+      expect(
+        tester
+            .widget<CheckboxListTile>(
+              find.widgetWithText(CheckboxListTile, 'Beta.cbz'),
+            )
+            .value,
+        isTrue,
+      );
+      expect(find.text('Selected files: 1'), findsOneWidget);
+      expect(ops.listCalls, 1);
+      expect(ops.deleteCalls, 0);
+    },
+  );
+
+  testWidgets(
+    'dragging the archive thumb navigates a long directory',
+    (tester) async {
+      final reads = <int>{};
+      final ops = ArchiveListingFakeOps()
+        ..files = List.generate(5000, (i) => _TrackedFile(i, reads));
+      await mount(
+        tester,
+        ComicBackupManager(operations: ops, readConfig: archiveFixtureConfig),
+      );
+      await tester.pumpAndSettle();
+      final controller = tester
+          .widget<AppScrollBar>(find.byType(AppScrollBar))
+          .controller;
+      final thumb = find.descendant(
+        of: find.byType(AppScrollBar),
+        matching: find.byIcon(Icons.arrow_drop_down),
+      );
+      expect(thumb, findsOneWidget);
+      reads.clear();
+      await tester.drag(thumb, const Offset(0, 310));
+      await tester.pumpAndSettle();
+      expect(
+        controller.offset,
+        greaterThan(controller.position.maxScrollExtent * .3),
+      );
+      expect(ops.listCalls, 1);
+      // Count transient rows too, not just widgets still mounted at rest.
+      expect(reads.length, lessThan(60));
+      expect(find.byType(CheckboxListTile).evaluate().length, lessThan(60));
+    },
+    variant: TargetPlatformVariant.only(TargetPlatform.android),
+  );
+
+  for (final count in [1, 5000]) {
+    testWidgets(
+      'last archive keeps its full name above navigation: $count',
+      (tester) async {
+        const name = '봄날의 기차표_외전_2026-11-02_첫 번째 여행_제주도_고화질_최종본.cbz';
+        final ops = ArchiveListingFakeOps()
+          ..files = [
+            for (var i = 1; i < count; i++) archiveFixtureFile('file-$i.cbz'),
+            BackupFile(name: name, size: 100, modified: DateTime(2025)),
+          ];
+        appdata.settings['language'] = 'ko-KR';
+        tester.view.padding = const FakeViewPadding(bottom: 48);
+        tester.view.viewPadding = const FakeViewPadding(bottom: 48);
+        addTearDown(tester.view.resetPadding);
+        addTearDown(tester.view.resetViewPadding);
+        await mount(
+          tester,
+          ComicBackupManager(operations: ops, readConfig: archiveFixtureConfig),
+          size: const Size(360, 800),
+          textScale: 2,
+        );
+        await tester.pumpAndSettle();
+        final controller = tester
+            .widget<AppScrollBar>(find.byType(AppScrollBar))
+            .controller;
+        controller.jumpTo(controller.position.maxScrollExtent);
+        await tester.pumpAndSettle();
+        final title = find.text(name);
+        final row = find.widgetWithText(CheckboxListTile, name);
+        expect(
+          tester.renderObject<RenderParagraph>(title).didExceedMaxLines,
+          isFalse,
+        );
+        expect(tester.getBottomLeft(row).dy, lessThanOrEqualTo(800 - 48));
+        expect(row.hitTestable(), findsOneWidget);
+        expect(tester.takeException(), isNull);
+      },
+      variant: TargetPlatformVariant.only(TargetPlatform.android),
+    );
+  }
+
+  testWidgets('a long press reveals the full filename without selecting', (
+    tester,
+  ) async {
+    final name = 'A long filename ' * 4 + 'vol-42.cbz';
+    final ops = ArchiveListingFakeOps()..files = [archiveFixtureFile(name)];
+    await mount(
+      tester,
+      ComicBackupManager(operations: ops, readConfig: archiveFixtureConfig),
+      textScale: 2,
+    );
+    await tester.pumpAndSettle();
+    await tester.longPress(find.text(name));
+    await tester.pumpAndSettle();
+    expect(
+      find.textContaining('vol-42.cbz\n', findRichText: true),
+      findsOneWidget,
+    );
+    expect(
+      tester.widget<CheckboxListTile>(find.byType(CheckboxListTile)).value,
+      isFalse,
+    );
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets(
+    'landscape search keeps matches visible above the keyboard with a selection',
+    (tester) async {
+      final ops = ArchiveListingFakeOps()
+        ..files = [
+          archiveFixtureFile('One.cbz'),
+          archiveFixtureFile('Two.cbz'),
+        ];
+      final manager = ComicBackupManager(
+        operations: ops,
+        readConfig: archiveFixtureConfig,
+      );
+      await mount(tester, manager, size: const Size(720, 360));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('One.cbz'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Search'));
+      tester.view.viewInsets = const FakeViewPadding(bottom: 212);
+      addTearDown(tester.view.resetViewInsets);
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField), 'one');
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      expect(find.text('One.cbz').hitTestable(), findsOneWidget);
+      expect(
+        tester.getBottomLeft(find.text('One.cbz')).dy,
+        lessThan(360 - 212),
+      );
+      tester.view.resetViewInsets();
+      await tester.pumpAndSettle();
+      expect(find.text('Selected files: 1'), findsOneWidget);
+      expect(find.text('Download and Import').hitTestable(), findsOneWidget);
+    },
+  );
 
   testWidgets('a cached directory remains browsable during the fresh request', (
     tester,

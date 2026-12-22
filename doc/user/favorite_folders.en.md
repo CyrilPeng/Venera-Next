@@ -1,7 +1,5 @@
 # Two-Level Local Favorite Folders
 
-> Two-level folders shipped in `v1.18.2+243` for #123; parent-back navigation and clickable paths shipped in `v1.18.3+249`. The new selection entry and in-page subfolder sorting are available for testing in `v1.18.4-rc.1+250` (#152, #155).
-
 Local favorites support at most two levels. Both root folders and child folders can contain comics directly. Network favorites remain managed by their comic sources. Folder names must still be globally unique, even under different parents.
 
 ## Upgrading And Importing Older Data
@@ -23,17 +21,19 @@ A root folder page provides links to its children, but its comic list and count 
 
 Comic-detail favorites, bulk add/transfer, Quick Favorite settings, and update-tracking selection share a searchable folder picker. It displays paths while retaining the original folder reference. Parents and children can be selected separately. Quick Favorite also supports None.
 
-In the v1.18.4 prereleases, the comic-detail favorite panel lets local folders use the full available height and scrolls local and network favorites together. New Folder stays in the fixed toolbar on the right while folders scroll. The Local favorites first setting still determines section order (#157).
+In the comic details panel, local and network folders scroll together. New Folder stays in the toolbar, and Local favorites first controls section order. Tap a network folder row or its action button to add or remove the comic. Some sources allow only one folder at a time.
 
 On TV, use direction keys to move focus and Select to activate a folder or its separate expansion arrow. Back closes the picker and returns focus to its opening control. In folder search, Up/Down leave text input while Left/Right still edit the caret. Sorting offers Move up/Move down buttons without dragging. These controls do not change TV's separate data or low-memory policy; an actual device's input method may still require a companion input device.
 
-## Bulk Actions (v1.18.4-rc.1)
+## Bulk Actions
 
-Use Select comics in the favorites toolbar on wide screens or in the More menu on narrow screens. The existing long-press entry also remains available. Once selection mode is open, click comics to select them; the More menu offers Select All, Invert Selection, and move, copy, delete, and download actions for the current selection.
+Long-press a comic or choose Select comics from the toolbar (More on narrow screens). Tap to select individual comics. The More menu offers move, copy, delete and download actions.
 
-Select All, inversion, and long-press range selection include only comics visible under the current search, reading-status filter, and blocked-keyword rules. They exclude subfolders and their contents. Empty selections offer selection controls only. Bulk deletion first confirms the number of comics; cancelling keeps favorites, and confirmation removes only those favorite records from the current folder. Back or Cancel exits selection, and switching folders clears it.
+To select a range, select the first comic, choose **Select range** in the toolbar, then tap the last comic. You can also long-press the last comic or Shift-click it on desktop. Either direction works. Both endpoints are included, and previously selected comics stay selected. Back or Escape cancels a pending endpoint without clearing the selection.
 
-The v1.18.4 prereleases put Select All, Invert Selection, and Deselect directly in the toolbar when there is enough space, retaining the More menu on narrow screens. On desktop, Escape closes a dialog first, then exits selection. If search is also active, the query remains after selection ends; a second Escape exits search and restores the full list (#152).
+Select All, Invert Selection and ranges apply only to comics visible under the current search, reading-status filter and blocked-keyword rules. They exclude subfolders and their contents. Deleting requires confirmation and removes only the selected favorite records from this folder.
+
+Select All, Invert Selection and Deselect appear in the toolbar when space allows and under More otherwise. Back or Escape closes a dialog first, then exits selection while keeping the search query. Press it again to exit search. Switching folders clears the selection.
 
 ## Creating, Moving And Sorting
 
