@@ -133,7 +133,10 @@ void main() {
       image.stream.fail(interrupted);
       await tester.pump();
       expect(retries.value, 1);
-      expect(find.text('Image failed to load. Retrying automatically.'), findsOneWidget);
+      expect(
+        find.text('Image failed to load. Retrying automatically.'),
+        findsOneWidget,
+      );
       expect(find.text('Retry'), findsOneWidget);
       await tester.pump(Duration(milliseconds: wait * 1000 - 1));
       expect(image.resolutions, index + 1);
@@ -143,7 +146,10 @@ void main() {
     image.stream.fail(interrupted);
     await tester.pump(const Duration(minutes: 2));
     expect(image.resolutions, 6);
-    expect(find.text('Image failed to load. Retrying automatically.'), findsNothing);
+    expect(
+      find.text('Image failed to load. Retrying automatically.'),
+      findsNothing,
+    );
     retries.retryAll();
     await tester.pump();
     image.stream.complete();
