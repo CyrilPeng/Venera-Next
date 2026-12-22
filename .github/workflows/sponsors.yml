@@ -213,7 +213,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           updates="$RUNNER_TEMP/sponsor-repo-updates"
-          for file in sponsors.json README.md README.en.md README.de.md README.ja.md; do
+          for file in sponsors.json README.md README.en.md README.de.md README.ja.md README.ko.md; do
             if [ -f "$updates/$file" ]; then
               cp "$updates/$file" "$file"
               git add -- "$file"

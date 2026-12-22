@@ -8,6 +8,7 @@ import 'package:venera_next/features/comic_source/comic_source.dart';
 import 'package:venera_next/features/comic_widgets/comic_widgets.dart';
 import 'package:venera_next/foundation/appdata.dart';
 import 'package:venera_next/foundation/res.dart';
+import 'package:venera_next/foundation/translations.dart';
 
 Comic _result(String title) =>
     Comic(title, '', title, null, null, '', 'search-source', null, null);
@@ -54,6 +55,9 @@ Widget _selectionEntry(VoidCallback? selectComics) => SliverToBoxAdapter(
 );
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  setUpAll(AppTranslation.init);
+
   testWidgets('ComicList stores mutable page data from unmodifiable results', (
     tester,
   ) async {
@@ -342,6 +346,13 @@ void main() {
     expect(find.byIcon(Icons.check_circle), findsOneWidget);
     await tap(find.byWidgetPredicate((w) => w is PopupMenuButton));
     await tap(find.text('Invert this page'));
+    // Korean puts the number of pages before the number of comics.
+    appdata.settings['language'] = 'ko-KR';
+    await tester.pumpAndSettle();
+    expect(find.text('2개 페이지에서 3개 선택'), findsOneWidget);
+    expect(find.byTooltip('이 페이지 모두 선택'), findsOneWidget);
+    appdata.settings['language'] = 'en-US';
+    await tester.pumpAndSettle();
     await tap(find.byTooltip('Add to favorites'));
     expect(submitted.single, unorderedEquals([a, c, d]));
     await tap(find.text('Back'));

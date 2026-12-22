@@ -155,7 +155,7 @@ class _ComicArchivePageState extends State<ComicArchivePage> {
                   ? const LinearProgressIndicator(minHeight: 2)
                   : null,
             ),
-            Expanded(child: buildBody()),
+            Expanded(child: SafeArea(top: false, child: buildBody())),
           ],
         ),
         // The keyboard can cover the actions instead of squeezing out the list.
@@ -206,30 +206,38 @@ class _ComicArchivePageState extends State<ComicArchivePage> {
                   child: Text(empty, textAlign: TextAlign.center),
                 ),
               )
-            else
-              SliverPadding(
-                padding: const EdgeInsets.only(right: 16),
-                // Measure once at the current text scale. A thumb jump can
-                // then skip directly to its target, even with an error banner.
-                sliver: SliverPrototypeExtentList(
-                  prototypeItem: const ListTile(
-                    isThreeLine: true,
-                    title: Text('M\nM'),
-                    subtitle: Text('M'),
-                  ),
-                  delegate: SliverChildBuilderDelegate(
-                    (context, index) => _fileRow(_visible[index]),
-                    childCount: _visible.length,
+            else ...[
+              // Keep thumb jumps independent of the number of skipped rows.
+              if (_visible.length > 1)
+                SliverPadding(
+                  padding: const EdgeInsets.only(right: 16),
+                  sliver: SliverPrototypeExtentList(
+                    prototypeItem: const ListTile(
+                      isThreeLine: true,
+                      title: Text('M\nM'),
+                      subtitle: Text('M'),
+                    ),
+                    delegate: SliverChildBuilderDelegate(
+                      (context, index) => _fileRow(_visible[index]),
+                      childCount: _visible.length - 1,
+                    ),
                   ),
                 ),
+              // The last row can wrap freely without shifting any later rows.
+              SliverToBoxAdapter(
+                child: Padding(
+                  padding: const EdgeInsets.only(right: 16, bottom: 8),
+                  child: _fileRow(_visible.last, titleLines: null),
+                ),
               ),
+            ],
           ],
         ),
       ),
     );
   }
 
-  Widget _fileRow(BackupFile file) {
+  Widget _fileRow(BackupFile file, {int? titleLines = 2}) {
     final details =
         '${bytesToReadableString(file.size)} · ${_formatTime(file.modified)}';
     return Tooltip(
@@ -249,7 +257,13 @@ class _ComicArchivePageState extends State<ComicArchivePage> {
                   }
                 });
               },
-        title: Text(file.name, maxLines: 2, overflow: TextOverflow.ellipsis),
+        title: Text(
+          file.name,
+          maxLines: titleLines,
+          overflow: titleLines == null
+              ? TextOverflow.visible
+              : TextOverflow.ellipsis,
+        ),
         subtitle: Text(details, maxLines: 1, overflow: TextOverflow.ellipsis),
       ),
     );

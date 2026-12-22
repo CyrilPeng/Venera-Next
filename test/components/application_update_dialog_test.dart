@@ -8,6 +8,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:venera_next/components/application_update_dialog.dart';
 import 'package:venera_next/components/application_update_prompt.dart';
+import 'package:venera_next/foundation/app_language.dart';
 import 'package:venera_next/foundation/appdata.dart';
 import 'package:venera_next/foundation/application_release.dart';
 import 'package:venera_next/foundation/application_update_reminder.dart';
@@ -285,7 +286,8 @@ void main() {
     },
   );
 
-  for (final language in ['zh-CN', 'zh-TW', 'en-US', 'de-DE', 'ja-JP']) {
+  for (final locale in AppLanguage.values) {
+    final language = locale.preference;
     for (final brightness in Brightness.values) {
       for (final (size, platform) in const [
         (Size(375, 812), TargetPlatform.android),

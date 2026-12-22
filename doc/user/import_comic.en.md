@@ -202,7 +202,7 @@ Document import never overwrites an existing comic with the same title.
 
 ## WebDAV CBZ Archive Results and Retries
 
-On the Comic Archive page, drag the scrollbar on the right to jump through the list. Long-press or hover over a row to see the full filename. Search filters the loaded filenames without matching case. Filtering keeps your selection. If the filter hides any selected files, clear it and review the selection before importing or deleting files.
+On the Comic Archive page, drag the scrollbar on the right to jump through the list. The last row shows the full filename. Long-press or hover over any other row to see its full name. Search filters the loaded filenames without matching case. Filtering keeps your selection. If the filter hides any selected files, clear it and review the selection before importing or deleting files.
 
 Archiving local comics to WebDAV and downloading archives for import keep a result dialog open with each title, remote filename, status and selectable error details.
 

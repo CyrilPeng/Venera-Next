@@ -1,5 +1,5 @@
 <div align="center">
-  <strong>简体中文</strong> | <a href="README.en.md">English</a> | <a href="README.de.md">Deutsch</a> | <a href="README.ja.md">日本語</a>
+  <strong>简体中文</strong> | <a href="README.en.md">English</a> | <a href="README.de.md">Deutsch</a> | <a href="README.ja.md">日本語</a> | <a href="README.ko.md">한국어</a>
   <br>
   <br>
   <img src="assets/readme_logo.png" alt="VeneraNext" width="200" />
@@ -63,7 +63,7 @@
 
 应用支持 JavaScript 漫画源扩展、本地阅读、搜索与分类、收藏和下载。登录、评论和评分取决于具体漫画源。
 
-界面支持简体中文、繁体中文、英文、德语和日语，可在 **设置 → 应用 → 语言** 中切换。
+界面支持简体中文、繁体中文、英文、德语、日语和韩语，可在 **设置 → 应用 → 语言** 中切换。
 
 **快速入口：** [项目主页](https://cyrilpeng.github.io/Venera-Next/) · [下载安装](#下载安装) · [使用说明](#使用说明) · [编写漫画源](doc/api/comic_source.zh.md) · [JavaScript API](doc/api/js.zh.md) · [更新日志](CHANGELOG.md)
 
@@ -410,9 +410,14 @@ VeneraNext 免费开源，靠自愿赞助维持更新。
 <a id="致谢"></a>
 ## 12. 致谢
 
-感谢 [Venera](https://github.com/venera-app/venera) 提供的阅读器与扩展基础，以及 [EhTagTranslation](https://github.com/EhTagTranslation/Database) 的中文标签翻译数据。也感谢所有贡献者与赞助者。
+感谢参与开发、翻译和测试的贡献者，也感谢每一位提供反馈或自愿赞助项目的用户。
 
-感谢 [LINUX DO](https://linux.do/) 社区的交流与支持。
+| 项目或组织 | 提供的帮助 |
+|---|---|
+| [Venera](https://github.com/venera-app/venera) | 阅读器和漫画源扩展的基础 |
+| [EhTagTranslation](https://github.com/EhTagTranslation/Database) | 中文标签翻译数据 |
+| [SignPath Foundation](https://signpath.org/) | 为开源项目免费提供 Windows 代码签名证书 |
+| [LINUX DO](https://linux.do/) | 社区交流与使用反馈 |
 
 <a id="许可"></a>
 ## 13. 许可

@@ -19,7 +19,7 @@ final _png = base64Decode(
 );
 
 class _Provider extends ReaderImageProvider {
-  _Provider(String key, this.read, {this.decoder})
+  _Provider(String key, this.read, {this.decoder, super.retryLoadErrors})
     : super(key, null, 'comic', 'chapter', 1);
   final Future<Uint8List> Function(void Function() checkStop) read;
   final ImageDecoderCallback? decoder;
@@ -211,6 +211,28 @@ void main() {
       expect(failed.loads, 1);
       precache.replace([ready, failed], ImageConfiguration.empty);
       await waitFor(() => failed.loads == 2);
+    },
+  );
+
+  test(
+    'a transient neighbour failure retries once without navigation',
+    () async {
+      final precache = owner(work());
+      var failure = true;
+      final page = _Provider('recover-neighbour', (_) async {
+        if (failure) throw TimeoutException('temporary');
+        return _png;
+      }, retryLoadErrors: false);
+      final ready = provider((_) async => _png);
+      final cache = PaintingBinding.instance.imageCache;
+      precache.replace([page, ready], ImageConfiguration.empty);
+      await waitFor(() => cache.statusForKey(ready).keepAlive);
+      failure = false;
+      precache.replace([ready, page], ImageConfiguration.empty);
+      expect(page.loads, 1);
+      await waitFor(() => cache.statusForKey(page).keepAlive);
+      expect(page.loads, 2);
+      expect(ready.loads, 1);
     },
   );
 

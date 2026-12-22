@@ -32,6 +32,7 @@ class ReaderSettingsPanel extends StatelessWidget {
     child: ReaderSettings(
       comicId: request.comicId,
       comicSource: request.sourceKey,
+      sourceName: request.sourceName,
       currentReaderMode: () => request.currentMode,
       isDetectingLayout: () => isCurrent() && request.isDetectingLayout,
       onDetectLayout: () =>

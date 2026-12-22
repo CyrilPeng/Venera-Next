@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher_string.dart';
 import 'package:venera_next/components/appbar.dart';
 import 'package:venera_next/components/scroll.dart';
+import 'package:venera_next/foundation/app_language.dart';
+import 'package:venera_next/foundation/app_locale.dart';
 import 'package:venera_next/foundation/context.dart';
 import 'package:venera_next/foundation/translations.dart';
 import 'package:venera_next/foundation/widget_utils.dart';
@@ -11,7 +13,17 @@ import 'sponsors_loader.dart';
 
 const _afdianUrl = 'https://ifdian.net/a/cyril/plan';
 const _kofiUrl = 'https://ko-fi.com/cyrilpeng';
-const _websiteUrl = 'https://cyrilpeng.github.io/Venera-Next/sponsors/';
+
+String get _websiteUrl {
+  final language = appLanguage;
+  final path = switch (language) {
+    // The unqualified site root can redirect to a previous browser choice.
+    AppLanguage.simplifiedChinese => 'sponsors/?lang=zh-Hans',
+    AppLanguage.traditionalChinese => 'zh-hant/sponsors/',
+    _ => '${language.locale.languageCode}/sponsors/',
+  };
+  return 'https://cyrilpeng.github.io/Venera-Next/$path';
+}
 
 class SponsorsPage extends StatefulWidget {
   const SponsorsPage({super.key, this.loader});
