@@ -228,7 +228,8 @@ jobs:
     env:
       RELEASE_CERT_SHA256: ${{ vars.SIGNPATH_RELEASE_CERT_SHA256 }}
       WINDOWS_SIGNING: >-
-        ${{ github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') && !contains(github.ref_name, '-') && github.repository == 'CyrilPeng/Venera-Next' && 'release'
+        ${{ github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') && github.ref != 'refs/tags/v1.21.0'
+        && !contains(github.ref_name, '-') && github.repository == 'CyrilPeng/Venera-Next' && 'release'
         || github.event_name == 'workflow_dispatch' && inputs.signpath_test && 'test' || 'off' }}
       GIT_CONFIG_COUNT: '1'
       GIT_CONFIG_KEY_0: core.longpaths
@@ -348,7 +349,16 @@ jobs:
               throw '待安装的程序与 SignPath 返回的安装器不一致。'
             }
           }
-          if ($env:WINDOWS_SIGNING -eq 'test') {
+          $version = (Get-Content -Raw release.json | ConvertFrom-Json).version
+          if ($env:WINDOWS_SIGNING -eq 'off' -and $version -eq '1.21.0') {
+            foreach ($file in $parameters.ExpectedApp, $parameters.Installer) {
+              if ((Get-AuthenticodeSignature -LiteralPath $file).Status -ne 'NotSigned') {
+                throw "v1.21.0 应使用未签名的 Windows 文件：$file"
+              }
+            }
+            Write-Output 'PASS: v1.21.0 app and installer are unsigned.'
+            $parameters.UpgradeFromUnsigned = $true
+          } elseif ($env:WINDOWS_SIGNING -eq 'test') {
             $parameters.UpgradeFromUnsigned = $true
           }
           ./.github/scripts/test_windows_startup.ps1 @parameters

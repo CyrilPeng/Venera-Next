@@ -105,6 +105,8 @@ ctest --test-dir build/windows/startup_tests -C Debug --output-on-failure
 
 The project has been accepted into the SignPath Foundation program. A self-signed test build is not a trusted public release. See the [code signing policy](https://cyrilpeng.github.io/Venera-Next/en/code-signing/).
 
+For `v1.21.0` only, the Windows app and installer remain unsigned while the production certificate is pending. The workflow verifies both files are unsigned and tests upgrading from v1.20.2. Subsequent stable tags still require production signing.
+
 The repository owner must also install the [SignPath GitHub App](https://github.com/apps/signpath) for `CyrilPeng/Venera-Next` only. If the connector reports `Failed to retrieve GitHub App token`, check the installation, suspension status and repository selection before considering any CI token changes.
 
 - Link the GitHub.com build system and this repository to the SignPath project `Venera-Next`. Store the CI builds token in the Actions secret `SIGNPATH_API_TOKEN`. Use the [two ZIP configurations](windows.zh.md#signpath) for `windows-app` (VeneraNext.exe) and `windows-installer` (VeneraNext-installer.exe). Each request uploads one executable, never the bundled libraries.
