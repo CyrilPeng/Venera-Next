@@ -412,6 +412,8 @@ VeneraNext 免费开源，靠自愿赞助维持更新。
 
 感谢 [Venera](https://github.com/venera-app/venera) 提供的阅读器与扩展基础，以及 [EhTagTranslation](https://github.com/EhTagTranslation/Database) 的中文标签翻译数据。也感谢所有贡献者与赞助者。
 
+感谢 [SignPath Foundation](https://signpath.org/) 为开源项目提供免费的 Windows 代码签名证书。
+
 感谢 [LINUX DO](https://linux.do/) 社区的交流与支持。
 
 <a id="许可"></a>

@@ -413,6 +413,8 @@ VeneraNext は無料のオープンソースプロジェクトで、皆さまか
 
 リーダーと拡張の基盤を提供した [Venera](https://github.com/venera-app/venera)、中国語のタグ翻訳を提供した [EhTagTranslation](https://github.com/EhTagTranslation/Database) に感謝します。また、すべての貢献者とスポンサーの皆さまに感謝します。
 
+[SignPath Foundation](https://signpath.org/) がオープンソースプロジェクトに無料の Windows コード署名証明書を提供していることにも感謝します。
+
 交流とご支援をいただいた [LINUX DO](https://linux.do/) コミュニティにも感謝します。
 
 <a id="license"></a>

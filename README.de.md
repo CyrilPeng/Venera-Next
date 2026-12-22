@@ -413,6 +413,8 @@ VeneraNext ist kostenlos und quelloffen. Freiwillige Spenden unterstützen die w
 
 Vielen Dank an [Venera](https://github.com/venera-app/venera) für die Reader- und Erweiterungsgrundlage und an [EhTagTranslation](https://github.com/EhTagTranslation/Database) für die chinesischen Tagübersetzungen. Vielen Dank auch an alle Mitwirkenden und Sponsoren.
 
+Danke an die [SignPath Foundation](https://signpath.org/) für die kostenlosen Windows-Code-Signing-Zertifikate für Open-Source-Projekte.
+
 Danke an die [LINUX DO](https://linux.do/)-Community für den Austausch und die Unterstützung.
 
 <a id="license"></a>
