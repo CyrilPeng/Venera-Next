@@ -143,7 +143,8 @@ class ComicImageState extends State<ComicImage>
   Object? _lastException;
   ImageStreamCompleterHandle? _completerHandle;
 
-  AutoReadingImageState get autoReadingImageState => _lastException != null
+  AutoReadingImageState get autoReadingImageState =>
+      _lastException != null && !awaitingRetry
       ? AutoReadingImageState.failed
       : _imageInfo != null && _frameNumber != null
       ? AutoReadingImageState.ready
@@ -254,7 +255,7 @@ class ComicImageState extends State<ComicImage>
     }
     final previous = _imageStream?.key;
     _resolveImage();
-    if (_imageStream?.key == previous) imageFailed();
+    if (_imageStream?.key == previous) imageFailed(_lastException!);
   }
 
   ImageStreamListener _getListener({bool recreateListener = false}) {
@@ -270,7 +271,7 @@ class ComicImageState extends State<ComicImage>
           setState(() {
             _lastException = error;
           });
-          imageFailed();
+          imageFailed(error);
           if (wasLoading) widget.onLoadSettled?.call();
         },
       );
@@ -415,7 +416,7 @@ class ComicImageState extends State<ComicImage>
               children: [
                 Expanded(
                   child: Center(
-                    child: Text(_lastException.toString(), maxLines: 3),
+                    child: Text(retryMessage(_lastException!), maxLines: 3),
                   ),
                 ),
                 const SizedBox(height: 4),

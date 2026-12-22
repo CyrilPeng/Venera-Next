@@ -25,6 +25,7 @@ class ReaderImageProvider extends BaseImageProvider<ReaderImageProvider> {
     this.eid,
     this.page, {
     this.enableResize = false,
+    this.retryLoadErrors = true,
     this.diagnostics,
     this.decodePixelBudget,
   }) : assert(decodePixelBudget == null || decodePixelBudget > 0);
@@ -41,6 +42,8 @@ class ReaderImageProvider extends BaseImageProvider<ReaderImageProvider> {
 
   @override
   final bool enableResize;
+  @override
+  final bool retryLoadErrors;
   final int? decodePixelBudget;
 
   @override

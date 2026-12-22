@@ -3,6 +3,8 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:venera_next/foundation/translations.dart';
 
+import 'image_retry_policy.dart';
+
 /// One queue per open reader. Only mounted display pages participate; this
 /// never drives chapter navigation, downloads, or speculative prefetch.
 class ReaderImageRetries extends ValueNotifier<int> {
@@ -28,6 +30,9 @@ class ReaderImageRetries extends ValueNotifier<int> {
   }
 
   void retryAll() {
+    for (final page in _failed) {
+      page._resetBackoff();
+    }
     _queued.addAll(_failed);
     _schedule();
   }
@@ -61,6 +66,9 @@ class ReaderImageRetries extends ValueNotifier<int> {
   @override
   void dispose() {
     _disposed = true;
+    for (final page in _failed) {
+      page._resetBackoff();
+    }
     _failed.clear();
     _queued.clear();
     _running.clear();
@@ -85,6 +93,14 @@ class ReaderImageRetryScope extends InheritedWidget {
 mixin ReaderImageRetry<T extends StatefulWidget> on State<T> {
   ReaderImageRetries? _retries;
   bool _failed = false;
+  Timer? _retryTimer;
+  int _attempts = 0;
+
+  bool get awaitingRetry => _retryTimer != null;
+
+  String retryMessage(Object error) => awaitingRetry
+      ? 'Image failed to load. Retrying automatically.'.tl
+      : error.toString();
 
   bool get visibleInReader {
     if (!mounted) return false;
@@ -111,18 +127,39 @@ mixin ReaderImageRetry<T extends StatefulWidget> on State<T> {
     if (_failed) retries?._failedAgain(this);
   }
 
-  void imageFailed() {
+  void imageFailed(Object error) {
+    // Gallery error builders may rebuild repeatedly for the same failed stream.
+    if (_failed) return;
     _failed = true;
     _retries?._failedAgain(this);
+    final delay = readerImageRetryDelay(error, _attempts);
+    if (delay == null) return;
+    _retryTimer = Timer(delay, () {
+      if (!mounted || !_failed) return;
+      _attempts++;
+      _enqueueRetry();
+    });
+  }
+
+  void _resetBackoff() {
+    _retryTimer?.cancel();
+    _retryTimer = null;
+    _attempts = 0;
   }
 
   void imageResolved() {
+    _resetBackoff();
     _failed = false;
     _retries?._remove(this);
   }
 
   void requestImageRetry() {
     if (!mounted || !_failed) return;
+    _resetBackoff();
+    _enqueueRetry();
+  }
+
+  void _enqueueRetry() {
     final retries = _retries;
     if (retries == null) {
       _startRetry();
@@ -132,6 +169,7 @@ mixin ReaderImageRetry<T extends StatefulWidget> on State<T> {
   }
 
   void _startRetry() {
+    _retryTimer = null;
     _failed = false;
     retryImage();
   }
@@ -140,6 +178,7 @@ mixin ReaderImageRetry<T extends StatefulWidget> on State<T> {
 
   @override
   void dispose() {
+    _resetBackoff();
     _retries?._remove(this);
     super.dispose();
   }

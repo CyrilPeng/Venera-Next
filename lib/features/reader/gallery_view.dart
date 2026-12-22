@@ -61,7 +61,11 @@ class GalleryModeState extends State<ReaderGalleryView>
         ReaderImageViewController,
         AutoReadingViewport,
         AutoReadingImageViewport {
-  late var _imageDownloads = ReaderImageDownloads(work: widget.imageWork);
+  // Reserve two slots for nearby decoded pages and one for distant downloads.
+  late var _imageDownloads = ReaderImageDownloads(
+    work: widget.imageWork,
+    maximumConcurrent: 1,
+  );
   late var _imagePrecache = ReaderImagePrecache(
     work: widget.imageWork,
     maximumConcurrent: 2,
@@ -103,6 +107,7 @@ class GalleryModeState extends State<ReaderGalleryView>
     data.comicId,
     data.chapterId,
     page,
+    retryLoadErrors: false,
     diagnostics: widget.imageWork.diagnostics,
     decodePixelBudget: data.decodePixelBudget,
   );
@@ -158,7 +163,10 @@ class GalleryModeState extends State<ReaderGalleryView>
       _bindPrecacheResume();
       unawaited(_imageDownloads.dispose());
       unawaited(_imagePrecache.dispose());
-      _imageDownloads = ReaderImageDownloads(work: widget.imageWork);
+      _imageDownloads = ReaderImageDownloads(
+        work: widget.imageWork,
+        maximumConcurrent: 1,
+      );
       _imagePrecache = ReaderImagePrecache(
         work: widget.imageWork,
         maximumConcurrent: 2,
@@ -381,25 +389,16 @@ class GalleryModeState extends State<ReaderGalleryView>
       addPage(adjacent, decoded);
     }
     _imagePrecache.replace(decoded, configuration, retain: retained);
+    final ahead = <ReaderImageProvider>[];
     for (var distance = 2; distance <= preCacheCount; distance++) {
-      _downloadPage(startPage + _precacheDirection * distance);
+      addPage(startPage + _precacheDirection * distance, ahead);
     }
-  }
-
-  void _downloadPage(int page) {
-    if (page < 1 || page > totalPages || isChapterCommentsPage(page)) return;
-    var (startIndex, endIndex) = getPageImagesRange(page);
-    for (int i = startIndex; i < endIndex; i++) {
-      final key = data.images[i];
-      if (!key.startsWith('file://')) {
-        _imageDownloads.preload(
-          key,
-          data.sourceKey,
-          data.comicId,
-          data.chapterId,
-        );
-      }
-    }
+    ReaderDownloadKey address(ReaderImageProvider image) =>
+        (image.imageKey, image.sourceKey, image.cid, image.eid);
+    _imageDownloads.replace(
+      ahead.map(address),
+      retain: {...retained.map(address), ...decoded.map(address)},
+    );
   }
 
   @override
@@ -553,7 +552,12 @@ class GalleryModeState extends State<ReaderGalleryView>
             fit: BoxFit.contain,
             loadingBuilder: _buildLoading,
             errorBuilder: (_, error, stack, retry) {
-              photoPage.imageFailed();
+              photoPage.imageFailed(error);
+              if (photoPage.awaitingRetry &&
+                  identical(originalContent, data.content) &&
+                  identical(originalWork, widget.imageWork)) {
+                _singleImageStates[index] = AutoReadingImageState.loading;
+              }
               return Center(
                 child: SingleChildScrollView(
                   child: Listener(
@@ -561,7 +565,7 @@ class GalleryModeState extends State<ReaderGalleryView>
                         ReaderTapScope.maybeOf(context)?.ignoreNextTap(),
                     child: NetworkError(
                       withAppbar: false,
-                      message: error.toString(),
+                      message: photoPage.retryMessage(error),
                       retry: photoPage.requestImageRetry,
                     ),
                   ),
