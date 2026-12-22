@@ -9,6 +9,8 @@ import 'package:venera_next/foundation/image_provider/reader_image.dart';
 
 import 'package:venera_next/foundation/image_work.dart';
 
+import 'image_retry_policy.dart';
+
 /// Decoded prefetch listeners, including queued work and native cleanup.
 class ReaderImagePrecache {
   ReaderImagePrecache({required ImageWork work, this.maximumConcurrent = 1})
@@ -27,6 +29,9 @@ class ReaderImagePrecache {
   final _pending = <ReaderImageProvider, _ReaderPrecacheEntry>{};
   final _active = <_ReaderPrecacheEntry>{};
   final _failed = <ReaderImageProvider>{};
+  // Keep expired timers as the one-retry budget for the current window.
+  final _backoff = <ReaderImageProvider, Timer>{};
+  Set<ReaderImageProvider> _retained = const {};
   List<ReaderImageProvider> _wanted = const [];
   ImageConfiguration _configuration = ImageConfiguration.empty;
   bool _pumping = false;
@@ -41,15 +46,26 @@ class ReaderImagePrecache {
   }) {
     if (_disposal != null) return;
     final wanted = providers.toSet().toList();
-    if (!listEquals(wanted, _wanted) || configuration != _configuration) {
-      _failed.clear();
+    _retained = retain.toSet();
+    final changed =
+        !listEquals(wanted, _wanted) || configuration != _configuration;
+    // A changed direction is a fresh demand. Preserve a running cooldown
+    // across reordering, but never carry it into a displayed page.
+    for (final image in _backoff.keys.toList()) {
+      if (!wanted.contains(image) ||
+          _retained.contains(image) ||
+          configuration != _configuration) {
+        _backoff.remove(image)!.cancel();
+      }
+    }
+    if (changed) {
+      _failed.removeWhere((image) => !_backoff.containsKey(image));
     }
     _wanted = wanted;
     _configuration = configuration;
-    final retained = retain.toSet();
     for (final entry in _pending.values.toList()) {
       if (!wanted.contains(entry.provider) &&
-          !(_active.contains(entry) && retained.contains(entry.provider))) {
+          !(_active.contains(entry) && _retained.contains(entry.provider))) {
         entry.task.cancel();
       }
     }
@@ -81,6 +97,15 @@ class ReaderImagePrecache {
           entry?._received == false &&
           _wanted.contains(provider)) {
         _failed.add(provider);
+        final delay = entry?._retryDelay;
+        if (delay != null &&
+            !_retained.contains(provider) &&
+            !_backoff.containsKey(provider)) {
+          _backoff[provider] = Timer(delay, () {
+            _failed.remove(provider);
+            _startNext();
+          });
+        }
       }
       _startNext();
     });
@@ -124,6 +149,10 @@ class ReaderImagePrecache {
     _disposal = completion.future;
     _wanted = const [];
     _failed.clear();
+    for (final timer in _backoff.values) {
+      timer.cancel();
+    }
+    _backoff.clear();
     for (final entry in pending) {
       entry.task.cancel();
     }
@@ -152,6 +181,7 @@ class _ReaderPrecacheEntry {
   bool _initializing = false;
   bool _released = false;
   bool _received = false;
+  Duration? _retryDelay;
 
   void _record(Object error, StackTrace stack) {
     if (BaseImageProvider.isCancellation(error) || !_reported.add(error)) {
@@ -187,6 +217,8 @@ class _ReaderPrecacheEntry {
         onError: (Object error, StackTrace? stack) {
           if (task.isCancelled || BaseImageProvider.isCleanupFailure(error)) {
             _record(error, stack ?? StackTrace.current);
+          } else {
+            _retryDelay = readerImageRetryDelay(error, 0, preload: true);
           }
           release();
         },

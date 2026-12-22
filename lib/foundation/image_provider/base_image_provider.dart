@@ -275,15 +275,18 @@ abstract class BaseImageProvider<T extends BaseImageProvider<T>>
             attempt.isCancelled) {
           rethrow;
         }
-        if (error is _EmptyImageDataException) rethrow;
+        if (error is _EmptyImageDataException || !retryLoadErrors) rethrow;
         if (error is FileSystemException && !retryFileSystemErrors) rethrow;
-        if (error.toString().contains('Invalid Status Code: 404') ||
+        final status = error is DioException
+            ? error.response?.statusCode
+            : null;
+        if (status == 403 ||
+            status == 404 ||
+            error.toString().contains('Invalid Status Code: 404') ||
             error.toString().contains('Invalid Status Code: 403')) {
           rethrow;
         }
-        if (error.toString().contains('handshake') && retryTime < 5) {
-          retryTime = 5;
-        }
+        if (error.toString().contains('handshake')) rethrow;
         retryTime <<= 1;
         if (retryTime > (1 << 3)) rethrow;
         await _waitForRetryDelay(
@@ -354,6 +357,9 @@ abstract class BaseImageProvider<T extends BaseImageProvider<T>>
   }
 
   bool get enableResize => false;
+
+  /// A reader page owns its backoff so it can offer an immediate manual retry.
+  bool get retryLoadErrors => true;
 
   bool get retryFileSystemErrors => true;
 }
