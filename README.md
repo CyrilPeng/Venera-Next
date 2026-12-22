@@ -410,19 +410,15 @@ VeneraNext 免费开源，靠自愿赞助维持更新。
 <a id="致谢"></a>
 ## 12. 致谢
 
-### 开源项目
+感谢参与开发、翻译和测试的贡献者，也感谢每一位提供反馈或自愿赞助项目的用户。
 
-感谢 [Venera](https://github.com/venera-app/venera) 提供阅读器与扩展基础，以及 [EhTagTranslation](https://github.com/EhTagTranslation/Database) 提供中文标签翻译数据。
+| 项目或组织 | 提供的帮助 |
+|---|---|
+| [Venera](https://github.com/venera-app/venera) | 阅读器和漫画源扩展的基础 |
+| [EhTagTranslation](https://github.com/EhTagTranslation/Database) | 中文标签翻译数据 |
+| [SignPath Foundation](https://signpath.org/) | 为开源项目免费提供 Windows 代码签名证书 |
+| [LINUX DO](https://linux.do/) | 社区交流与使用反馈 |
 
-### 签名与社区
-
-感谢 [SignPath Foundation](https://signpath.org/) 为开源项目提供免费的 Windows 代码签名证书。
-
-感谢 [LINUX DO](https://linux.do/) 社区的交流与支持。
-
-### 贡献者与赞助者
-
-感谢所有贡献者与赞助者。
 <a id="许可"></a>
 ## 13. 许可
 

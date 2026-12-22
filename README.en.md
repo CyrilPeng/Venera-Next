@@ -57,7 +57,7 @@
 > [!WARNING]
 > **`veneranext.click` has no affiliation with VeneraNext. Do not download the app from that site or any other unverified source.**
 >
-> The project's only official website is [cyrilpeng.github.io/Venera-Next/](https://cyrilpeng.github.io/Venera-Next/), hosted on GitHub Pages. Download official builds from [GitHub Releases](https://github.com/CyrilPeng/Venera-Next/releases/latest).
+> The project's only official website is [cyrilpeng.github.io/Venera-Next/](https://cyrilpeng.github.io/Venera-Next/en/), hosted on GitHub Pages. Download official builds from [GitHub Releases](https://github.com/CyrilPeng/Venera-Next/releases/latest).
 
 This fork focuses on fewer interruptions and more reading: Waterfall mode scrolls across chapters without leaving the reader, long-pressing Favorite skips the folder picker, and nighttime and E-Ink devices get their own reading adjustments. Local import, offline downloads, reading statistics, and multi-device sync make finding comics, reading them, and following ongoing series easier.
 
@@ -65,7 +65,7 @@ The app supports Venera-compatible JavaScript extensions, local reading, search,
 
 The interface supports Simplified Chinese, Traditional Chinese, English, German, Japanese and Korean. Choose a language in **Settings → App → Language**.
 
-**Quick links:** [Project homepage](https://cyrilpeng.github.io/Venera-Next/) · [Install](#download-and-installation) · [Usage](#usage-guide) · [Write a source](doc/api/comic_source.en.md) · [JavaScript API](doc/api/js.en.md) · [Changelog](CHANGELOG.md)
+**Quick links:** [Project homepage](https://cyrilpeng.github.io/Venera-Next/en/) · [Install](#download-and-installation) · [Usage](#usage-guide) · [Write a source](doc/api/comic_source.en.md) · [JavaScript API](doc/api/js.en.md) · [Changelog](CHANGELOG.md)
 
 > [!IMPORTANT]
 > This repository maintains the reader and extension runtime. It does not provide, bundle, host, or recommend comic sources. Users must configure legal extensions themselves; content and availability depend on the corresponding extension and service.
@@ -404,26 +404,22 @@ Network reading uses extensions compatible with the JavaScript API. Users are re
 
 VeneraNext is free and open source, and voluntary donations support ongoing maintenance.
 
-[Individual and collective thanks](https://cyrilpeng.github.io/Venera-Next/sponsors/) · [Acknowledgement policy](SPONSORS.md) (in Chinese)
+[Individual and collective thanks](https://cyrilpeng.github.io/Venera-Next/en/sponsors/) · [Acknowledgement policy](SPONSORS.md) (in Chinese)
 
 ---
 
 <a id="acknowledgements"></a>
 ## 12. Acknowledgements
 
-### Open-source projects
+Thank you to everyone who contributes code, translates the app, tests builds, shares feedback or sponsors the project.
 
-Thanks to [Venera](https://github.com/venera-app/venera) for the reader and extension foundation, and [EhTagTranslation](https://github.com/EhTagTranslation/Database) for Chinese tag translations.
+| Project or organization | Contribution |
+|---|---|
+| [Venera](https://github.com/venera-app/venera) | The foundation for the reader and comic source extensions |
+| [EhTagTranslation](https://github.com/EhTagTranslation/Database) | Chinese tag translations |
+| [SignPath Foundation](https://signpath.org/) | Free Windows code signing certificates for open source projects |
+| [LINUX DO](https://linux.do/) | Community discussions and user feedback |
 
-### Signing and community
-
-Thanks to the [SignPath Foundation](https://signpath.org/) for providing free Windows code-signing certificates to open-source projects.
-
-Thanks to the [LINUX DO](https://linux.do/) community for the discussions and support.
-
-### Contributors and sponsors
-
-Thanks to all contributors and sponsors.
 <a id="license"></a>
 ## 13. License
 

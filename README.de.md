@@ -57,7 +57,7 @@
 > [!WARNING]
 > **`veneranext.click` hat keine Verbindung zum Projekt VeneraNext. Lade die App weder von dieser Website noch aus anderen ungeprüften Quellen herunter.**
 >
-> Die einzige offizielle Projektwebsite ist [cyrilpeng.github.io/Venera-Next/](https://cyrilpeng.github.io/Venera-Next/) auf GitHub Pages. Offizielle Installationspakete findest du unter [GitHub Releases](https://github.com/CyrilPeng/Venera-Next/releases/latest).
+> Die einzige offizielle Projektwebsite ist [cyrilpeng.github.io/Venera-Next/](https://cyrilpeng.github.io/Venera-Next/de/) auf GitHub Pages. Offizielle Installationspakete findest du unter [GitHub Releases](https://github.com/CyrilPeng/Venera-Next/releases/latest).
 
 Dieser Fork macht das Lesen flüssiger: Im Wasserfallmodus geht es ohne Verlassen des Lesefensters über Kapitelgrenzen hinweg weiter. Langes Drücken auf Favorisieren überspringt die Ordnerauswahl; für nächtliches Lesen und E-Ink-Geräte gibt es eigene Anpassungen. Lokaler Import, Offline-Downloads, Lesestatistiken und geräteübergreifende Synchronisation erleichtern das Finden und Lesen von Comics sowie das Verfolgen laufender Serien.
 
@@ -65,7 +65,7 @@ Die App unterstützt Venera-kompatible JavaScript-Erweiterungen, lokales Lesen, 
 
 Die App-Oberfläche unterstützt vereinfachtes und traditionelles Chinesisch, Englisch, Deutsch, Japanisch und Koreanisch. Die Auswahl steht unter **Einstellungen → App → Sprache**.
 
-**Direktzugriff:** [Projektwebsite](https://cyrilpeng.github.io/Venera-Next/) · [Installation](#download-and-installation) · [Bedienung](#usage-guide) · [Eine Quelle schreiben](doc/api/comic_source.en.md) · [JavaScript-API](doc/api/js.en.md) · [Änderungsprotokoll](CHANGELOG.md)
+**Direktzugriff:** [Projektwebsite](https://cyrilpeng.github.io/Venera-Next/de/) · [Installation](#download-and-installation) · [Bedienung](#usage-guide) · [Eine Quelle schreiben](doc/api/comic_source.en.md) · [JavaScript-API](doc/api/js.en.md) · [Änderungsprotokoll](CHANGELOG.md)
 
 > [!IMPORTANT]
 > Dieses Repository pflegt den Reader und die Erweiterungslaufzeit. Es stellt keine Comic-Quellen bereit, bündelt oder hostet sie nicht und empfiehlt sie auch nicht. Rechtmäßig nutzbare Erweiterungen müssen selbst eingerichtet werden; Inhalte und Verfügbarkeit hängen von der jeweiligen Erweiterung und ihrem Dienst ab.
@@ -404,26 +404,22 @@ Online-Lesen nutzt Erweiterungen, die mit der JavaScript-API kompatibel sind. Be
 
 VeneraNext ist kostenlos und quelloffen. Freiwillige Spenden unterstützen die weitere Pflege.
 
-[Individueller und gemeinsamer Dank](https://cyrilpeng.github.io/Venera-Next/sponsors/) · [Regeln zur Würdigung](SPONSORS.md) (auf Chinesisch)
+[Individueller und gemeinsamer Dank](https://cyrilpeng.github.io/Venera-Next/de/sponsors/) · [Regeln zur Würdigung](SPONSORS.md) (auf Chinesisch)
 
 ---
 
 <a id="acknowledgements"></a>
 ## 12. Danksagung
 
-### Open-Source-Projekte
+Vielen Dank an alle, die zur Entwicklung und Übersetzung beitragen, die App testen, Rückmeldungen geben oder das Projekt finanziell unterstützen.
 
-Vielen Dank an [Venera](https://github.com/venera-app/venera) für die Reader- und Erweiterungsgrundlage und an [EhTagTranslation](https://github.com/EhTagTranslation/Database) für die chinesischen Tagübersetzungen.
+| Projekt oder Organisation | Beitrag |
+|---|---|
+| [Venera](https://github.com/venera-app/venera) | Grundlage für den Reader und die Erweiterungen für Comic-Quellen |
+| [EhTagTranslation](https://github.com/EhTagTranslation/Database) | Chinesische Übersetzungen der Tags |
+| [SignPath Foundation](https://signpath.org/) | Kostenlose Zertifikate zur Windows-Codesignatur für Open-Source-Projekte |
+| [LINUX DO](https://linux.do/) | Austausch in der Community und Rückmeldungen zur App |
 
-### Signatur und Community
-
-Danke an die [SignPath Foundation](https://signpath.org/) für kostenlose Windows-Code-Signing-Zertifikate für Open-Source-Projekte.
-
-Danke an die [LINUX DO](https://linux.do/)-Community für den Austausch und die Unterstützung.
-
-### Mitwirkende und Sponsoren
-
-Vielen Dank an alle Mitwirkenden und Sponsoren.
 <a id="license"></a>
 ## 13. Lizenz
 

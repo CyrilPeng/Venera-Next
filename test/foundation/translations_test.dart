@@ -30,6 +30,17 @@ void main() {
     });
   });
 
+  test('bundled dictionaries do not copy whole English sentences', () {
+    final word = RegExp(r'[a-zA-Z]+');
+    for (final dictionary in AppTranslation.translations.entries) {
+      final untranslated = dictionary.value.entries.where(
+        (entry) =>
+            entry.key == entry.value && word.allMatches(entry.key).length >= 4,
+      );
+      expect(untranslated, isEmpty, reason: dictionary.key);
+    }
+  });
+
   test('switching languages translates overwrite confirmation and fallback', () {
     const confirmation =
         'Local changes will be overwritten by the downloaded backup. Continue?';
@@ -58,8 +69,10 @@ void main() {
     );
     for (final language in AppLanguage.values) {
       appdata.settings['language'] = language.preference;
-      expect('Page @page'.tlParams({'page': 12}), isNot(contains('@page')));
-      expect('Page @page'.tlParams({'page': 12}), contains('12'));
+      final page = 'Page @page'.tlParams({'page': 12});
+      expect(page, isNot(contains('@page')));
+      expect(page, contains('12'));
+      if (language == AppLanguage.korean) expect(page, '12페이지');
     }
   });
 

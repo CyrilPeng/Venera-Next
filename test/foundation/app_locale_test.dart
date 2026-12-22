@@ -227,6 +227,15 @@ void main() {
         expected: const Locale('ko', 'KR'),
       ),
       (
+        name: 'Korean regional variant wins before English',
+        system: [
+          const Locale('fr'),
+          const Locale('ko', 'US'),
+          const Locale('en'),
+        ],
+        expected: const Locale('ko', 'KR'),
+      ),
+      (
         name: 'first supported match wins after unsupported language',
         system: [
           const Locale('fr', 'FR'),
@@ -261,16 +270,13 @@ void main() {
       );
     });
 
-    test(
-      'explicit German and Japanese override a different system language',
-      () {
-        for (final language in [AppLanguage.german, AppLanguage.japanese]) {
-          expect(
-            resolveAppLanguage(language.preference, const [Locale('zh', 'CN')]),
-            language,
-          );
-        }
-      },
-    );
+    test('explicit language overrides a different system language', () {
+      for (final language in AppLanguage.values) {
+        final system = language == AppLanguage.simplifiedChinese
+            ? const Locale('ko', 'KR')
+            : const Locale('zh', 'CN');
+        expect(resolveAppLanguage(language.preference, [system]), language);
+      }
+    });
   });
 }
