@@ -7,6 +7,7 @@ import 'package:venera_next/foundation/image_provider/cached_image.dart';
 import 'package:venera_next/foundation/translations.dart';
 
 import 'comment_link.dart';
+import 'inline_spoiler_paragraph.dart';
 
 /// Renders the source's ordered blocks without interpreting text as markup.
 class StructuredCommentContent extends StatefulWidget {
@@ -32,6 +33,9 @@ class StructuredCommentContent extends StatefulWidget {
 class _StructuredCommentContentState extends State<StructuredCommentContent> {
   final _links = <CommentTextBlock, TapGestureRecognizer>{};
   final _images = <CommentImageBlock, ImageProvider<Object>>{};
+  final _inlineSpoilers =
+      Map<CommentSpoilerBlock, TapGestureRecognizer>.identity();
+  final _revealedSpoilers = Set<CommentSpoilerBlock>.identity();
   int _generation = 0;
 
   void _releaseLinks() {
@@ -40,6 +44,11 @@ class _StructuredCommentContentState extends State<StructuredCommentContent> {
       recognizer.dispose();
     }
     _links.clear();
+    for (final recognizer in _inlineSpoilers.values) {
+      recognizer.dispose();
+    }
+    _inlineSpoilers.clear();
+    _revealedSpoilers.clear();
     _images.clear();
   }
 
@@ -69,6 +78,18 @@ class _StructuredCommentContentState extends State<StructuredCommentContent> {
               block.link!,
               isActive: () => mounted && generation == _generation,
             );
+          };
+      });
+
+  TapGestureRecognizer _inlineSpoiler(CommentSpoilerBlock block) =>
+      _inlineSpoilers.putIfAbsent(block, () {
+        final generation = _generation;
+        return TapGestureRecognizer()
+          ..onTap = () {
+            if (!mounted || generation != _generation) return;
+            setState(() {
+              _revealedSpoilers.add(block);
+            });
           };
       });
 
@@ -189,24 +210,52 @@ class _StructuredCommentContentState extends State<StructuredCommentContent> {
   @override
   Widget build(BuildContext context) {
     final parts = <Widget>[];
-    final spans = <InlineSpan>[];
+    var spans = <InlineSpan>[];
+    var hiddenRanges = <(int, int)>[];
+    var revealedRanges = <(int, int)>[];
+    // TextSelection offsets count UTF-16 code units, not semantics labels.
+    var offset = 0;
+
     void flush() {
       if (spans.isEmpty) return;
-      parts.add(
-        SelectableText.rich(
-          TextSpan(
-            style: DefaultTextStyle.of(context).style,
-            children: List<InlineSpan>.of(spans),
+      if (hiddenRanges.isEmpty && revealedRanges.isEmpty) {
+        parts.add(
+          SelectableText.rich(
+            TextSpan(
+              style: DefaultTextStyle.of(context).style,
+              children: spans,
+            ),
           ),
-        ),
-      );
-      spans.clear();
+        );
+      } else {
+        final rootSpan = TextSpan(
+          style: DefaultTextStyle.of(context).style,
+          children: spans,
+        );
+        final maskColor = Theme.of(context).colorScheme.onSurfaceVariant;
+        final isDark = Theme.of(context).brightness == Brightness.dark;
+        parts.add(
+          InlineSpoilerParagraph(
+            span: rootSpan,
+            plainText: rootSpan.toPlainText(includeSemanticsLabels: false),
+            hiddenRanges: List.unmodifiable(hiddenRanges),
+            revealedRanges: List.unmodifiable(revealedRanges),
+            maskColor: maskColor,
+            revealedColor: maskColor.withValues(alpha: isDark ? 0.28 : 0.18),
+          ),
+        );
+      }
+      spans = <InlineSpan>[];
+      hiddenRanges = <(int, int)>[];
+      revealedRanges = <(int, int)>[];
+      offset = 0;
     }
 
     for (var index = 0; index < widget.blocks.length; index++) {
       final block = widget.blocks[index];
       switch (block) {
         case CommentTextBlock():
+          offset += block.text.length;
           spans.add(
             TextSpan(
               text: block.text,
@@ -217,22 +266,51 @@ class _StructuredCommentContentState extends State<StructuredCommentContent> {
             ),
           );
         case CommentBreakBlock():
+          offset++;
           spans.add(const TextSpan(text: '\n'));
         case CommentImageBlock():
           flush();
           if (widget.showImages) parts.add(_image(block));
         case CommentSpoilerBlock():
-          flush();
-          parts.add(
-            _CommentSpoiler(
-              key: ValueKey((index, block)),
-              block: block,
-              showImages: widget.showImages,
-              imageProvider: widget.imageProvider,
-              spoilerLabel: widget.spoilerLabel,
-              expandedSpoilerLabel: widget.expandedSpoilerLabel,
-            ),
-          );
+          if (block.inlineText case final plainText?) {
+            final start = offset;
+            offset += plainText.length;
+
+            if (_revealedSpoilers.contains(block)) {
+              revealedRanges.add((start, offset));
+              spans.add(TextSpan(text: plainText));
+            } else {
+              hiddenRanges.add((start, offset));
+              final blockLabel = block.label?.trim();
+              final sourceLabel = widget.spoilerLabel?.trim();
+              final collapsedLabel =
+                  (blockLabel != null && blockLabel.isNotEmpty)
+                  ? blockLabel
+                  : (sourceLabel != null && sourceLabel.isNotEmpty)
+                  ? sourceLabel
+                  : 'Show spoiler'.tl;
+              spans.add(
+                TextSpan(
+                  text: plainText,
+                  semanticsLabel: collapsedLabel,
+                  mouseCursor: SystemMouseCursors.click,
+                  recognizer: _inlineSpoiler(block),
+                ),
+              );
+            }
+          } else {
+            flush();
+            parts.add(
+              _CommentSpoiler(
+                key: ValueKey((index, block)),
+                block: block,
+                showImages: widget.showImages,
+                imageProvider: widget.imageProvider,
+                spoilerLabel: widget.spoilerLabel,
+                expandedSpoilerLabel: widget.expandedSpoilerLabel,
+              ),
+            );
+          }
       }
     }
     flush();

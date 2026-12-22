@@ -301,7 +301,7 @@ new Comment({
 | `text` | 必填字符串 `text`，可选 `link`；文字原样显示，相邻文本片段连在一起，不自动解析 HTML 或链接。 |
 | `image` | 必填 `url`，可选 `alt`、`link`；图片在原位置单独展示。有 `link` 时打开目标链接，否则进入可关闭、可缩放的图片预览。 |
 | `break` | 插入换行，不需要其他字段。 |
-| `spoiler` | 必填内容块数组 `children`；默认折叠，用户主动展开后才渲染其中的文字和图片。 |
+| `spoiler` | 必填内容块数组 `children`；可选布尔 `inline`（默认 `false`）。默认按块级折叠，用户主动展开后才渲染其中的文字和图片；`inline: true` 且 `children` 为单行非空白纯文本时改为段落流内的行内遮罩（见下文）。 |
 
 源只决定内容、顺序和链接目标；App 统一字体、主题、间距、图片尺寸及交互。详情卡片预览继续省略图片，剧透仍默认折叠。用户的关键词屏蔽读取文本内容，包含剧透文字，不把图片 URL 当作评论文字。
 
@@ -344,6 +344,20 @@ new Comment({id: "comment-17", userName: "Reader", content: "评论正文",
 详情评论及其回复沿用 `sendComment`；章节评论及其回复沿用 `sendChapterComment(comicId, epId, content, replyTo, options)`。正文始终是用户输入的字符串。**仅在勾选选项时追加第五个参数 `{spoiler: true}`**，未勾选时仍只传原来的四个参数。成功发布后，独立重新读取评论应能读到站点保存的折叠状态；源需将其映射为 `spoiler` 内容块。App 不分析正文，也不替源判断剧透。
 
 `spoiler` 内容块可另附 `label` / `expandedLabel`，优先于源的 `collapsedLabel` / `expandedLabel`；仍未提供时使用默认文案。标签是纯文本，不解析 HTML，不能展开时提前暴露隐藏正文。源级别标签也用于详情页的紧凑评论预览。
+
+在一句话里只隐藏部分文字时，给对应的 `spoiler` 内容块设置 `inline: true`。例如：
+
+```js
+[
+  {type: "text", text: "最后出现的是"},
+  {type: "spoiler", inline: true, children: [{type: "text", text: "主角的老师"}]},
+  {type: "text", text: "。"},
+]
+```
+
+- `children` 可包含多个相邻的纯文本块。拼接后须为非空白的单段正文。自动折行不受影响；有链接、图片、硬换行或嵌套剧透时，仍按整块折叠。旧版客户端忽略 `inline` 并按整块折叠。
+- 用户可逐处点开。未揭开的文字在复制时以 `█` 代替，读屏只读展开提示。提示依次取内容块的 `label`、源的 `collapsedLabel`、应用默认文案。`expandedLabel` 仅用于块级折叠。关键词屏蔽仍检查原文。
+- `inline` 省略或为 `null` 时按 `false` 处理。其他非布尔值会导致本次读取失败。
 
 每条评论的 `actions` 最多 8 项，列表内 `id` 唯一并匹配 `^[a-zA-Z][a-zA-Z0-9_-]{0,39}$`。`label` 是非空纯文本，最多 120 个 JavaScript 字符；可选 `confirmation` 是非空确认提示，最多 512 字符。所有折叠文案最多 120 字符；内容块上的标签计入评论文本总长度预算。未知动作、越权或站点拒绝应由源抛错，App 不按菜单名称推断权限或破坏性。
 
