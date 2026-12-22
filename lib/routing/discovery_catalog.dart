@@ -68,12 +68,36 @@ List<DiscoveryItem> discoveryCatalog(DiscoverySection section) {
   return items.values.toList();
 }
 
-List<DiscoveryItem> enabledDiscoveryItems(DiscoverySection section) {
-  final catalog = {for (final item in discoveryCatalog(section)) item.id: item};
+List<T> _enabledItems<T>(DiscoverySection section, Map<String, T> catalog) {
   final configured = GlobalPreferenceStore(
     appdata.settings,
   ).read(section.preference);
   return [
     for (final id in (configured ?? const <String>[]).toSet()) ?catalog[id],
+  ];
+}
+
+List<DiscoveryItem> enabledDiscoveryItems(DiscoverySection section) =>
+    _enabledItems(section, {
+      for (final item in discoveryCatalog(section)) item.id: item,
+    });
+
+List<ComicSource> enabledSearchSources() => [
+  for (final item in enabledDiscoveryItems(DiscoverySection.search))
+    if (item.owner case final ComicSource source) source,
+];
+
+/// Reorder only enabled search slots. Disabled and non-search sources still
+/// need to be accessible here, without changing their installation order.
+List<ComicSource> orderedInstalledSources(List<ComicSource> installed) {
+  final ordered = _enabledItems(DiscoverySection.search, {
+    for (final source in installed)
+      if (source.searchPageData != null) source.key: source,
+  });
+  final enabled = ordered.toSet();
+  var index = 0;
+  return [
+    for (final source in installed)
+      enabled.contains(source) ? ordered[index++] : source,
   ];
 }

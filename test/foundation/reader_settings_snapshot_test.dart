@@ -6,6 +6,72 @@ import 'package:venera_next/foundation/comic_layout.dart';
 import 'package:venera_next/foundation/reader_settings.dart';
 
 void main() {
+  test(
+    'only an explicit comic preload overrides the source; device and global remain fallbacks',
+    () {
+      final settings = appdata.settings;
+      final previous =
+          jsonDecode(jsonEncode(appdata.toJson()['settings'])) as Map;
+      addTearDown(
+        () => previous.forEach((key, value) => settings[key] = value),
+      );
+      settings['deviceId'] = 'device';
+      settings['deviceSpecificSettings'] = {};
+      settings['comicSpecificSettings'] = {};
+      settings['sourcePreloadImageCounts'] = {
+        'bad': 'invalid',
+        'other': 7,
+        'local': 13,
+      };
+      settings['preloadImageCount'] = 4;
+      settings.setDeviceReaderSetting('preloadImageCount', 6);
+      settings.setEnabledDeviceSpecificSettings(true);
+      settings.setEnabledComicSpecificSettings('one', 'source', true);
+      settings.setReaderSetting(
+        'one',
+        'source',
+        'showPageNumberInReader',
+        false,
+      );
+      settings.setSourcePreloadCount('source', 20);
+      void count(String comic, String source, int expected) {
+        expect(
+          settings.readerSettings(comic, source).preloadImageCount,
+          expected,
+        );
+        expect(
+          settings.getReaderSetting(comic, source, 'preloadImageCount'),
+          expected,
+        );
+      }
+
+      count('one', 'source', 20);
+      count('two', 'source', 20);
+      count('one', 'other', 7);
+      count('one', 'bad', 6);
+      count('one', 'local', 6);
+      settings.setReaderSetting('one', 'source', 'preloadImageCount', 12);
+      count('one', 'source', 12);
+      count('two', 'source', 20);
+      settings.setEnabledComicSpecificSettings('one', 'source', false);
+      count('one', 'source', 20);
+      settings.setSourcePreloadCount('source', null);
+      count('one', 'source', 6);
+      settings.setEnabledDeviceSpecificSettings(false);
+      count('one', 'source', 4);
+      count('one', 'other', 7);
+      expect(settings['sourcePreloadImageCounts']['bad'], 'invalid');
+      expect(
+        ReaderSettings.resolve(
+          global: {},
+          sourcePreloadCount: 20,
+          tvLowMemory: true,
+        ).preloadImageCount,
+        1,
+      );
+    },
+  );
+
   test('chapter boundary hints default on and persist each enabled scope', () {
     expect(ReaderSettings.resolve(global: {}).showChapterDividers, isTrue);
     expect(

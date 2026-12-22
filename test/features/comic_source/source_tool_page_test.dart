@@ -33,6 +33,8 @@ class _ToolsSource extends Fake implements ComicSource {
   @override
   final key = 'tool_page_tests';
   @override
+  SearchPageData? get searchPageData => null;
+  @override
   final version = '1.0.0';
   @override
   final filePath = '';

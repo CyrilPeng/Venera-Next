@@ -46,6 +46,7 @@ LANGUAGES = {
     "en": ("en/", "English"),
     "de": ("de/", "Deutsch"),
     "ja": ("ja/", "日本語"),
+    "ko": ("ko/", "한국어"),
 }
 STATIC_SITE_FILES = {
     name: SITE_SOURCE / name
@@ -76,6 +77,7 @@ README_LABELS = {
     ROOT / "README.en.md": "Individual thanks",
     ROOT / "README.de.md": "Individueller Dank",
     ROOT / "README.ja.md": "個別の謝辞",
+    ROOT / "README.ko.md": "개별 감사",
 }
 
 README_START = "<!-- featured-sponsors:start -->"

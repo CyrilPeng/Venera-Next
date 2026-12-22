@@ -120,7 +120,7 @@ class ContinuousModeState extends State<ReaderContinuousView>
   var fingers = 0;
   bool disableScroll = false;
 
-  late List<bool> cached;
+  Object? _lastPreload;
 
   late var _waterfall = _createWaterfall();
 
@@ -444,7 +444,6 @@ class ContinuousModeState extends State<ReaderContinuousView>
     _photoPositionSubscription = photoViewController.outputStateStream.listen(
       (_) => _schedulePositionUpdate(),
     );
-    cached = List.filled(maxPage + 2, false);
     _initialCacheTimer = Timer(
       const Duration(milliseconds: 100),
       () => cacheImages(currentPage),
@@ -463,6 +462,7 @@ class ContinuousModeState extends State<ReaderContinuousView>
         oldWidget.data.crossChapter != data.crossChapter) {
       unawaited(_imageDownloads.dispose());
       _imageDownloads = ReaderImageDownloads(work: widget.imageWork);
+      _lastPreload = null;
       unawaited(_waterfall.dispose());
       _waterfall = _createWaterfall();
       _scrollController?.resetLayoutAnchor();
@@ -476,6 +476,7 @@ class ContinuousModeState extends State<ReaderContinuousView>
       oldWidget.onViewportChanged(this, false);
       widget.onViewportChanged(this, true);
     }
+    if (oldWidget.data.preloadCount != preCacheCount) _schedulePositionUpdate();
   }
 
   @override
@@ -660,7 +661,7 @@ class ContinuousModeState extends State<ReaderContinuousView>
       firstVisible = math.min(firstVisible, image.index);
       lastVisible = math.max(lastVisible, image.index);
     }
-    cacheImages(lastVisible);
+    cacheImages(lastVisible, firstVisible: firstVisible);
     if (crossChapter) {
       _ensureWaterfallImagesBefore(firstVisible);
       _ensureWaterfallImagesAfter(lastVisible);
@@ -857,33 +858,36 @@ class ContinuousModeState extends State<ReaderContinuousView>
     }
   }
 
-  void _predownload(WaterfallImageRef image) {
-    if (image.imageKey.startsWith('file://')) return;
-    _imageDownloads.preload(
+  void cacheImages(int current, {int? firstVisible}) {
+    if (_disposed || !mounted) return;
+    _initialCacheTimer?.cancel();
+    final window = (
+      firstVisible,
+      current,
+      preCacheCount,
+      currentChapter,
+      navigation.content,
+      _waterfall.revision,
+      _flowImageCount,
+    );
+    if (window == _lastPreload) return;
+    _lastPreload = window;
+    ReaderDownloadKey address(WaterfallImageRef image) => (
       image.imageKey,
       data.sourceKey,
       data.comicId,
       image.position.chapterId,
     );
-  }
-
-  void cacheImages(int current) {
-    if (!mounted) return;
-    for (int i = current + 1; i <= current + preCacheCount; i++) {
-      if (crossChapter) {
-        var imageRef = _imageRefAt(i);
-        if (imageRef == null) continue;
-        var segment = _segmentOfChapter(imageRef.position.chapter);
-        if (segment != null &&
-            !segment.cached.contains(imageRef.position.imageNumber)) {
-          _predownload(imageRef);
-          segment.cached.add(imageRef.position.imageNumber);
-        }
-      } else if (i <= maxPage && !cached[i]) {
-        _predownload(_imageRefAt(i)!);
-        cached[i] = true;
-      }
-    }
+    _imageDownloads.replace(
+      [
+        for (var i = current + 1; i <= current + preCacheCount; i++)
+          if (_imageRefAt(i) case final image?) address(image),
+      ],
+      retain: {
+        for (var i = firstVisible ?? current; i <= current; i++)
+          if (_imageRefAt(i) case final image?) address(image),
+      },
+    );
   }
 
   Widget _buildFlowEnd(BuildContext context) {
@@ -1087,6 +1091,7 @@ class ContinuousModeState extends State<ReaderContinuousView>
       imageRef.position.chapterId,
       imageRef.position.imageNumber,
       enableResize: true,
+      retryLoadErrors: false,
       diagnostics: widget.imageWork.diagnostics,
       decodePixelBudget: data.decodePixelBudget,
     );

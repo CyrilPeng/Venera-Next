@@ -60,6 +60,89 @@ Widget _host(Widget child, {ImageWork? work}) => MaterialApp(
 
 void main() {
   testWidgets(
+    'source preload edits persist by key, survive renaming and never change global settings',
+    (tester) async {
+      final root = _prepare();
+      appdata.settings['preloadImageCount'] = 4;
+      appdata.settings['sourcePreloadImageCounts'] = {'other': 9};
+      final changes = <String>[];
+      await tester.binding.setSurfaceSize(const Size(360, 9000));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      final toggle = find.byKey(const ValueKey('source-preload-toggle'));
+      final slider = find.byKey(const ValueKey('source-preload-count'));
+      Future<void> show(String source, String name) async {
+        await tester.pumpWidget(
+          _host(
+            ReaderSettings(
+              comicId: 'comic',
+              comicSource: source,
+              sourceName: name,
+              onChanged: changes.add,
+            ),
+          ),
+        );
+        await tester.pump();
+      }
+
+      await show('source', 'Demo');
+      expect(find.text('Customize preloading for Demo'), findsOneWidget);
+      expect(slider, findsNothing);
+      tester.widget<SwitchListTile>(toggle).onChanged!(true);
+      await _flush(tester, appdata.saveData(false));
+      expect(tester.widget<Slider>(slider).value, 4);
+      final move = tester.widget<Slider>(slider).onChanged!;
+      move(8);
+      move(20);
+      await _flush(tester, appdata.saveData(false));
+      expect(changes.last, 'preloadImageCount');
+      expect(
+        appdata.settings.readerSettings('another', 'source').preloadImageCount,
+        20,
+      );
+      expect(appdata.settings['preloadImageCount'], 4);
+      final saved = jsonDecode(
+        File('${root.path}/appdata.json').readAsStringSync(),
+      );
+      expect(saved['settings']['sourcePreloadImageCounts'], {
+        'source': 20,
+        'other': 9,
+      });
+      appdata.settings['sourcePreloadImageCounts'] = {};
+      await _flush(tester, appdata.loadDataForTesting(root.path));
+      expect(appdata.settings.sourcePreloadCount('source'), 20);
+      await show('other', 'Demo');
+      expect(tester.widget<Slider>(slider).value, 9);
+      await show('source', 'Renamed');
+      expect(tester.widget<Slider>(slider).value, 20);
+      final release = Completer<void>();
+      final exclusive = AppDataOperations.instance.run(() => release.future);
+      final previousCallbacks = changes.length;
+      tester.widget<Slider>(slider).onChanged!(16);
+      await show('other', 'Demo');
+      expect(tester.widget<Slider>(slider).value, 9);
+      release.complete();
+      await _flush(tester, Future.wait([exclusive, appdata.saveData(false)]));
+      expect(changes, hasLength(previousCallbacks));
+      expect(appdata.settings.sourcePreloadCount('other'), 9);
+      await show('source', 'Renamed');
+      expect(tester.widget<Slider>(slider).value, 16);
+      tester.widget<SwitchListTile>(toggle).onChanged!(false);
+      await _flush(tester, appdata.saveData(false));
+      expect(slider, findsNothing);
+      expect(
+        appdata.settings.readerSettings('another', 'source').preloadImageCount,
+        4,
+      );
+      expect(appdata.settings.sourcePreloadCount('other'), 9);
+      await show('local', 'Local');
+      expect(toggle, findsNothing);
+      await tester.pumpWidget(_host(const ReaderSettings()));
+      expect(toggle, findsNothing);
+      await tester.pumpWidget(const SizedBox.shrink());
+    },
+  );
+
+  testWidgets(
     'device scope saves and clears only this device while preserving global values',
     (tester) async {
       _prepare();

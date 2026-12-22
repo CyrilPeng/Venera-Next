@@ -13,7 +13,8 @@ import 'package:venera_next/foundation/image_provider/reader_image.dart';
 import 'package:venera_next/foundation/image_work.dart';
 
 class _Stream extends ImageStreamCompleter {
-  void failLoad() => reportError(exception: StateError('test image failure'));
+  void failLoad([Object? error]) =>
+      reportError(exception: error ?? StateError('test image failure'));
 
   void frame(int width, int height) {
     final recorder = ui.PictureRecorder();
@@ -245,6 +246,59 @@ void main() {
         await fixture.dispose(tester);
       }
     });
+  }
+
+  for (final (vertical, automatic) in [
+    (true, false),
+    (true, true),
+    (false, false),
+  ]) {
+    testWidgets(
+      'retry changes image extent without jumping: vertical=$vertical automatic=$automatic',
+      (tester) async {
+        final fixture = _Fixture(
+          initialPage: 3,
+          vertical: vertical,
+          crossChapter: vertical,
+          reverse: !vertical,
+        );
+        try {
+          await fixture.mount(tester);
+          final tile = fixture.image(1, 3);
+          final image =
+              tester.widget<ComicImage>(tile).image
+                  as ReaderDisplayImageProvider;
+          fixture.streams[(1, 3)]!.failLoad(
+            automatic ? TimeoutException('offline') : null,
+          );
+          await fixture.settle(tester);
+          final retry = _Stream();
+          PaintingBinding.instance.imageCache.putIfAbsent(
+            image.image,
+            () => retry,
+          );
+          final before = tester.getRect(tile);
+          if (automatic) {
+            await tester.pump(const Duration(seconds: 2));
+          } else {
+            await tester.tap(find.text('Retry'));
+          }
+          await fixture.settle(tester);
+          retry.frame(vertical ? 40 : 90, vertical ? 90 : 40);
+          await fixture.settle(tester);
+          final after = tester.getRect(tile);
+          expect(after.size, isNot(before.size));
+          expect(
+            vertical ? after.top : after.right,
+            closeTo(vertical ? before.top : before.right, 0.1),
+          );
+          expect(fixture.navigation.state.page, 3);
+          expect(find.text('Retry'), findsNothing);
+        } finally {
+          await fixture.dispose(tester);
+        }
+      },
+    );
   }
 
   testWidgets('a failed resume image does not prevent a new page selection', (

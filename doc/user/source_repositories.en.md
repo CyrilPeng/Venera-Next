@@ -29,6 +29,12 @@ After choosing **Install source**, you can immediately install another source, s
 - A source already being installed displays the same task in other repositories. If its repository is removed or its URL changes, reopen the catalog and start a new installation.
 - Link installs and file imports use the same task list. Successful installs save their origin and register their search and explore entries automatically.
 
+## Search and source order
+
+Open **Manage and sort → Search** from Comic Source or the search page. Long-press a handle to drag it, or tap it to move a source up or down. The search page, source picker in results, and aggregated search share this order. The installed list follows it for enabled search sources, leaving hidden sources and those without search in place. Hiding a search source does not uninstall it.
+
+When another search source is available, tap **Search across sources** next to the source name on a comic's details page. The title is used to search enabled sources. Edit the query to try another name, or select a source heading to see all its results. Opening a result from another source does not transfer favorites or reading progress.
+
 ## Origins and updates
 
 An installed source displays its origin. Click that label or choose **Manage source origin** to link a saved repository and select a matching entry.

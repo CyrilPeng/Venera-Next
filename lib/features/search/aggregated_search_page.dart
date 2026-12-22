@@ -1,5 +1,4 @@
-import 'package:venera_next/foundation/application_preferences.dart';
-import 'package:venera_next/foundation/global_preference_store.dart';
+import 'package:venera_next/routing/discovery_catalog.dart';
 import "package:flutter/material.dart";
 import 'package:shimmer_animation/shimmer_animation.dart';
 import "package:venera_next/components/appbar.dart";
@@ -8,11 +7,46 @@ import "package:venera_next/components/scroll.dart";
 import "package:venera_next/features/comic_widgets/comic_widgets.dart";
 import "package:venera_next/foundation/appdata.dart";
 import "package:venera_next/foundation/context.dart";
+import 'package:venera_next/foundation/log.dart';
 import "package:venera_next/features/comic_source/comic_source.dart";
 import "package:venera_next/foundation/translations.dart";
 import "package:venera_next/foundation/widget_utils.dart";
 
 import "search_result_page.dart";
+
+class CrossSourceSearchButton extends StatelessWidget {
+  const CrossSourceSearchButton({
+    super.key,
+    required this.title,
+    required this.sourceKey,
+  });
+
+  final String title;
+  final String sourceKey;
+
+  @override
+  Widget build(BuildContext context) {
+    final keyword = title.trim();
+    if (keyword.isEmpty) return const SizedBox.shrink();
+    return ListenableBuilder(
+      listenable: Listenable.merge([
+        appdata.settings,
+        ComicSourceManager.current,
+      ]),
+      builder: (context, _) {
+        if (!enabledSearchSources().any((source) => source.key != sourceKey)) {
+          return const SizedBox.shrink();
+        }
+        return TextButton.icon(
+          icon: const Icon(Icons.travel_explore, size: 18),
+          label: Text('Search across sources'.tl),
+          onPressed: () =>
+              context.to(() => AggregatedSearchPage(keyword: keyword)),
+        );
+      },
+    );
+  }
+}
 
 class AggregatedSearchPage extends StatefulWidget {
   const AggregatedSearchPage({super.key, required this.keyword});
@@ -24,7 +58,10 @@ class AggregatedSearchPage extends StatefulWidget {
 }
 
 class _AggregatedSearchPageState extends State<AggregatedSearchPage> {
-  late final List<ComicSource> sources;
+  final _changes = Listenable.merge([
+    appdata.settings,
+    ComicSourceManager.current,
+  ]);
 
   late final SearchBarController controller;
 
@@ -32,32 +69,19 @@ class _AggregatedSearchPageState extends State<AggregatedSearchPage> {
 
   @override
   void initState() {
-    var all = ComicSource.all()
-        .where((e) => e.searchPageData != null)
-        .map((e) => e.key)
-        .toList();
-    var settings =
-        GlobalPreferenceStore(
-          appdata.settings,
-        ).read(DiscoveryPreferences.searchSources) ??
-        const <String>[];
-    var sources = <String>[];
-    for (var source in settings) {
-      if (all.contains(source)) {
-        sources.add(source);
-      }
-    }
-    this.sources = sources.map((e) => ComicSource.find(e)!).toList();
-    _keyword = widget.keyword;
+    super.initState();
+    _keyword = widget.keyword.trim();
     controller = SearchBarController(
-      currentText: widget.keyword,
+      currentText: _keyword,
       onSearch: (text) {
+        final query = text.trim();
+        if (query.isEmpty || query == _keyword) return;
         setState(() {
-          _keyword = text;
+          _keyword = query;
+          controller.currentText = query;
         });
       },
     );
-    super.initState();
   }
 
   @override
@@ -65,16 +89,37 @@ class _AggregatedSearchPageState extends State<AggregatedSearchPage> {
     return SmoothCustomScrollView(
       slivers: [
         SliverSearchBar(controller: controller),
-        SliverList(
-          key: ValueKey(_keyword),
-          delegate: SliverChildBuilderDelegate((context, index) {
-            final source = sources[index];
-            return _SliverSearchResult(
-              key: ValueKey(source.key),
-              source: source,
-              keyword: _keyword,
+        ListenableBuilder(
+          listenable: _changes,
+          builder: (context, _) {
+            final sources = enabledSearchSources();
+            if (sources.isEmpty || _keyword.isEmpty) {
+              return SliverFillRemaining(
+                hasScrollBody: false,
+                child: Center(
+                  child: Text(
+                    sources.isEmpty ? 'No Search Sources'.tl : 'Search'.tl,
+                  ),
+                ),
+              );
+            }
+            return SliverList.builder(
+              key: ValueKey(_keyword),
+              itemCount: sources.length,
+              findChildIndexCallback: (key) {
+                if (key is! ObjectKey) return null;
+                final index = sources.indexWhere(
+                  (source) => identical(source, key.value),
+                );
+                return index < 0 ? null : index;
+              },
+              itemBuilder: (context, index) => _SliverSearchResult(
+                key: ObjectKey(sources[index]),
+                source: sources[index],
+                keyword: _keyword,
+              ),
             );
-          }, childCount: sources.length),
+          },
         ),
       ],
     );
@@ -110,37 +155,28 @@ class _SliverSearchResultState extends State<_SliverSearchResult>
 
   String? error;
 
-  void load() async {
+  Future<void> load() async {
     final data = widget.source.searchPageData!;
-    var options = (data.searchOptions ?? [])
+    final options = (data.searchOptions ?? const <SearchOptions>[])
         .map((e) => e.defaultValue)
         .toList();
-    if (data.loadPage != null) {
-      var res = await data.loadPage!(widget.keyword, 1, options);
-      if (!res.error) {
-        setState(() {
-          comics = res.data;
-          isLoading = false;
-        });
-      } else {
-        setState(() {
-          error = res.errorMessage ?? "Unknown error".tl;
-          isLoading = false;
-        });
-      }
-    } else if (data.loadNext != null) {
-      var res = await data.loadNext!(widget.keyword, null, options);
-      if (!res.error) {
-        setState(() {
-          comics = res.data;
-          isLoading = false;
-        });
-      } else {
-        setState(() {
-          error = res.errorMessage ?? "Unknown error".tl;
-          isLoading = false;
-        });
-      }
+    try {
+      final reply =
+          await (data.loadPage?.call(widget.keyword, 1, options) ??
+              data.loadNext?.call(widget.keyword, null, options));
+      if (!mounted) return;
+      setState(() {
+        comics = reply?.dataOrNull;
+        error = reply == null ? 'Unknown error'.tl : reply.errorMessage;
+        isLoading = false;
+      });
+    } catch (exception, stack) {
+      if (!mounted) return;
+      Log.error('Aggregated search', exception, stack);
+      setState(() {
+        error = 'Unknown error'.tl;
+        isLoading = false;
+      });
     }
   }
 
@@ -171,12 +207,13 @@ class _SliverSearchResultState extends State<_SliverSearchResult>
 
   @override
   Widget build(BuildContext context) {
-    if (error != null && error!.startsWith("CloudflareException")) {
-      error = "Cloudflare verification required".tl;
-    }
     super.build(context);
+    final message = error?.startsWith('CloudflareException') == true
+        ? 'Cloudflare verification required'.tl
+        : error;
     return ClickInkWell(
       onTap: () {
+        if (!enabledSearchSources().contains(widget.source)) return;
         context.to(
           () => SearchResultPage(
             text: widget.keyword,
@@ -229,7 +266,7 @@ class _SliverSearchResultState extends State<_SliverSearchResult>
                       const SizedBox(width: 8),
                       Expanded(
                         child: Text(
-                          error ?? "No search results found".tl,
+                          message ?? "No search results found".tl,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                         ),

@@ -274,30 +274,48 @@ class GenerateSponsorsTest(unittest.TestCase):
                 Path(directory) / path.name: label
                 for path, label in sponsors.README_LABELS.items()
             }
+            originals = {}
             for path in paths:
-                path.write_text(
-                    "language navigation\n" + sponsors.README_START + "\n"
-                    + sponsors.README_END + "\nproject description\n",
-                    encoding="utf-8",
-                )
+                readme = (sponsors.ROOT / path.name).read_text(encoding="utf-8")
+                originals[path] = sponsors.replace_marked_block(readme, "")
+                path.write_text(originals[path], encoding="utf-8")
             with patch.object(sponsors, "README_LABELS", paths):
                 sections = sponsors.build_sections(source)
                 outputs = sponsors.readme_updates(sections)
                 self.assertEqual(
                     set(outputs),
-                    {"README.md", "README.en.md", "README.de.md", "README.ja.md"},
+                    {"README.md", "README.en.md", "README.de.md", "README.ja.md", "README.ko.md"},
                 )
                 for path, label in paths.items():
                     content = outputs[path.name]
                     self.assertIn(f"<sub>{label}</sub>", content)
                     self.assertIn("Featured Studio", content)
-                    self.assertTrue(content.startswith("language navigation\n"))
-                    self.assertTrue(content.endswith("project description\n"))
+                    self.assertEqual(sponsors.replace_marked_block(content, ""), originals[path])
                     path.write_text(content, encoding="utf-8")
                 self.assertEqual(sponsors.readme_updates(sections), {})
                 for content in sponsors.readme_updates(sponsors.build_sections([])).values():
                     self.assertNotIn("Featured Studio", content)
                     self.assertIn(sponsors.README_START + "\n" + sponsors.README_END, content)
+
+    def test_home_guides_and_readme_language_links_have_real_targets(self):
+        readmes = {path.name: path.read_text(encoding="utf-8") for path in sponsors.README_LABELS}
+        for name, content in readmes.items():
+            navigation = PageReferences()
+            navigation.feed(content.partition(sponsors.README_START)[0])
+            self.assertEqual(
+                {url for url in navigation.urls if url.startswith("README")},
+                set(readmes) - {name}, name,
+            )
+        for lang in sponsors.LANGUAGES:
+            with self.subTest(lang=lang):
+                refs = PageReferences()
+                refs.feed(sponsors.render_home_html(lang))
+                name = "README.md" if lang.startswith("zh-") else f"README.{lang}.md"
+                guides = [urlsplit(url) for url in refs.urls if "/blob/main/README" in url]
+                self.assertTrue(guides)
+                for guide in guides:
+                    self.assertEqual(Path(guide.path).name, name)
+                    self.assertIn(f'<a id="{guide.fragment}">', readmes[name])
 
     def test_new_feed_has_only_nicknames_and_display_attributes(self):
         records = [
@@ -408,9 +426,9 @@ class PrepareSponsorPagesTest(unittest.TestCase):
         files = {path.relative_to(self.site).as_posix() for path in self.site.rglob("*") if path.is_file()}
         self.assertEqual(files, {
             "index.html", "sponsors/index.html", "sponsors.json", "sponsors-v3.json", "sponsors-v4.json", "site.css", "home.js", "language.js", "sponsors.js",
-            "zh-hant/index.html", "en/index.html", "de/index.html", "ja/index.html",
-            "zh-hant/sponsors/index.html", "en/sponsors/index.html", "de/sponsors/index.html", "ja/sponsors/index.html",
-            *(f"{prefix}{page}/index.html" for prefix in ("", "zh-hant/", "en/", "de/", "ja/")
+            "zh-hant/index.html", "en/index.html", "de/index.html", "ja/index.html", "ko/index.html",
+            "zh-hant/sponsors/index.html", "en/sponsors/index.html", "de/sponsors/index.html", "ja/sponsors/index.html", "ko/sponsors/index.html",
+            *(f"{prefix}{page}/index.html" for prefix in ("", "zh-hant/", "en/", "de/", "ja/", "ko/")
               for page in ("privacy", "code-signing")),
             "assets/icon.svg",
             "sampler.js", "trial-reader.js", "sampler.css", "downloads/spring-ticket.cbz",

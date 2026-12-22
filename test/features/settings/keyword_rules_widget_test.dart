@@ -19,6 +19,7 @@ import 'package:venera_next/features/comic_widgets/comic_tile.dart';
 import 'package:venera_next/features/settings/keyword_blocking.dart';
 import 'package:venera_next/foundation/app.dart';
 import 'package:venera_next/foundation/app_data_operations.dart';
+import 'package:venera_next/foundation/app_language.dart';
 import 'package:venera_next/foundation/appdata.dart';
 import 'package:venera_next/foundation/context.dart';
 import 'package:venera_next/foundation/image_work.dart';
@@ -648,7 +649,8 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
-  for (final language in ['en-US', 'zh-CN', 'de-DE', 'ja-JP']) {
+  for (final locale in AppLanguage.values) {
+    final language = locale.preference;
     testWidgets(
       'missing and failed covers show placeholders on narrow large-text screens: $language',
       (tester) async {
@@ -878,7 +880,8 @@ void main() {
     },
   );
 
-  for (final language in ['en-US', 'zh-CN', 'de-DE', 'ja-JP']) {
+  for (final locale in AppLanguage.values) {
+    final language = locale.preference;
     for (final showCovers in [false, true]) {
       testWidgets(
         'reason editor deletes one matching rule on a narrow large-text screen: $language, covers=$showCovers',

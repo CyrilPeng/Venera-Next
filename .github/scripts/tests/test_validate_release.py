@@ -144,12 +144,18 @@ class ValidateReleaseTests(unittest.TestCase):
         self.invoke("--build-only", "--write-notes", str(target), status=2)
         self.assertFalse(target.exists())
 
+    def assert_release_notes(self, notes):
+        summary, footer = notes.split("\n\n## Windows\n\n")
+        self.assertEqual(summary, "## v1.2.3\n\n- Release notes")
+        self.assertEqual(footer, "[代码签名政策 / Code signing policy]"
+                         "(https://cyrilpeng.github.io/Venera-Next/code-signing/)\n")
+
     def test_tag_build_can_write_validated_release_notes(self):
         target = self.root / "notes.md"
         self.invoke(
             "--write-notes", str(target), ref="refs/tags/v1.2.3", ref_type="tag"
         )
-        self.assertEqual(target.read_text(encoding="utf-8"), "- Release notes\n")
+        self.assert_release_notes(target.read_text(encoding="utf-8"))
 
     def test_repository_install_guides_are_validated_without_entering_release_notes(self):
         policy = self.root / '.github/harmonyos-next.json'
@@ -162,7 +168,7 @@ class ValidateReleaseTests(unittest.TestCase):
         target = self.root / 'notes.md'
         self.invoke('--write-notes', str(target), ref='refs/tags/v1.2.3', ref_type='tag')
         notes = target.read_text(encoding='utf-8')
-        self.assertEqual(notes, '- Release notes\n')
+        self.assert_release_notes(notes)
         guide.write_text(' \n', encoding='utf-8')
         target.unlink()
         self.invoke('--write-notes', str(target), ref='refs/tags/v1.2.3', ref_type='tag', status=1)
@@ -194,7 +200,7 @@ class ValidateReleaseTests(unittest.TestCase):
         target = self.root / 'notes.md'
         self.invoke('--write-notes', str(target), ref='refs/tags/v1.2.3', ref_type='tag')
         notes = target.read_text(encoding='utf-8')
-        self.assertEqual(notes, '- Release notes\n')
+        self.assert_release_notes(notes)
 
     def test_official_harmonyos_release_notes_only_use_the_version_summary(self):
         policy = self.root / '.github/harmonyos-next.json'
@@ -208,7 +214,7 @@ class ValidateReleaseTests(unittest.TestCase):
         target = self.root / 'notes.md'
         self.invoke('--write-notes', str(target), ref='refs/tags/v1.2.3', ref_type='tag')
         notes = target.read_text(encoding='utf-8')
-        self.assertEqual(notes, '- Release notes\n')
+        self.assert_release_notes(notes)
 
     def test_complete_build_keeps_branch_and_release_paths_separate(self):
         workflow = (ROOT / ".github/workflows/main.yml").read_text(encoding="utf-8")

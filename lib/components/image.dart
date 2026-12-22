@@ -223,7 +223,14 @@ class _AnimatedImageState extends State<AnimatedImage>
     }
 
     if (_isListeningToStream) {
-      _imageStream!.removeListener(_getListener());
+      _detachListener();
+    } else {
+      _completerHandle?.dispose();
+      _completerHandle = null;
+      // A covered route can receive a refreshed provider before it resumes.
+      if (!TickerMode.valuesOf(context).enabled) {
+        newStream.completer?.addEphemeralErrorListener(_onDetachedError);
+      }
     }
 
     if (!widget.gaplessPlayback) {
@@ -233,6 +240,7 @@ class _AnimatedImageState extends State<AnimatedImage>
     }
 
     setState(() {
+      _lastException = null;
       _loadingProgress = null;
       _frameNumber = null;
       _wasSynchronouslyLoaded = false;
@@ -274,9 +282,20 @@ class _AnimatedImageState extends State<AnimatedImage>
       _completerHandle = _imageStream!.completer!.keepAlive();
     }
 
-    _imageStream!.removeListener(_getListener());
+    _detachListener();
     _isListeningToStream = false;
   }
+
+  void _detachListener() {
+    final stream = _imageStream!;
+    // Like Flutter's Image with an errorBuilder, keep handling an outstanding
+    // load after the tile disappears. This callback retains no widget, does
+    // not keep the stream alive and does not replace other listeners.
+    stream.completer?.addEphemeralErrorListener(_onDetachedError);
+    stream.removeListener(_getListener());
+  }
+
+  static void _onDetachedError(Object error, StackTrace? stack) {}
 
   @override
   Widget build(BuildContext context) {

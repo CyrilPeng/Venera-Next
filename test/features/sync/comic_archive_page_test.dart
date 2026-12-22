@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:venera_next/components/scroll.dart';
@@ -160,6 +161,47 @@ void main() {
     },
     variant: TargetPlatformVariant.only(TargetPlatform.android),
   );
+
+  for (final count in [1, 5000]) {
+    testWidgets(
+      'last archive keeps its full name above navigation: $count',
+      (tester) async {
+        const name = '봄날의 기차표_외전_2026-11-02_첫 번째 여행_제주도_고화질_최종본.cbz';
+        final ops = ArchiveListingFakeOps()
+          ..files = [
+            for (var i = 1; i < count; i++) archiveFixtureFile('file-$i.cbz'),
+            BackupFile(name: name, size: 100, modified: DateTime(2025)),
+          ];
+        appdata.settings['language'] = 'ko-KR';
+        tester.view.padding = const FakeViewPadding(bottom: 48);
+        tester.view.viewPadding = const FakeViewPadding(bottom: 48);
+        addTearDown(tester.view.resetPadding);
+        addTearDown(tester.view.resetViewPadding);
+        await mount(
+          tester,
+          ComicBackupManager(operations: ops, readConfig: archiveFixtureConfig),
+          size: const Size(360, 800),
+          textScale: 2,
+        );
+        await tester.pumpAndSettle();
+        final controller = tester
+            .widget<AppScrollBar>(find.byType(AppScrollBar))
+            .controller;
+        controller.jumpTo(controller.position.maxScrollExtent);
+        await tester.pumpAndSettle();
+        final title = find.text(name);
+        final row = find.widgetWithText(CheckboxListTile, name);
+        expect(
+          tester.renderObject<RenderParagraph>(title).didExceedMaxLines,
+          isFalse,
+        );
+        expect(tester.getBottomLeft(row).dy, lessThanOrEqualTo(800 - 48));
+        expect(row.hitTestable(), findsOneWidget);
+        expect(tester.takeException(), isNull);
+      },
+      variant: TargetPlatformVariant.only(TargetPlatform.android),
+    );
+  }
 
   testWidgets('a long press reveals the full filename without selecting', (
     tester,
@@ -355,7 +397,8 @@ void main() {
     },
   );
 
-  for (final language in ['zh-CN', 'zh-TW', 'en-US', 'de-DE', 'ja-JP']) {
+  for (final locale in AppLanguage.values) {
+    final language = locale.preference;
     testWidgets(
       'refresh failure retains data and supports large text: $language',
       (tester) async {
