@@ -103,6 +103,8 @@ ctest --test-dir build/windows/startup_tests -C Debug --output-on-failure
 
 项目已通过基金会资格审核。测试证书只用于验证流程，不代表 Windows 已信任发布者。公开说明见[代码签名政策](https://cyrilpeng.github.io/Venera-Next/code-signing/)。
 
+`v1.21.0` 在正式证书签发前沿用未签名的 Windows 主程序和安装器，构建时核对两者未签名，并从 v1.20.2 覆盖安装。此例外只适用于该标签；后续稳定版仍按下方流程签名。
+
 首次接入时，仓库所有者还需在 GitHub 端安装 [SignPath GitHub App](https://github.com/apps/signpath)，仅选择 `CyrilPeng/Venera-Next`。SignPath 后台关联 GitHub.com、CI 令牌和 GitHub App 授权是三个独立步骤。若签名请求提示 `Failed to retrieve GitHub App token`，先检查应用是否暂停及授权仓库范围，不要因此重新生成 CI 令牌。
 
 1. 在 SignPath 项目 `Venera-Next` 关联 GitHub.com 和本仓库。将 CI builds 的令牌存入 Actions 机密 `SIGNPATH_API_TOKEN`。将下列 XML 分别保存为 `windows-app` 和 `windows-installer`；后者仅把路径替换为 `VeneraNext-installer.exe`。上传时使用固定名称，返回后恢复公开文件名。每次上传只包含一个 EXE，GitHub Actions 自动封装 ZIP，不签第三方 DLL。

@@ -36,7 +36,10 @@ jobs:
         if: github.ref_type == 'tag'
         run: python3 .github/scripts/validate_release.py
       - name: 在正式构建前检查 SignPath 配置
-        if: github.repository == 'CyrilPeng/Venera-Next' && github.event_name == 'push' && !contains(github.ref_name, '-')
+        # v1.21.0 在正式证书签发前沿用未签名包，其他稳定版仍须通过预检。
+        if: >-
+          github.repository == 'CyrilPeng/Venera-Next' && github.event_name == 'push' &&
+          github.ref != 'refs/tags/v1.21.0' && !contains(github.ref_name, '-')
         env:
           HAS_TOKEN: ${{ secrets.SIGNPATH_API_TOKEN != '' }}
           CERTIFICATE_SHA256: ${{ vars.SIGNPATH_RELEASE_CERT_SHA256 }}
