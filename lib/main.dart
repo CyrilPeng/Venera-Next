@@ -395,11 +395,15 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
     String? font;
     List<String>? fallback;
     if (App.isLinux || App.isWindows) {
-      final japanese = appLocale.languageCode == 'ja';
-      font = 'Noto Sans CJK';
-      if (japanese) font = 'Noto Sans CJK JP';
+      final language = appLocale.languageCode;
+      font = switch (language) {
+        'ja' => 'Noto Sans CJK JP',
+        'ko' => 'Noto Sans CJK KR',
+        _ => 'Noto Sans CJK',
+      };
       fallback = [
-        if (japanese) ...[
+        if (language == 'ko') ...['Noto Sans KR', 'Malgun Gothic', '맑은 고딕'],
+        if (language == 'ja') ...[
           'Noto Sans JP',
           'Yu Gothic UI',
           'Yu Gothic',

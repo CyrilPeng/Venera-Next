@@ -200,7 +200,8 @@ void main() {
     },
   );
 
-  for (final language in ['zh-CN', 'zh-TW', 'en-US', 'de-DE', 'ja-JP']) {
+  for (final locale in AppLanguage.values) {
+    final language = locale.preference;
     testWidgets(
       'refresh failure retains data and supports large text: $language',
       (tester) async {

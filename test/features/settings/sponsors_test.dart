@@ -10,6 +10,7 @@ import 'package:dio/dio.dart';
 import 'package:venera_next/features/settings/sponsor_catalog.dart';
 import 'package:venera_next/features/settings/sponsors.dart';
 import 'package:venera_next/features/settings/sponsors_loader.dart';
+import 'package:venera_next/foundation/app_language.dart';
 import 'package:venera_next/foundation/appdata.dart';
 import 'package:venera_next/foundation/translations.dart';
 
@@ -473,6 +474,40 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('online acknowledgements follow the selected app language', (
+    tester,
+  ) async {
+    const channel = MethodChannel('plugins.flutter.io/url_launcher');
+    final messenger = tester.binding.defaultBinaryMessenger;
+    final launched = <String>[];
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      if (call.method != 'launch') return null;
+      launched.add(call.arguments['url'] as String);
+      return true;
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+    for (final (language, path) in [
+      ('zh-CN', 'sponsors/?lang=zh-Hans'),
+      ('zh-TW', 'zh-hant/sponsors/'),
+      ('en-US', 'en/sponsors/'),
+      ('de-DE', 'de/sponsors/'),
+      ('ja-JP', 'ja/sponsors/'),
+      ('ko-KR', 'ko/sponsors/'),
+    ]) {
+      appdata.settings['language'] = language;
+      await tester.pumpWidget(
+        _host(SponsorsPage(loader: () async => _catalog())),
+      );
+      await tester.pumpAndSettle();
+      final action = find.text('View acknowledgements online'.tl);
+      await _scrollTo(tester, action);
+      await tester.tap(action);
+      await tester.pump();
+      expect(launched.single, 'https://cyrilpeng.github.io/Venera-Next/$path');
+      launched.clear();
+    }
+  });
+
   testWidgets('individual names use one list style with no amounts or crowns', (
     tester,
   ) async {
@@ -588,7 +623,8 @@ void main() {
     },
   );
 
-  for (final language in ['zh-CN', 'zh-TW', 'en-US', 'de-DE', 'ja-JP']) {
+  for (final locale in AppLanguage.values) {
+    final language = locale.preference;
     for (final brightness in Brightness.values) {
       for (final size in [const Size(375, 812), const Size(812, 375)]) {
         testWidgets(

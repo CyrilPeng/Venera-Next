@@ -30,6 +30,17 @@ void main() {
     });
   });
 
+  test('bundled dictionaries do not copy whole English sentences', () {
+    final word = RegExp(r'[a-zA-Z]+');
+    for (final dictionary in AppTranslation.translations.entries) {
+      final untranslated = dictionary.value.entries.where(
+        (entry) =>
+            entry.key == entry.value && word.allMatches(entry.key).length >= 4,
+      );
+      expect(untranslated, isEmpty, reason: dictionary.key);
+    }
+  });
+
   test('switching languages translates overwrite confirmation and fallback', () {
     const confirmation =
         'Local changes will be overwritten by the downloaded backup. Continue?';
@@ -41,6 +52,7 @@ void main() {
         'Lokale Änderungen werden durch das heruntergeladene Backup überschrieben. Fortfahren?',
       ),
       ('ja-JP', 'ダウンロードしたバックアップでローカルの変更が上書きされます。続行しますか？'),
+      ('ko-KR', '다운로드한 백업이 로컬 변경 사항을 덮어씁니다. 계속하시겠습니까?'),
       ('en-US', confirmation),
       ('zh-CN', '下载备份会覆盖本地修改，是否继续？'),
     ]) {
@@ -57,12 +69,18 @@ void main() {
     );
     for (final language in AppLanguage.values) {
       appdata.settings['language'] = language.preference;
-      expect('Page @page'.tlParams({'page': 12}), isNot(contains('@page')));
-      expect('Page @page'.tlParams({'page': 12}), contains('12'));
+      final page = 'Page @page'.tlParams({'page': 12});
+      expect(page, isNot(contains('@page')));
+      expect(page, contains('12'));
+      if (language == AppLanguage.korean) expect(page, '12페이지');
     }
   });
 
-  for (final language in [AppLanguage.german, AppLanguage.japanese]) {
+  for (final language in [
+    AppLanguage.german,
+    AppLanguage.japanese,
+    AppLanguage.korean,
+  ]) {
     for (final scenario in [
       (size: const Size(375, 740), scale: 1.0, dark: false),
       (size: const Size(375, 740), scale: 2.0, dark: true),
@@ -152,7 +170,11 @@ void main() {
         expect(appLocale, language.locale);
         expect(
           MaterialLocalizations.of(context).cancelButtonLabel,
-          language == AppLanguage.german ? 'Abbrechen' : 'キャンセル',
+          switch (language) {
+            AppLanguage.german => 'Abbrechen',
+            AppLanguage.korean => '취소',
+            _ => 'キャンセル',
+          },
         );
         await captureUiRegression(tester, boundary, '$prefix-settings');
         final field = find.widgetWithText(SelectSetting, 'Reading mode'.tl);
