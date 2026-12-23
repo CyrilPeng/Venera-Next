@@ -4,6 +4,7 @@ import 'package:venera_next/components/summary_header.dart';
 import 'package:venera_next/foundation/context.dart';
 import 'package:venera_next/foundation/translations.dart';
 import 'package:venera_next/foundation/widget_utils.dart';
+import 'package:venera_next/routing/discovery_catalog.dart';
 
 import 'comic_source_manager.dart';
 import 'comic_source_page.dart';
@@ -25,7 +26,7 @@ class ComicSourceSummary extends StatelessWidget {
       builder: (context, _) => _buildSummary(
         context,
         ComicSourceSummarySnapshot.fromSources(
-          owner.all(),
+          orderedInstalledSources(owner.all()),
           owner.availableUpdates,
         ),
       ),
