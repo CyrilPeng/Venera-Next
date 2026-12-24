@@ -97,14 +97,19 @@ class ReaderImagePrecache {
           entry?._received == false &&
           _wanted.contains(provider)) {
         _failed.add(provider);
-        final delay = entry?._retryDelay;
-        if (delay != null &&
-            !_retained.contains(provider) &&
-            !_backoff.containsKey(provider)) {
-          _backoff[provider] = Timer(delay, () {
-            _failed.remove(provider);
-            _startNext();
-          });
+        final error = entry?._loadError;
+        if (error != null && !_retained.contains(provider)) {
+          final delay = readerImageRetryDelay(
+            error,
+            _backoff.containsKey(provider) ? 1 : 0,
+            preload: true,
+          );
+          if (delay != null) {
+            _backoff[provider] = Timer(delay, () {
+              _failed.remove(provider);
+              _startNext();
+            });
+          }
         }
       }
       _startNext();
@@ -181,7 +186,7 @@ class _ReaderPrecacheEntry {
   bool _initializing = false;
   bool _released = false;
   bool _received = false;
-  Duration? _retryDelay;
+  Object? _loadError;
 
   void _record(Object error, StackTrace stack) {
     if (BaseImageProvider.isCancellation(error) || !_reported.add(error)) {
@@ -218,7 +223,7 @@ class _ReaderPrecacheEntry {
           if (task.isCancelled || BaseImageProvider.isCleanupFailure(error)) {
             _record(error, stack ?? StackTrace.current);
           } else {
-            _retryDelay = readerImageRetryDelay(error, 0, preload: true);
+            _loadError = error;
           }
           release();
         },

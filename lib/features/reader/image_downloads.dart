@@ -123,8 +123,12 @@ class ReaderImageDownloads {
         download.task.recordFailure(error, stack);
       } else {
         Log.error('Reader preload', error, stack);
-        if (slot != null && identical(_window[key], slot) && !slot.retried) {
-          final delay = readerImageRetryDelay(error, 0, preload: true);
+        if (slot != null && identical(_window[key], slot)) {
+          final delay = readerImageRetryDelay(
+            error,
+            slot.retried ? 1 : 0,
+            preload: true,
+          );
           if (delay != null) {
             slot.retried = true;
             slot.timer = Timer(delay, () {

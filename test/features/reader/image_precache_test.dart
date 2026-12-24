@@ -11,6 +11,7 @@ import 'package:venera_next/foundation/image_work.dart';
 import 'package:venera_next/foundation/image_provider/base_image_provider.dart';
 import 'package:venera_next/foundation/image_provider/image_provider_lifecycle.dart';
 import 'package:venera_next/foundation/image_provider/reader_image.dart';
+import 'package:venera_next/foundation/log.dart';
 import 'package:venera_next/network/image_stream.dart';
 import '../../support/image_provider_fixture.dart';
 
@@ -232,6 +233,30 @@ void main() {
       expect(page.loads, 1);
       await waitFor(() => cache.statusForKey(page).keepAlive);
       expect(page.loads, 2);
+      expect(ready.loads, 1);
+    },
+  );
+
+  test(
+    'a persistent preload failure stops after one retry even on reorder',
+    () async {
+      Log.clear();
+      addTearDown(Log.clear);
+      final precache = owner(work());
+      final failed = _Provider('offline-neighbour', (_) async {
+        throw TimeoutException('offline');
+      }, retryLoadErrors: false);
+      final ready = provider((_) async => _png);
+      final decisions = Log.logs.where(
+        (entry) => entry.title == 'Reader image retry',
+      );
+      precache.replace([failed, ready], ImageConfiguration.empty);
+      await waitFor(() => decisions.length == 2);
+      expect(decisions.first.content, contains('preload scheduled'));
+      expect(decisions.last.content, contains('reason=limit'));
+      precache.replace([ready, failed], ImageConfiguration.empty);
+      await frame();
+      expect(failed.loads, 2);
       expect(ready.loads, 1);
     },
   );

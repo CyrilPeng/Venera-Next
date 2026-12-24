@@ -8,6 +8,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:venera_next/features/reader/comic_image.dart';
 import 'package:venera_next/features/reader/image_retry.dart';
 import 'package:venera_next/features/reader/image_retry_policy.dart';
+import 'package:venera_next/foundation/log.dart';
 
 class _ProgressStream extends ImageStreamCompleter {
   void progress(int bytes) => reportImageChunkEvent(
@@ -58,6 +59,143 @@ void main() {
       ),
       'UnexpectedEof: tls handshake eof',
     ),
+  );
+
+  const sendEof =
+      'hyper_util::client::legacy::Error(SendRequest, '
+      'hyper::Error(Io, Custom { kind: UnexpectedEof, error: '
+      '"peer closed connection without sending TLS close_notify: [redacted]" }))';
+  rhttp.RhttpUnknownException unknown(
+    String message, {
+    String method = 'GET',
+  }) => rhttp.RhttpUnknownException(
+    rhttp.HttpRequest(
+      method: rhttp.HttpMethod(method),
+      url: 'https://example.test/private-page',
+    ),
+    message,
+  );
+  final closed = DioException(
+    requestOptions: RequestOptions(path: '/private-page'),
+    error: unknown(sendEof),
+  );
+
+  test(
+    'retry diagnostics separate attempts and skipped errors without image details',
+    () {
+      Log.clear();
+      addTearDown(Log.clear);
+      readerImageRetryDelay(closed, 1);
+      readerImageRetryDelay(
+        unknown('private failure: $sendEof'),
+        0,
+        preload: true,
+      );
+      readerImageRetryDelay(closed, 1, preload: true);
+      readerImageRetryDelay(unknown('private failure'), 0);
+      final records = Log.logs
+          .where((item) => item.title == 'Reader image retry')
+          .map((item) => item.content)
+          .toList();
+      expect(records, hasLength(4));
+      expect(records[0], contains('page scheduled retry=2/5 delayMs=4000'));
+      expect(records[1], contains('preload scheduled retry=1/1 delayMs=2000'));
+      expect(records[2], contains('skipped retries=1/1 reason=limit'));
+      expect(records[3], contains('reason=unknown'));
+      expect(records.join(), isNot(contains('private')));
+    },
+  );
+
+  test('send failures are retried only for interrupted image GETs', () {
+    expect(
+      readerImageRetryDelay(closed, 0, preload: true),
+      const Duration(seconds: 2),
+    );
+    expect(readerImageRetryDelay(closed, 1, preload: true), isNull);
+    expect(
+      readerImageRetryDelay(unknown(sendEof), 4),
+      const Duration(seconds: 30),
+    );
+    expect(readerImageRetryDelay(closed, 5), isNull);
+    expect(
+      readerImageRetryDelay(
+        unknown(
+          'hyper::Error(SendRequest, hyper::Error(Io, Os { kind: ConnectionReset }))',
+        ),
+        0,
+      ),
+      const Duration(seconds: 2),
+    );
+    for (final other in [
+      unknown('malformed request'),
+      unknown('connection reset'),
+      unknown('Invalid Status Code: 503'),
+      unknown(sendEof.replaceFirst('UnexpectedEof', 'InvalidData')),
+      DioException(
+        requestOptions: closed.requestOptions,
+        response: Response(
+          requestOptions: closed.requestOptions,
+          statusCode: 404,
+        ),
+        error: unknown(sendEof),
+      ),
+      unknown(sendEof.replaceFirst('SendRequest', 'Body')),
+      unknown('InvalidCertificate: $sendEof'),
+      unknown(sendEof, method: 'POST'),
+      DioException(
+        requestOptions: RequestOptions(path: '/page', method: 'POST'),
+        error: unknown(sendEof),
+      ),
+      DioException(
+        requestOptions: closed.requestOptions,
+        type: DioExceptionType.cancel,
+        error: unknown(sendEof),
+      ),
+      DioException(
+        requestOptions: closed.requestOptions,
+        type: DioExceptionType.badCertificate,
+        error: unknown(sendEof),
+      ),
+      StateError(sendEof),
+    ]) {
+      expect(readerImageRetryDelay(other, 0), isNull, reason: other.toString());
+    }
+  });
+
+  testWidgets(
+    'an idle image recovers after a send EOF without scrolling',
+    (tester) async {
+      final image = _Provider();
+      final retries = ReaderImageRetries();
+      addTearDown(retries.dispose);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: ReaderImageRetryScope(
+            retries: retries,
+            child: ComicImage(image: image),
+          ),
+        ),
+      );
+      image.stream.fail(closed);
+      await tester.pump();
+      expect(
+        find.text('Image failed to load. Retrying automatically.'),
+        findsOneWidget,
+      );
+      await tester.pump(const Duration(milliseconds: 1999));
+      expect(image.resolutions, 1);
+      await tester.pump(const Duration(milliseconds: 1));
+      expect(image.resolutions, 2);
+      image.stream.complete();
+      await tester.pump();
+      expect(retries.value, 0);
+      expect(tester.widget<RawImage>(find.byType(RawImage)).image, isNotNull);
+      await tester.pumpWidget(const SizedBox());
+    },
+    variant: TargetPlatformVariant(<TargetPlatform>{
+      TargetPlatform.android,
+      TargetPlatform.windows,
+    }),
   );
 
   DioException response(int status, {String? wait, String method = 'GET'}) {
