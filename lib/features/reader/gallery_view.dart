@@ -550,13 +550,18 @@ class GalleryModeState extends State<ReaderGalleryView>
             controller: controller,
             imageProvider: image,
             fit: BoxFit.contain,
-            loadingBuilder: _buildLoading,
+            loadingBuilder: (context, event) => _buildLoading(
+              context,
+              event,
+              message: photoPage.retryProgressMessage,
+            ),
             errorBuilder: (_, error, stack, retry) {
               photoPage.imageFailed(error);
-              if (photoPage.awaitingRetry &&
-                  identical(originalContent, data.content) &&
+              if (identical(originalContent, data.content) &&
                   identical(originalWork, widget.imageWork)) {
-                _singleImageStates[index] = AutoReadingImageState.loading;
+                _singleImageStates[index] = photoPage.retryPending
+                    ? AutoReadingImageState.loading
+                    : AutoReadingImageState.failed;
               }
               return Center(
                 child: SingleChildScrollView(
@@ -566,7 +571,9 @@ class GalleryModeState extends State<ReaderGalleryView>
                     child: NetworkError(
                       withAppbar: false,
                       message: photoPage.retryMessage(error),
-                      retry: photoPage.requestImageRetry,
+                      retry: photoPage.retryQueued
+                          ? null
+                          : photoPage.requestImageRetry,
                     ),
                   ),
                 ),
@@ -590,7 +597,11 @@ class GalleryModeState extends State<ReaderGalleryView>
                         !_disposed &&
                         identical(originalContent, data.content) &&
                         identical(originalWork, widget.imageWork)) {
-                      _singleImageStates[index] = state;
+                      _singleImageStates[index] =
+                          state == AutoReadingImageState.failed &&
+                              (photoPage.awaitingRetry || photoPage.retryQueued)
+                          ? AutoReadingImageState.loading
+                          : state;
                     }
                   },
                   child: photo,
@@ -609,7 +620,21 @@ class GalleryModeState extends State<ReaderGalleryView>
     );
   }
 
-  Widget _buildLoading(BuildContext context, ImageChunkEvent? event) {
+  Widget _buildLoading(
+    BuildContext context,
+    ImageChunkEvent? event, {
+    String? message,
+  }) {
+    final indicator = SizedBox(
+      width: 20.0,
+      height: 20.0,
+      child: CircularProgressIndicator(
+        backgroundColor: context.colorScheme.surfaceContainerHigh,
+        value: event == null || event.expectedTotalBytes == null
+            ? null
+            : event.cumulativeBytesLoaded / event.expectedTotalBytes!,
+      ),
+    );
     return PhotoView.customChild(
       childSize: MediaQuery.of(context).size,
       initialScale: PhotoViewComputedScale.contained,
@@ -617,16 +642,16 @@ class GalleryModeState extends State<ReaderGalleryView>
       maxScale: PhotoViewComputedScale.covered * 10.0,
       backgroundDecoration: BoxDecoration(color: context.colorScheme.surface),
       child: Center(
-        child: SizedBox(
-          width: 20.0,
-          height: 20.0,
-          child: CircularProgressIndicator(
-            backgroundColor: context.colorScheme.surfaceContainerHigh,
-            value: event == null || event.expectedTotalBytes == null
-                ? null
-                : event.cumulativeBytesLoaded / event.expectedTotalBytes!,
-          ),
-        ),
+        child: message == null
+            ? indicator
+            : Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  indicator,
+                  const SizedBox(height: 12),
+                  Text(message, maxLines: 1, overflow: TextOverflow.ellipsis),
+                ],
+              ),
       ),
     );
   }

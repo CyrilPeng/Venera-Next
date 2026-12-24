@@ -5,6 +5,7 @@ import 'package:dio/dio.dart';
 import 'package:rhttp/rhttp.dart' as rhttp;
 import 'package:venera_next/foundation/log.dart';
 import 'package:venera_next/network/image_http3_fallback.dart';
+import 'package:venera_next/network/image_request_trace.dart';
 
 const _delays = [2, 4, 8, 15, 30];
 final _certificateError = RegExp(
@@ -12,8 +13,11 @@ final _certificateError = RegExp(
   caseSensitive: false,
 );
 final _sendInterruption = RegExp(
-  r'\bError\(SendRequest,\s*hyper::Error\(Io,\s*(?:Custom|Os)\s*\{'
-  r'[^{}]*?\bkind:\s*(?:UnexpectedEof|ConnectionReset)\b',
+  r'\bError\(SendRequest,\s*hyper::Error\(Io,\s*(?:'
+  r'Kind\(\s*(?:ConnectionAborted|ConnectionReset|UnexpectedEof)\s*\)|'
+  r'(?:Custom\s*\{\s*|Os\s*\{\s*(?:code:\s*-?\d+\s*,\s*)?)'
+  r'kind:\s*(?:ConnectionAborted|ConnectionReset|UnexpectedEof)\s*[,}]'
+  r')',
 );
 final _sourceStatus = RegExp(r'Invalid Status Code: (\d{3})\b');
 
@@ -30,9 +34,12 @@ Duration? readerImageRetryDelay(
     final action = wait == null
         ? 'skipped retries=$retries/$limit'
         : 'scheduled retry=${retries + 1}/$limit delayMs=${wait.inMilliseconds}';
+    final id = ImageRequestTrace.idFor(error);
     Log.info(
       'Reader image retry',
-      "${preload ? 'preload' : 'page'} $action reason=$reason",
+      "${preload ? 'preload' : 'page'} $action reason=$reason"
+          "${id == null ? '' : ' image=$id'}",
+      retain: true,
     );
     return wait;
   }

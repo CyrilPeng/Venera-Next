@@ -1,3 +1,4 @@
+import 'dart:io';
 import 'dart:ui' as ui;
 
 import 'package:dio/dio.dart';
@@ -9,6 +10,7 @@ import 'package:venera_next/features/reader/comic_image.dart';
 import 'package:venera_next/features/reader/image_retry.dart';
 import 'package:venera_next/features/reader/image_retry_policy.dart';
 import 'package:venera_next/foundation/log.dart';
+import 'package:venera_next/network/image_request_trace.dart';
 
 class _ProgressStream extends ImageStreamCompleter {
   void progress(int bytes) => reportImageChunkEvent(
@@ -65,20 +67,31 @@ void main() {
       'hyper_util::client::legacy::Error(SendRequest, '
       'hyper::Error(Io, Custom { kind: UnexpectedEof, error: '
       '"peer closed connection without sending TLS close_notify: [redacted]" }))';
+  const sendAborted =
+      'hyper_util::client::legacy::Error(SendRequest, '
+      'hyper::Error(Io, Kind(ConnectionAborted)))';
+  rhttp.HttpRequest request([String method = 'GET']) => rhttp.HttpRequest(
+    method: rhttp.HttpMethod(method),
+    url: 'https://example.test/private-page',
+  );
   rhttp.RhttpUnknownException unknown(
     String message, {
     String method = 'GET',
-  }) => rhttp.RhttpUnknownException(
-    rhttp.HttpRequest(
-      method: rhttp.HttpMethod(method),
-      url: 'https://example.test/private-page',
-    ),
-    message,
+  }) => rhttp.RhttpUnknownException(request(method), message);
+  DioException unknownDio(
+    Object error, {
+    String method = 'GET',
+    DioExceptionType type = DioExceptionType.unknown,
+    Response<dynamic>? response,
+  }) => DioException(
+    requestOptions: RequestOptions(path: '/private-page', method: method),
+    type: type,
+    response: response,
+    error: error,
   );
-  final closed = DioException(
-    requestOptions: RequestOptions(path: '/private-page'),
-    error: unknown(sendEof),
-  );
+  final closed = unknownDio(unknown(sendEof));
+  final aborted = unknownDio(unknown(sendAborted));
+  final timeout = unknownDio(rhttp.RhttpTimeoutException(request()));
 
   test(
     'retry diagnostics separate attempts and skipped errors without image details',
@@ -106,97 +119,192 @@ void main() {
     },
   );
 
-  test('send failures are retried only for interrupted image GETs', () {
-    expect(
-      readerImageRetryDelay(closed, 0, preload: true),
-      const Duration(seconds: 2),
-    );
-    expect(readerImageRetryDelay(closed, 1, preload: true), isNull);
-    expect(
-      readerImageRetryDelay(unknown(sendEof), 4),
-      const Duration(seconds: 30),
-    );
-    expect(readerImageRetryDelay(closed, 5), isNull);
-    expect(
-      readerImageRetryDelay(
-        unknown(
-          'hyper::Error(SendRequest, hyper::Error(Io, Os { kind: ConnectionReset }))',
-        ),
-        0,
-      ),
-      const Duration(seconds: 2),
-    );
+  test('interrupted GETs and timeouts respect the page and preload budgets', () {
+    for (final failure in [
+      closed,
+      aborted,
+      timeout,
+      rhttp.RhttpTimeoutException(request()),
+    ]) {
+      expect(
+        readerImageRetryDelay(failure, 0, preload: true),
+        const Duration(seconds: 2),
+      );
+      expect(readerImageRetryDelay(failure, 1, preload: true), isNull);
+      for (final (attempt, wait) in [2, 4, 8, 15, 30].indexed) {
+        expect(
+          readerImageRetryDelay(failure, attempt),
+          Duration(seconds: wait),
+        );
+      }
+      expect(readerImageRetryDelay(failure, 5), isNull);
+    }
+    for (final kind in [
+      'ConnectionAborted',
+      'ConnectionReset',
+      'UnexpectedEof',
+    ]) {
+      for (final detail in [
+        'Kind($kind)',
+        'Custom { kind: $kind, error: "interrupted" }',
+        'Os { code: 103, kind: $kind, message: "interrupted" }',
+      ]) {
+        final message =
+            'hyper_util::client::legacy::Error(SendRequest, hyper::Error(Io, $detail))';
+        expect(
+          readerImageRetryDelay(unknown(message), 0),
+          const Duration(seconds: 2),
+          reason: message,
+        );
+      }
+    }
     for (final other in [
       unknown('malformed request'),
       unknown('connection reset'),
+      unknown('ConnectionAborted'),
       unknown('Invalid Status Code: 503'),
       unknown(sendEof.replaceFirst('UnexpectedEof', 'InvalidData')),
-      DioException(
-        requestOptions: closed.requestOptions,
+      unknown(sendAborted.replaceFirst('ConnectionAborted', 'InvalidData')),
+      unknown(sendAborted.replaceFirst('ConnectionAborted', 'BrokenPipe')),
+      unknown(sendAborted.replaceFirst('ConnectionAborted', 'TimedOut')),
+      unknown(
+        'hyper_util::client::legacy::Error(SendRequest, '
+        'hyper::Error(Io, Custom { kind: Other, error: "kind: ConnectionAborted" }))',
+      ),
+      unknown(
+        'hyper_util::client::legacy::Error(SendRequest, '
+        'hyper::Error(Io, Os { code: 22, kind: InvalidInput, '
+        'message: "kind: ConnectionReset" }))',
+      ),
+      unknown(
+        'hyper_util::client::legacy::Error(SendRequest, '
+        'hyper::Error(Io, Kind(ConnectionAbortedExtra)))',
+      ),
+      unknownDio(
+        unknown(sendEof),
         response: Response(
           requestOptions: closed.requestOptions,
           statusCode: 404,
         ),
-        error: unknown(sendEof),
+      ),
+      unknownDio(
+        unknown(sendAborted),
+        response: Response(
+          requestOptions: aborted.requestOptions,
+          statusCode: 404,
+        ),
       ),
       unknown(sendEof.replaceFirst('SendRequest', 'Body')),
+      unknown(sendAborted.replaceFirst('SendRequest', 'Body')),
+      unknown(
+        'hyper_util::client::legacy::Error(SendRequest, '
+        'hyper::Error(Body, Kind(ConnectionAborted)))',
+      ),
+      unknown(
+        'hyper_util::client::legacy::Error(Connect, '
+        'hyper::Error(Io, Kind(ConnectionAborted)))',
+      ),
+      unknown(
+        'hyper::Error(Body, Custom { kind: UnexpectedEof, error: "truncated" })',
+      ),
+      unknown('hyper::Error(IncompleteMessage)'),
       unknown('InvalidCertificate: $sendEof'),
+      unknown('UnknownIssuer: $sendAborted'),
       unknown(sendEof, method: 'POST'),
-      DioException(
-        requestOptions: RequestOptions(path: '/page', method: 'POST'),
-        error: unknown(sendEof),
+      unknown(sendAborted, method: 'POST'),
+      unknownDio(unknown(sendEof), method: 'POST'),
+      unknownDio(unknown(sendAborted), method: 'POST'),
+      unknownDio(unknown(sendEof), type: DioExceptionType.cancel),
+      unknownDio(unknown(sendAborted), type: DioExceptionType.cancel),
+      rhttp.RhttpCancelException(request()),
+      unknownDio(unknown(sendEof), type: DioExceptionType.badCertificate),
+      unknownDio(unknown(sendAborted), type: DioExceptionType.badCertificate),
+      rhttp.RhttpInvalidCertificateException(
+        request: request(),
+        message: sendAborted,
       ),
-      DioException(
-        requestOptions: closed.requestOptions,
-        type: DioExceptionType.cancel,
-        error: unknown(sendEof),
-      ),
-      DioException(
-        requestOptions: closed.requestOptions,
-        type: DioExceptionType.badCertificate,
-        error: unknown(sendEof),
-      ),
+      const TlsException('handshake failed'),
       StateError(sendEof),
+      StateError(sendAborted),
     ]) {
       expect(readerImageRetryDelay(other, 0), isNull, reason: other.toString());
     }
   });
 
-  testWidgets(
-    'an idle image recovers after a send EOF without scrolling',
-    (tester) async {
-      final image = _Provider();
-      final retries = ReaderImageRetries();
-      addTearDown(retries.dispose);
-      await tester.pumpWidget(
-        MaterialApp(
-          home: ReaderImageRetryScope(
-            retries: retries,
-            child: ComicImage(image: image),
+  test('cancelled requests and non-GET timeouts do not retry', () {
+    for (final other in [
+      rhttp.RhttpTimeoutException(request('POST')),
+      unknownDio(rhttp.RhttpTimeoutException(request()), method: 'POST'),
+      unknownDio(
+        rhttp.RhttpTimeoutException(request()),
+        type: DioExceptionType.cancel,
+      ),
+    ]) {
+      expect(readerImageRetryDelay(other, 0), isNull, reason: other.toString());
+    }
+  });
+
+  for (final (label, failure) in [
+    ('a send EOF', closed),
+    ('a SendRequest abort', aborted),
+    ('a native timeout', timeout),
+    (
+      'a response header timeout',
+      DioException.receiveTimeout(
+        requestOptions: closed.requestOptions,
+        timeout: const Duration(seconds: 15),
+      ),
+    ),
+  ]) {
+    testWidgets(
+      'an idle image recovers after $label without scrolling',
+      (tester) async {
+        final image = _Provider();
+        final retries = ReaderImageRetries();
+        addTearDown(retries.dispose);
+        await tester.pumpWidget(
+          MaterialApp(
+            home: ReaderImageRetryScope(
+              retries: retries,
+              child: ComicImage(image: image),
+            ),
           ),
-        ),
-      );
-      image.stream.fail(closed);
-      await tester.pump();
-      expect(
-        find.text('Image failed to load. Retrying automatically.'),
-        findsOneWidget,
-      );
-      await tester.pump(const Duration(milliseconds: 1999));
-      expect(image.resolutions, 1);
-      await tester.pump(const Duration(milliseconds: 1));
-      expect(image.resolutions, 2);
-      image.stream.complete();
-      await tester.pump();
-      expect(retries.value, 0);
-      expect(tester.widget<RawImage>(find.byType(RawImage)).image, isNotNull);
-      await tester.pumpWidget(const SizedBox());
-    },
-    variant: TargetPlatformVariant(<TargetPlatform>{
-      TargetPlatform.android,
-      TargetPlatform.windows,
-    }),
-  );
+        );
+        const key = 'private-test-image';
+        Log.clear();
+        addTearDown(Log.clear);
+        ImageRequestTrace(key).failed(failure);
+        image.stream.fail(failure);
+        await tester.pump();
+        expect(
+          find.text('Image failed to load. Retrying automatically.'),
+          findsOneWidget,
+        );
+        await tester.pump(const Duration(milliseconds: 1999));
+        expect(image.resolutions, 1);
+        await tester.pump(const Duration(milliseconds: 1));
+        expect(image.resolutions, 2);
+        ImageRequestTrace(key).succeeded();
+        final events = Log.logs
+            .where((e) => e.title == 'Reader image retry')
+            .map((e) => e.content);
+        expect(
+          events,
+          everyElement(contains('image=${ImageRequestTrace.idFor(failure)}')),
+        );
+        expect(events, contains(contains('page executing')));
+        image.stream.complete();
+        await tester.pump();
+        expect(retries.value, 0);
+        expect(tester.widget<RawImage>(find.byType(RawImage)).image, isNotNull);
+        await tester.pumpWidget(const SizedBox());
+      },
+      variant: TargetPlatformVariant(<TargetPlatform>{
+        TargetPlatform.android,
+        TargetPlatform.windows,
+      }),
+    );
+  }
 
   DioException response(int status, {String? wait, String method = 'GET'}) {
     final options = RequestOptions(path: '/page', method: method);

@@ -1,7 +1,9 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:venera_next/foundation/log.dart';
 import 'package:venera_next/foundation/translations.dart';
+import 'package:venera_next/network/image_request_trace.dart';
 
 import 'image_retry_policy.dart';
 
@@ -10,68 +12,125 @@ import 'image_retry_policy.dart';
 class ReaderImageRetries extends ValueNotifier<int> {
   ReaderImageRetries() : super(0);
 
+  static const int maxConcurrent = 2;
+
   final _failed = <ReaderImageRetry>{};
   final _queued = <ReaderImageRetry>{};
   final _running = <ReaderImageRetry>{};
+  int _queuedCount = 0;
+  int _runningCount = 0;
   bool _scheduled = false;
   bool _disposed = false;
 
-  void _failedAgain(ReaderImageRetry page) {
-    if (!_failed.add(page)) return;
-    _running.remove(page);
-    _schedule();
+  int get queuedCount => _queuedCount;
+  int get runningCount => _runningCount;
+  int get activeCount => _queuedCount + _runningCount;
+
+  void _markFailed(ReaderImageRetry page) {
+    if (_disposed) return;
+    final removedQueued = _queued.remove(page);
+    final removedRunning = _running.remove(page);
+    final addedFailed = _failed.add(page);
+    if (removedQueued || removedRunning || addedFailed) {
+      _schedule();
+    }
   }
 
   void _remove(ReaderImageRetry page) {
-    if (_failed.remove(page) || _running.remove(page)) {
-      _queued.remove(page);
+    final removedFailed = _failed.remove(page);
+    final removedQueued = _queued.remove(page);
+    final removedRunning = _running.remove(page);
+    if (removedFailed || removedQueued || removedRunning) {
       _schedule();
     }
   }
 
   void retryAll() {
-    for (final page in _failed) {
-      page._resetBackoff();
+    if (_disposed || _failed.isEmpty) return;
+    final pending = _failed.toList(growable: false);
+    _failed.clear();
+    for (final page in pending) {
+      if (!page.mounted) continue;
+      page._queueManualRetry();
+      _queued.add(page);
     }
-    _queued.addAll(_failed);
     _schedule();
   }
 
-  void _retryOne(ReaderImageRetry page) {
-    if (_failed.contains(page) && _queued.add(page)) _schedule();
+  void _enqueue(ReaderImageRetry page) {
+    if (_disposed || _running.contains(page)) return;
+    _failed.remove(page);
+    if (_queued.add(page)) _schedule(batchTimers: page._queuedAutomatic);
+  }
+
+  void _attachRunning(ReaderImageRetry page) {
+    if (_disposed) return;
+    _failed.remove(page);
+    _queued.remove(page);
+    if (_running.add(page)) _schedule();
   }
 
   // A cached frame, an error builder and disposal can all happen during build.
   // Drain after the tree settles, and never enqueue a fresh failure implicitly.
-  void _schedule() {
+  void _schedule({bool batchTimers = false}) {
     if (_scheduled || _disposed) return;
     _scheduled = true;
-    scheduleMicrotask(() {
+    void drain() {
       if (_disposed) return;
       _scheduled = false;
-      while (_running.length < 2 && _queued.isNotEmpty) {
+      while (!_disposed &&
+          _running.length < maxConcurrent &&
+          _queued.isNotEmpty) {
         final next = _queued.firstWhere(
           (page) => page.visibleInReader,
           orElse: () => _queued.first,
         );
         _queued.remove(next);
-        _failed.remove(next);
+        if (!next.mounted) continue;
         _running.add(next);
         next._startRetry();
       }
-      value = _failed.length - _queued.length;
-    });
+      if (!_disposed) _publish();
+    }
+
+    // Each timer runs in a separate event. Admit the whole batch together so
+    // a hidden page's earlier timer cannot take a visible page's slot.
+    if (batchTimers) {
+      WidgetsBinding.instance.scheduleFrameCallback((_) => drain());
+    } else {
+      scheduleMicrotask(drain);
+    }
+  }
+
+  void _publish() {
+    final retryable = _failed.length;
+    final queued = _queued.length;
+    final running = _running.length;
+    if (value == retryable &&
+        _queuedCount == queued &&
+        _runningCount == running) {
+      return;
+    }
+    _queuedCount = queued;
+    _runningCount = running;
+    if (value != retryable) {
+      value = retryable;
+    } else {
+      notifyListeners();
+    }
   }
 
   @override
   void dispose() {
     _disposed = true;
-    for (final page in _failed) {
-      page._resetBackoff();
+    for (final page in [..._failed, ..._queued, ..._running]) {
+      page._detachFromRetries(this);
     }
     _failed.clear();
     _queued.clear();
     _running.clear();
+    _queuedCount = 0;
+    _runningCount = 0;
     super.dispose();
   }
 }
@@ -90,17 +149,36 @@ class ReaderImageRetryScope extends InheritedWidget {
       retries != oldWidget.retries;
 }
 
+enum _ReaderImageRetryPhase { idle, failed, queued, retrying }
+
 mixin ReaderImageRetry<T extends StatefulWidget> on State<T> {
   ReaderImageRetries? _retries;
-  bool _failed = false;
+  _ReaderImageRetryPhase _phase = _ReaderImageRetryPhase.idle;
   Timer? _retryTimer;
   int _attempts = 0;
+  bool _queuedAutomatic = false;
+  int? _imageId;
+  Stopwatch? _sinceFailure;
 
-  bool get awaitingRetry => _retryTimer != null;
+  bool get awaitingRetry =>
+      _phase == _ReaderImageRetryPhase.failed && _retryTimer != null;
 
-  String retryMessage(Object error) => awaitingRetry
-      ? 'Image failed to load. Retrying automatically.'.tl
-      : error.toString();
+  bool get retryQueued => _phase == _ReaderImageRetryPhase.queued;
+
+  bool get retrying => _phase == _ReaderImageRetryPhase.retrying;
+
+  bool get retryPending => awaitingRetry || retryQueued || retrying;
+
+  String? get retryProgressMessage => retrying ? 'Retrying image.'.tl : null;
+
+  String retryMessage(Object error) {
+    if (retrying) return 'Retrying image.'.tl;
+    if (retryQueued) return 'Retry queued.'.tl;
+    if (awaitingRetry) {
+      return 'Image failed to load. Retrying automatically.'.tl;
+    }
+    return error.toString();
+  }
 
   bool get visibleInReader {
     if (!mounted) return false;
@@ -124,53 +202,113 @@ mixin ReaderImageRetry<T extends StatefulWidget> on State<T> {
     if (retries == _retries) return;
     _retries?._remove(this);
     _retries = retries;
-    if (_failed) retries?._failedAgain(this);
+    switch (_phase) {
+      case _ReaderImageRetryPhase.idle:
+        break;
+      case _ReaderImageRetryPhase.failed:
+        retries?._markFailed(this);
+      case _ReaderImageRetryPhase.queued:
+        if (retries != null) {
+          retries._enqueue(this);
+        } else {
+          _queuedAutomatic = false;
+          _phase = _ReaderImageRetryPhase.failed;
+        }
+      case _ReaderImageRetryPhase.retrying:
+        retries?._attachRunning(this);
+    }
   }
 
   void imageFailed(Object error) {
     // Gallery error builders may rebuild repeatedly for the same failed stream.
-    if (_failed) return;
-    _failed = true;
-    _retries?._failedAgain(this);
+    if (_phase == _ReaderImageRetryPhase.failed ||
+        _phase == _ReaderImageRetryPhase.queued) {
+      return;
+    }
+    _cancelRetryTimer();
+    _queuedAutomatic = false;
+    _phase = _ReaderImageRetryPhase.failed;
+    _retries?._markFailed(this);
+    _imageId = ImageRequestTrace.idFor(error);
+    _sinceFailure = _imageId == null ? null : (Stopwatch()..start());
     final delay = readerImageRetryDelay(error, _attempts);
     if (delay == null) return;
     _retryTimer = Timer(delay, () {
-      if (!mounted || !_failed) return;
-      _attempts++;
-      _enqueueRetry();
+      _retryTimer = null;
+      if (!mounted || _phase != _ReaderImageRetryPhase.failed) return;
+      _enqueueRetry(automatic: true);
     });
   }
 
-  void _resetBackoff() {
+  void _cancelRetryTimer() {
     _retryTimer?.cancel();
     _retryTimer = null;
+  }
+
+  void _resetBackoff() {
+    _cancelRetryTimer();
     _attempts = 0;
+    _queuedAutomatic = false;
+  }
+
+  void _detachFromRetries(ReaderImageRetries retries) {
+    if (!identical(_retries, retries)) return;
+    _retries = null;
+    _resetBackoff();
+    if (_phase == _ReaderImageRetryPhase.queued) {
+      _phase = _ReaderImageRetryPhase.failed;
+    }
   }
 
   void imageResolved() {
+    _imageId = null;
+    _sinceFailure = null;
     _resetBackoff();
-    _failed = false;
+    if (_phase == _ReaderImageRetryPhase.idle) return;
+    _phase = _ReaderImageRetryPhase.idle;
     _retries?._remove(this);
   }
 
   void requestImageRetry() {
-    if (!mounted || !_failed) return;
+    if (!mounted || _phase != _ReaderImageRetryPhase.failed) return;
     _resetBackoff();
-    _enqueueRetry();
+    _enqueueRetry(automatic: false);
   }
 
-  void _enqueueRetry() {
+  void _queueManualRetry() {
+    _resetBackoff();
+    _phase = _ReaderImageRetryPhase.queued;
+    if (mounted) setState(() {});
+  }
+
+  void _enqueueRetry({required bool automatic}) {
+    if (!mounted || _phase != _ReaderImageRetryPhase.failed) return;
+    _cancelRetryTimer();
+    _queuedAutomatic = automatic;
     final retries = _retries;
     if (retries == null) {
       _startRetry();
-    } else {
-      retries._retryOne(this);
+      return;
     }
+    _phase = _ReaderImageRetryPhase.queued;
+    retries._enqueue(this);
+    setState(() {});
   }
 
   void _startRetry() {
-    _retryTimer = null;
-    _failed = false;
+    _cancelRetryTimer();
+    if (_queuedAutomatic) {
+      _attempts++;
+      _queuedAutomatic = false;
+    }
+    _phase = _ReaderImageRetryPhase.retrying;
+    if (_imageId != null) {
+      Log.info(
+        'Reader image retry',
+        'page executing image=$_imageId attempt=$_attempts waitMs=${_sinceFailure!.elapsedMilliseconds}',
+        retain: true,
+      );
+    }
     retryImage();
   }
 
@@ -179,7 +317,9 @@ mixin ReaderImageRetry<T extends StatefulWidget> on State<T> {
   @override
   void dispose() {
     _resetBackoff();
+    _phase = _ReaderImageRetryPhase.idle;
     _retries?._remove(this);
+    _retries = null;
     super.dispose();
   }
 }
@@ -191,14 +331,23 @@ class ReaderRetryImagesButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) => ValueListenableBuilder<int>(
     valueListenable: retries,
-    builder: (context, count, _) => count == 0
-        ? const SizedBox.shrink()
-        : IconButton(
-            tooltip: 'Retry failed images (@count)'.tlParams({
-              'count': '$count',
-            }),
-            onPressed: retries.retryAll,
-            icon: Badge.count(count: count, child: const Icon(Icons.refresh)),
-          ),
+    builder: (context, count, _) {
+      final active = retries.activeCount;
+      if (count == 0 && active == 0) return const SizedBox.shrink();
+      final retryable = count > 0;
+      final badgeCount = retryable ? count : active;
+      return IconButton(
+        tooltip:
+            (retryable
+                    ? 'Retry failed images (@count)'
+                    : 'Retrying images (@count)')
+                .tlParams({'count': '$badgeCount'}),
+        onPressed: retryable ? retries.retryAll : null,
+        icon: Badge.count(
+          count: badgeCount,
+          child: Icon(retryable ? Icons.refresh : Icons.sync),
+        ),
+      );
+    },
   );
 }

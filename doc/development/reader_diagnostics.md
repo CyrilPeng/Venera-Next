@@ -35,7 +35,11 @@
 
 排查断连后图片没有恢复的问题，可在应用日志中查找 `Reader image retry`，无需启动 45 秒的性能采集。反馈时提供出错时间、阅读模式和对应的重试记录即可。
 
-例如 `page scheduled retry=1/5 delayMs=2000 reason=send-interrupted` 表示正文图片在发送请求时断连，已安排 2 秒后首次重试。正文最多重试 5 次，预加载（`preload`）最多 1 次。`skipped` 表示不再自动重试，原因可见 `reason`，如 `limit` 代表次数已用完。离开页面或手动重试会取消等待中的任务，所以 `scheduled` 不代表请求已经发出。
+以同一次运行里的 `image` 临时编号串联请求。编号只用于排查，不含图片地址或账号信息；正文和预加载可能共用一个请求。
+
+- `request failed` 记录请求起始时间 `start` 和经过时间 `elapsedMs`；`headersMs` 表示获得可读响应所用时间，`-` 表示没有拿到可读响应。不要用相邻日志的时间差推断请求耗时。
+- `page scheduled retry=1/5 delayMs=2000 reason=send-interrupted` 表示计划在 2 秒后首次重试，并不表示已发出请求。`page executing` 表示已取得重试位置，`waitMs` 包括等待和排队。手动重试会重置计次。仅对最近失败过的图片追加 `request started` 和 `request succeeded`，表示再次请求和收到完整数据，不代表解码已经成功。
+- 正文最多自动重试 5 次，预加载（`preload`）最多 1 次。403 只允许正文首次失败后隔 4 秒再试一次。`skipped` 表示跳过，`reason=limit` 表示次数已用完。取消预加载、离开页面或手动刷新都可能使原先的安排失效。
 
 ## 分阶段宿主探针
 

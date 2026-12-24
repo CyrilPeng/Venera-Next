@@ -125,6 +125,126 @@ void main() {
   });
 
   test(
+    'ordinary image headers use a 15s limit or a shorter receive timeout',
+    () {
+      for (final configured in [
+        null,
+        Duration.zero,
+        const Duration(seconds: 60),
+      ]) {
+        expect(
+          imageResponseHeaderTimeout(
+            RequestOptions(receiveTimeout: configured),
+          ),
+          const Duration(seconds: 15),
+        );
+      }
+      const short = Duration(milliseconds: 25);
+      expect(
+        imageResponseHeaderTimeout(RequestOptions(receiveTimeout: short)),
+        short,
+      );
+    },
+  );
+
+  for (final late in [
+    'response',
+    'TLS error',
+    'cleanup failure',
+    'cancelled',
+  ]) {
+    test(
+      'image header deadline cancels only this attempt and drains it: $late',
+      () async {
+        final fixture = _Fixture();
+        addTearDown(fixture.dispose);
+        final cancellation = Completer<void>();
+        final result = fixture.fetch(
+          RequestOptions(
+            path: _url,
+            receiveTimeout: const Duration(milliseconds: 25),
+          ),
+          cancellation: cancellation.future,
+        );
+        final failed = expectLater(
+          result,
+          throwsA(
+            isA<DioException>().having(
+              (e) => e.type,
+              'type',
+              late == 'cancelled'
+                  ? DioExceptionType.cancel
+                  : DioExceptionType.receiveTimeout,
+            ),
+          ),
+        );
+        await fixture.first.started.future;
+        if (late == 'cancelled') cancellation.complete();
+        await failed;
+        expect(fixture.first.cancels, 1);
+        var idle = false;
+        final draining = fixture.adapter.waitForIdle().then((_) => idle = true);
+        if (late == 'TLS error') {
+          fixture.first.headers.completeError(_tlsEof);
+        } else {
+          fixture.first.respond();
+          fixture.first.body.add(Uint8List.fromList([9]));
+        }
+        await pumpEventQueue();
+        expect(idle, isFalse);
+        if (late == 'cleanup failure') {
+          final cleanup = StateError('native release failed');
+          final observed = expectLater(
+            draining,
+            throwsA(
+              isA<RHttpCleanupFailure>().having(
+                (e) => e.failures.map((f) => f.error),
+                'cleanup',
+                contains(same(cleanup)),
+              ),
+            ),
+          );
+          await fixture.first.release(error: cleanup);
+          await observed;
+        } else {
+          await fixture.first.release();
+          await draining;
+          expect(idle, isTrue);
+        }
+        expect(fixture.first.cancels, 1);
+        expect(fixture.configurations, hasLength(1));
+      },
+    );
+  }
+
+  for (final scenario in ['body', 'non-image', 'POST']) {
+    test('no image header timer during $scenario', () async {
+      final fixture = _Fixture(enabled: scenario != 'non-image');
+      addTearDown(fixture.dispose);
+      final result = fixture.fetch(
+        RequestOptions(
+          path: _url,
+          method: scenario == 'POST' ? 'POST' : 'GET',
+          receiveTimeout: const Duration(milliseconds: 25),
+        ),
+      );
+      await fixture.first.started.future;
+      if (scenario != 'body') {
+        await Future<void>.delayed(const Duration(milliseconds: 50));
+      }
+      fixture.first.respond();
+      final body = (await result).stream.expand((chunk) => chunk).toList();
+      fixture.first.body.add(Uint8List.fromList([1]));
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+      expect(fixture.first.cancels, 0);
+      fixture.first.body.add(Uint8List.fromList([2]));
+      await fixture.first.release();
+      expect(await body, [1, 2]);
+      await fixture.adapter.waitForIdle();
+    });
+  }
+
+  test(
     'waits for failed attempt cleanup, then keeps request and security settings',
     () async {
       final fixture = _Fixture();

@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:venera_next/foundation/log.dart';
 import 'package:venera_next/network/app_dio.dart';
+import 'package:venera_next/network/image_request_trace.dart';
 
 void main() {
   late bool muted;
@@ -13,6 +14,41 @@ void main() {
     Log.clear();
     Log.isMuted = muted;
   });
+
+  test(
+    'a failed request can be matched to a recovery without retaining its URL',
+    () {
+      const key =
+          'https://private.example/secret.webp?token=private@source@comic@chapter';
+      ImageRequestTrace(key).succeeded();
+      expect(Log.logs, isEmpty);
+      final request = RequestOptions(path: key);
+      final timeout = DioException.receiveTimeout(
+        requestOptions: request,
+        timeout: const Duration(seconds: 15),
+      );
+      ImageRequestTrace(key).failed(timeout);
+      final id = ImageRequestTrace.idFor(timeout);
+      expect(id, isNotNull);
+      ImageRequestTrace('different').succeeded();
+      ImageRequestTrace(key)
+        ..receivedHeaders()
+        ..succeeded();
+      expect(Log.logs, hasLength(3));
+      final lines = Log.logs.map((e) => e.content);
+      expect(lines.first, contains('request failed'));
+      expect(lines.elementAt(1), contains('request started'));
+      expect(lines.last, contains('request succeeded'));
+      expect(lines, everyElement(contains('image=$id')));
+      expect(lines, everyElement(contains('elapsedMs=')));
+      expect(
+        lines.join(),
+        isNot(matches('.*(private|secret|source|chapter|token).*')),
+      );
+      ImageRequestTrace(key).succeeded();
+      expect(Log.logs, hasLength(3));
+    },
+  );
 
   test('request masks credentials by default without altering traffic', () {
     final options = RequestOptions(
