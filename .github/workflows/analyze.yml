@@ -249,6 +249,22 @@ jobs:
           path: build/test-native/lib/
           if-no-files-found: error
           retention-days: 1
+      - name: WebDAV 双进程同步、并发写入与重启恢复（试运行）
+        id: sync-pair
+        continue-on-error: true
+        timeout-minutes: 5
+        env:
+          LD_LIBRARY_PATH: ${{ github.workspace }}/build/test-native/lib
+        run: python3 .github/scripts/run_sync_pair.py
+      - name: 报告独立的双进程回归结果
+        if: ${{ always() }}
+        env:
+          RESULT: ${{ steps.sync-pair.outcome }}
+        run: |
+          echo "WebDAV 双进程同步与恢复（试运行，不计入普通分片）：$RESULT" >> "$GITHUB_STEP_SUMMARY"
+          if [[ "$RESULT" == failure ]]; then
+            echo '::warning::WebDAV 双进程回归失败，请检查同步与重启阶段日志。'
+          fi
 
   flutter-full:
     name: Flutter 全量回归（${{ matrix.partition }}）

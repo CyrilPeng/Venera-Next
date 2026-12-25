@@ -302,6 +302,15 @@
   ],
   "external": [
     {
+      "id": "sync-pair",
+      "include": [
+        "test/fixtures/sync_pair/*.dart"
+      ],
+      "kind": "host-integration",
+      "entry": "python3 .github/scripts/run_sync_pair.py",
+      "ci": ".github/workflows/analyze.yml / flutter-native (advisory)"
+    },
+    {
       "id": "python-ci",
       "include": [
         ".github/scripts/tests/test_*.py"
