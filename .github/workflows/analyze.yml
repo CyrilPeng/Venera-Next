@@ -82,6 +82,48 @@ jobs:
           export SDKROOT="$(xcrun --sdk iphoneos --show-sdk-path)"
           cargo check --locked --manifest-path packages/rhttp/rust/Cargo.toml --target aarch64-apple-ios --lib
 
+  async-lints:
+    name: 异步调用增量报告
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    continue-on-error: true
+    timeout-minutes: 10
+    env:
+      BASE_SHA: ${{ github.event.pull_request.base.sha }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: 判断是否影响应用或测试
+        id: scope
+        run: |
+          if git diff --quiet "$BASE_SHA" HEAD -- lib/ test/ packages/ pubspec.yaml pubspec.lock .github/scripts/report_async_lints.py; then
+            echo 'skip=true' >> "$GITHUB_OUTPUT"
+          fi
+      - uses: subosito/flutter-action@v2
+        if: steps.scope.outputs.skip != 'true'
+        with:
+          channel: "stable"
+          flutter-version-file: pubspec.yaml
+          architecture: x64
+          cache: true
+      - if: steps.scope.outputs.skip != 'true'
+        run: flutter pub get --enforce-lockfile
+      - name: 分别分析基准提交和合并预览
+        if: steps.scope.outputs.skip != 'true'
+        run: |
+          python3 .github/scripts/report_async_lints.py --base "$BASE_SHA" \
+            --output build/test-audit/async-lints/added.txt | tee -a "$GITHUB_STEP_SUMMARY"
+        shell: bash
+      - uses: actions/upload-artifact@v7
+        if: steps.scope.outputs.skip != 'true'
+        with:
+          name: async-lints
+          path: build/test-audit/async-lints/added.txt
+          if-no-files-found: error
+          retention-days: 14
+
   analyze:
     runs-on: ubuntu-24.04
     timeout-minutes: 20

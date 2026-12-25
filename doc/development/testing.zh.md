@@ -50,6 +50,12 @@ python .github/scripts/run_flutter_tests.py --output build/test-audit/reader-men
 
 报告会记录本次实际选择的文件。完整 CI 按清单重新核对分片并集，定向运行的报告不能通过完整分片汇总。完整套件禁止 name、tag 和 Flutter 内置 shard 筛选；覆盖率模式也禁止缩减覆盖范围的参数。
 
+### 异步调用增量报告
+
+在已准备依赖的仓库运行 `python .github/scripts/report_async_lints.py --base origin/main --output build/test-audit/async-lints/added.txt`，比较基准与已提交的 HEAD，不读取未提交改动。两份临时副本复用当前锁定的依赖解析，查找 lib/ 与 test/ 中的 `avoid_void_async`、`unawaited_futures` 和 `discarded_futures`。依赖不兼容导致分析失败时应查看任务日志。
+
+PR 仅作提示：未改动的行会跟随行号移动，编辑过的行和重命名的文件可能被计作新增。先判断调用方是否要等待完成，以及错误和取消由谁处理，再决定是否显式并发。完整的 Flutter 分析仍严格执行。
+
 ## Linux 全量与原生库
 
 先安装 CMake、Ninja、C/C++ 编译器、pkg-config 和 SQLite 开发库。在 Ubuntu 上可以使用：

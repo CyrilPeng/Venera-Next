@@ -50,6 +50,12 @@ python .github/scripts/run_flutter_tests.py --output build/test-audit/reader-men
 
 The report records the actual selection. Complete CI compares the partition union with the manifest and rejects targeted reports as complete partitions. Complete profiles prohibit name, tag, and Flutter's built-in shard filters. Coverage mode also rejects arguments that reduce its coverage scope.
 
+### Async lint delta
+
+After resolving dependencies, run `python .github/scripts/report_async_lints.py --base origin/main --output build/test-audit/async-lints/added.txt` to compare the base with the committed HEAD, excluding working changes. Both temporary copies use the current package resolution to check `avoid_void_async`, `unawaited_futures` and `discarded_futures` in lib/ and test/. If dependencies differ enough to prevent analysis, inspect the job log.
+
+The PR report is advisory. Unchanged lines follow line shifts; edited lines and renamed files may count as new. Check who awaits the work and handles errors or cancellation before making concurrency explicit. The normal Flutter analysis gate stays strict.
+
 ## Linux Full Suite and Native Libraries
 
 Install CMake, Ninja, C/C++ tools, pkg-config, and the SQLite development library. On Ubuntu:
