@@ -99,15 +99,18 @@ class ApplicationUpdateDownloader {
     for (final url in applicationUpdateUrls(asset.downloadUrl)) {
       scope.check();
       final source = Uri.parse(url).host;
-      final attempt = RequestScope(parent: scope);
+      // A partial file can disappear between exists() and length(). Finish
+      // local I/O before acquiring resources for this attempt.
+      var received = await partial.exists() ? await partial.length() : 0;
+      scope.check();
       final dio = createClient();
       final adapter = dio.httpClientAdapter;
+      final attempt = RequestScope(parent: scope);
       RandomAccessFile? output;
       Timer? deadline;
       Object? transferError;
       StackTrace? transferStack;
       final cleanupFailures = <({Object error, StackTrace stack})>[];
-      var received = await partial.exists() ? await partial.length() : 0;
       void armDeadline(Duration duration) {
         deadline?.cancel();
         deadline = Timer(duration, () {
