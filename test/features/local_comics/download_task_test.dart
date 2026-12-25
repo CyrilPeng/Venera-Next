@@ -12,9 +12,19 @@ import 'package:venera_next/foundation/app.dart';
 import 'package:venera_next/foundation/appdata.dart';
 import 'package:venera_next/features/comic_source/comic_source.dart';
 import 'package:venera_next/features/local_comics/local_comics.dart';
+import 'package:venera_next/network/app_dio.dart' show AppDio, RHttpAdapter;
 import 'package:venera_next/network/cloudflare.dart';
 import 'package:venera_next/network/images.dart';
 import 'support/download_task_fixture.dart';
+
+class _FailedImageAdapter extends RHttpAdapter {
+  _FailedImageAdapter(Object error)
+    : super(startStreamCall: (_, _, _) async => throw error);
+
+  @override
+  Future<rhttp.ClientSettings> get settings async =>
+      const rhttp.ClientSettings();
+}
 
 void main() {
   const sourceKey = 'download_task_test_source';
@@ -306,7 +316,19 @@ void main() {
           String _,
         ) async* {
           attempts[key] = (attempts[key] ?? 0) + 1;
-          if (key == 'missing.png') throw failure.error;
+          if (key == 'missing.png') {
+            // Exercise Dio's wrapping of failures from the native transport.
+            final client = AppDio.forImages(
+              BaseOptions(responseType: ResponseType.stream),
+            )..httpClientAdapter = _FailedImageAdapter(failure.error);
+            try {
+              await client.request<ResponseBody>(
+                'https://example.invalid/image',
+              );
+            } finally {
+              client.close(force: true);
+            }
+          }
           yield ImageDownloadProgress(
             currentBytes: bytes.length,
             totalBytes: bytes.length,

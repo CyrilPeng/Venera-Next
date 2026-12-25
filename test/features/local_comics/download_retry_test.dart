@@ -10,7 +10,7 @@ import 'package:venera_next/network/cloudflare.dart';
 
 void main() {
   test(
-    'skip policy excludes authentication, TLS, cancellation and local storage',
+    'skip policy excludes authentication, cancellation and local storage',
     () {
       for (final status in [401, 403, 404, 410, 429, 500]) {
         final request = RequestOptions(path: '/page');
@@ -38,14 +38,19 @@ void main() {
         canSkipUnavailableDownloadImage(CloudflareException('https://example')),
         isTrue,
       );
+      final certificate = rhttp.RhttpInvalidCertificateException(
+        request: rhttp.HttpRequest(url: request.path),
+        message: 'invalid',
+      );
+      expect(canSkipUnavailableDownloadImage(certificate), isTrue);
       expect(
         canSkipUnavailableDownloadImage(
-          rhttp.RhttpInvalidCertificateException(
-            request: rhttp.HttpRequest(url: request.path),
-            message: 'invalid',
+          DioException.requestCancelled(
+            requestOptions: request,
+            reason: certificate,
           ),
         ),
-        isTrue,
+        isFalse,
       );
       expect(
         canSkipUnavailableDownloadImage(
