@@ -136,6 +136,33 @@ void main() {
       );
 
       test(
+        'HTML nodes convert only element nodes in the bundled script',
+        () async {
+          final engine = JsEngine.create(
+            loadInitScript: () => File('assets/init.js').readAsBytes(),
+          );
+          addTearDown(engine.closeAndWait);
+          await engine.init();
+          expect(
+            engine.runCode('''
+            (() => {
+              const doc = new HtmlDocument('<p>text<a href="/book">Book</a><!--note--></p>');
+              try {
+                const [text, link, comment] = doc.querySelector('p').nodes;
+                const element = link.toElement();
+                return [text.toElement() === null, element?.attributes.href,
+                        element?.text, comment.toElement() === null];
+              } finally {
+                doc.dispose();
+              }
+            })()
+          '''),
+            [true, '/book', 'Book', true],
+          );
+        },
+      );
+
+      test(
         'independent engines keep their original UI handler and identity',
         () async {
           final firstUi = _UiReceipt('first');
