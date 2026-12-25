@@ -1274,15 +1274,16 @@ void main() {
     expect(position.pixels, offset);
   });
 
-  testWidgets('large folder restores its scroll position after leaving page', (
+  testWidgets('large folder restores cached and delayed grids across tabs', (
     tester,
   ) async {
-    final fixture = await _prepare(tester, 1200);
+    final fixture = await _prepare(tester, 4801, observeQueries: true);
+    final queries = fixture.queries!;
     var showFavorites = true;
     final bucket = PageStorageBucket();
 
     Widget host() => FavoritesScope(
-      manager: fixture.manager,
+      manager: queries,
       child: HistoryScope(
         manager: fixture.history,
         child: MaterialApp(
@@ -1299,9 +1300,12 @@ void main() {
                   ),
                   Expanded(
                     child: AnimatedSwitcher(
-                      duration: Duration.zero,
+                      duration: const Duration(milliseconds: 200),
                       child: showFavorites
-                          ? fixture._page('B')
+                          ? KeyedSubtree(
+                              key: const PageStorageKey('favorites'),
+                              child: fixture._page('B'),
+                            )
                           : const SizedBox(key: ValueKey('other-page')),
                     ),
                   ),
@@ -1313,9 +1317,7 @@ void main() {
       ),
     );
 
-    await tester.pumpWidget(host());
-    await _settle(tester);
-    final position = tester
+    ScrollPosition currentPosition() => tester
         .state<ScrollableState>(
           find
               .byWidgetPredicate(
@@ -1324,27 +1326,40 @@ void main() {
               .first,
         )
         .position;
+    await tester.pumpWidget(host());
+    await _settle(tester);
+    final position = currentPosition();
     position.jumpTo(3200);
     await tester.pumpAndSettle();
     final offset = position.pixels;
     expect(offset, greaterThan(2000));
 
     await tester.tap(find.text('switch page'));
-    await tester.pump();
-    expect(find.byType(ComicTile), findsNothing);
+    await tester.pumpAndSettle();
+    expect(find.byType(LocalFavoritesPage), findsNothing);
+    queries.holdReads = true;
     await tester.tap(find.text('switch page'));
-    await _settle(tester);
+    await tester.pump();
+    expect(queries.reads, 1);
+    expect(find.byType(ComicTile), findsWidgets);
+    await tester.pumpAndSettle();
+    expect(currentPosition().pixels, closeTo(offset, 0.1));
 
-    final restored = tester
-        .state<ScrollableState>(
-          find
-              .byWidgetPredicate(
-                (w) => w is Scrollable && w.axisDirection == AxisDirection.down,
-              )
-              .first,
-        )
-        .position;
-    expect(restored.pixels, closeTo(offset, 0.1));
+    await tester.tap(find.text('switch page'));
+    await tester.pumpAndSettle();
+    await tester.runAsync(
+      () => fixture.manager.addComic('B', _comic('added', 'Added')),
+    );
+    await tester.tap(find.text('switch page'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(queries.pending, hasLength(1));
+    queries.pending.single.complete(fixture.manager.getFolderComics('B'));
+    await _settle(tester);
+    expect(currentPosition().pixels, closeTo(offset, 0.1));
+    currentPosition().jumpTo(0);
+    await tester.pumpAndSettle();
+    expect(_tile('added'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
