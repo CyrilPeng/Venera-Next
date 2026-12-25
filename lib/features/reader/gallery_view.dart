@@ -108,6 +108,7 @@ class GalleryModeState extends State<ReaderGalleryView>
     data.chapterId,
     page,
     retryLoadErrors: false,
+    automaticImageRetry: widget.imageWork.automaticImageRetry,
     diagnostics: widget.imageWork.diagnostics,
     decodePixelBudget: data.decodePixelBudget,
   );

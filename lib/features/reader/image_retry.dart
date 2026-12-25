@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/material.dart';
 import 'package:venera_next/foundation/log.dart';
 import 'package:venera_next/foundation/translations.dart';
@@ -10,10 +11,15 @@ import 'image_retry_policy.dart';
 /// One queue per open reader. Only mounted display pages participate; this
 /// never drives chapter navigation, downloads, or speculative prefetch.
 class ReaderImageRetries extends ValueNotifier<int> {
-  ReaderImageRetries() : super(0);
+  ReaderImageRetries({ValueListenable<bool>? automatic})
+    : _automatic = automatic,
+      super(0) {
+    _automatic?.addListener(_automaticChanged);
+  }
 
   static const int maxConcurrent = 2;
 
+  final ValueListenable<bool>? _automatic;
   final _failed = <ReaderImageRetry>{};
   final _queued = <ReaderImageRetry>{};
   final _running = <ReaderImageRetry>{};
@@ -25,6 +31,15 @@ class ReaderImageRetries extends ValueNotifier<int> {
   int get queuedCount => _queuedCount;
   int get runningCount => _runningCount;
   int get activeCount => _queuedCount + _runningCount;
+
+  void _automaticChanged() {
+    if (_automatic?.value != false) return;
+    // Leave active requests and explicit retries alone. Return queued pages
+    // to the failed set so both retry buttons are available again.
+    for (final page in [..._failed, ..._queued]) {
+      page._cancelAutomaticRetry();
+    }
+  }
 
   void _markFailed(ReaderImageRetry page) {
     if (_disposed) return;
@@ -123,6 +138,7 @@ class ReaderImageRetries extends ValueNotifier<int> {
   @override
   void dispose() {
     _disposed = true;
+    _automatic?.removeListener(_automaticChanged);
     for (final page in [..._failed, ..._queued, ..._running]) {
       page._detachFromRetries(this);
     }
@@ -202,6 +218,7 @@ mixin ReaderImageRetry<T extends StatefulWidget> on State<T> {
     if (retries == _retries) return;
     _retries?._remove(this);
     _retries = retries;
+    if (retries?._automatic?.value == false) _cancelAutomaticRetry();
     switch (_phase) {
       case _ReaderImageRetryPhase.idle:
         break;
@@ -231,6 +248,7 @@ mixin ReaderImageRetry<T extends StatefulWidget> on State<T> {
     _retries?._markFailed(this);
     _imageId = ImageRequestTrace.idFor(error);
     _sinceFailure = _imageId == null ? null : (Stopwatch()..start());
+    if (_retries?._automatic?.value == false) return;
     final delay = readerImageRetryDelay(error, _attempts);
     if (delay == null) return;
     _retryTimer = Timer(delay, () {
@@ -243,6 +261,17 @@ mixin ReaderImageRetry<T extends StatefulWidget> on State<T> {
   void _cancelRetryTimer() {
     _retryTimer?.cancel();
     _retryTimer = null;
+  }
+
+  void _cancelAutomaticRetry() {
+    if (!awaitingRetry && !_queuedAutomatic) return;
+    _cancelRetryTimer();
+    if (_queuedAutomatic) {
+      _queuedAutomatic = false;
+      _phase = _ReaderImageRetryPhase.failed;
+      _retries?._markFailed(this);
+    }
+    setState(() {});
   }
 
   void _resetBackoff() {

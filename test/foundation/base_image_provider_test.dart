@@ -6,7 +6,28 @@ import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:venera_next/foundation/image_provider/base_image_provider.dart';
+import 'package:venera_next/foundation/image_provider/reader_image.dart';
 import 'package:venera_next/foundation/log.dart';
+
+class _EmptyReaderImage extends ReaderImageProvider {
+  _EmptyReaderImage(ValueNotifier<bool> automatic)
+    : super(
+        'empty',
+        'source',
+        'comic',
+        'chapter',
+        1,
+        retryLoadErrors: false,
+        automaticImageRetry: automatic,
+      );
+  int attempts = 0;
+
+  @override
+  Future<Uint8List> load(chunkEvents, checkStop) async {
+    attempts++;
+    return Uint8List(0);
+  }
+}
 
 class _TestImage extends BaseImageProvider<_TestImage> {
   _TestImage({this.emptyCount = 1, this.error});
@@ -32,7 +53,7 @@ class _TestImage extends BaseImageProvider<_TestImage> {
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  Future<Object?> resolveImage(_TestImage provider) async {
+  Future<Object?> resolveImage(ImageProvider provider) async {
     final result = Completer<Object?>();
     final stream = provider.resolve(ImageConfiguration.empty);
     final listener = ImageStreamListener(
@@ -88,6 +109,25 @@ void main() {
         await tester.pump(const Duration(seconds: 15));
         expect(provider.attempts, 1);
         expect(await result, same(failure));
+      },
+    );
+  }
+
+  for (final disabledAtStart in [false, true]) {
+    testWidgets(
+      'empty reader data stops after one load when disabled at start=$disabledAtStart',
+      (tester) async {
+        final automatic = ValueNotifier(!disabledAtStart);
+        addTearDown(automatic.dispose);
+        final provider = _EmptyReaderImage(automatic);
+        final result = resolveImage(provider);
+        await tester.pump(const Duration(milliseconds: 100));
+        expect(provider.attempts, 1);
+        automatic.value = false;
+        automatic.value = true;
+        await tester.pump(const Duration(seconds: 1));
+        expect(provider.attempts, 1);
+        expect((await result).toString(), 'Empty image data');
       },
     );
   }

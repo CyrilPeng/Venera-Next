@@ -305,6 +305,78 @@ void main() {
   );
 
   testWidgets(
+    'disabling automatic retries returns timed and queued pages to manual retry only',
+    (tester) async {
+      final automatic = ValueNotifier(true);
+      addTearDown(automatic.dispose);
+      final retries = ReaderImageRetries(automatic: automatic);
+      addTearDown(retries.dispose);
+      final images = List.generate(5, (_) => _ControllableImage());
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: ReaderImageRetryScope(
+              retries: retries,
+              child: Row(
+                children: [
+                  for (final image in images)
+                    Expanded(child: ComicImage(image: image)),
+                  ReaderRetryImagesButton(retries: retries),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+      final pages = tester
+          .stateList<ComicImageState>(find.byType(ComicImage))
+          .toList();
+      final failure = TimeoutException('offline');
+      for (final image in images.take(3)) {
+        image.stream.fail(failure);
+      }
+      await tester.pump(const Duration(seconds: 2));
+      images[3].stream.fail(failure);
+      pages[3].requestImageRetry();
+      images[4].stream.fail(failure);
+      await tester.pump();
+      expect(retries.runningCount, 2);
+      expect(retries.queuedCount, 2);
+      expect(pages[4].awaitingRetry, isTrue);
+
+      automatic.value = false;
+      await tester.pump();
+      expect(pages[2].autoReadingImageState, AutoReadingImageState.failed);
+      expect(pages[4].autoReadingImageState, AutoReadingImageState.failed);
+      expect(retries.queuedCount, 1);
+      expect(pages[3].retryQueued, isTrue);
+      expect(find.byTooltip('Retry failed images (2)'), findsOneWidget);
+      images[0].stream.complete();
+      images[1].stream.complete();
+      await tester.pump();
+      images[3].stream.fail(failure);
+      await tester.pump(const Duration(seconds: 10));
+      expect(images.map((image) => image.resolutions), [2, 2, 1, 2, 1]);
+      expect(pages[3].retryPending, isFalse);
+
+      await tester.tap(find.text('Retry').first);
+      await tester.pump();
+      expect(images[2].resolutions, 2);
+      images[2].stream.complete();
+      await tester.pump();
+      await tester.tap(find.byTooltip('Retry failed images (2)'));
+      await tester.pump();
+      expect(images.map((image) => image.resolutions), [2, 2, 2, 3, 2]);
+      images[3].stream.fail(failure);
+      images[4].stream.fail(failure);
+      automatic.value = true;
+      await tester.pump(const Duration(seconds: 10));
+      expect(images.map((image) => image.resolutions), [2, 2, 2, 3, 2]);
+      await tester.pumpWidget(const SizedBox());
+    },
+  );
+
+  testWidgets(
     'queuing does not consume an attempt and repeat retryAll keeps backoff of active tasks',
     (tester) async {
       final transient = TimeoutException('timed out');

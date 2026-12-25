@@ -143,6 +143,86 @@ void main() {
   );
 
   testWidgets(
+    'image retry defaults on, persists by source across reloads, and accepts synced changes',
+    (tester) async {
+      final root = _prepare();
+      final settings = appdata.settings;
+      settings['sourceImageAutoRetry'] = {'bad': 'false', 'other': false};
+      expect(settings.sourceImageAutoRetry('bad'), isTrue);
+      expect(settings.sourceImageAutoRetry('other'), isFalse);
+      await tester.binding.setSurfaceSize(const Size(360, 9000));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      final toggle = find.byKey(const ValueKey('source-image-auto-retry'));
+      SwitchListTile control() => tester.widget<SwitchListTile>(toggle);
+      Future<void> show(String comic, String source, String name) async {
+        await tester.pumpWidget(
+          _host(
+            ReaderSettings(
+              comicId: comic,
+              comicSource: source,
+              sourceName: name,
+            ),
+          ),
+        );
+        await tester.pump();
+      }
+
+      await show('one', 'source', 'Demo');
+      expect(control().value, isTrue);
+      final release = Completer<void>();
+      final exclusive = AppDataOperations.instance.run(() => release.future);
+      control().onChanged!(false);
+      await show('one', 'different', 'Demo');
+      release.complete();
+      await _flush(tester, Future.wait([exclusive, appdata.saveData(false)]));
+      expect(control().value, isTrue);
+      expect(settings['sourceImageAutoRetry'], {
+        'bad': 'false',
+        'other': false,
+        'source': false,
+      });
+
+      settings['sourceImageAutoRetry'] = {};
+      await _flush(tester, appdata.loadDataForTesting(root.path));
+      await show('two', 'source', 'Renamed');
+      expect(
+        find.text('Automatically retry failed images for Renamed'),
+        findsOneWidget,
+      );
+      expect(control().value, isFalse);
+      final stored = File('${root.path}/appdata.json');
+      stored.deleteSync();
+      final blocked = Directory(stored.path)..createSync();
+      control().onChanged!(true);
+      await _flush(tester, AppDataOperations.instance.run<void>(() {}));
+      expect(find.text('Retry'), findsOneWidget);
+      blocked.deleteSync();
+      await tester.tap(find.text('Retry'));
+      await _flush(tester, appdata.saveData(false));
+      expect(find.text('Retry'), findsNothing);
+      expect(control().value, isTrue);
+      expect(settings['sourceImageAutoRetry'], {
+        'bad': 'false',
+        'other': false,
+      });
+      await _flush(
+        tester,
+        appdata.syncData({
+          'settings': {
+            'sourceImageAutoRetry': {'source': false},
+          },
+        }),
+      );
+      expect(control().value, isFalse);
+      await show('book', 'local', 'Local');
+      expect(toggle, findsNothing);
+      await tester.pumpWidget(_host(const ReaderSettings()));
+      expect(toggle, findsNothing);
+      await tester.pumpWidget(const SizedBox.shrink());
+    },
+  );
+
+  testWidgets(
     'device scope saves and clears only this device while preserving global values',
     (tester) async {
       _prepare();
