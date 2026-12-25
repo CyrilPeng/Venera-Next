@@ -465,6 +465,8 @@ class _HistoryPageState extends State<_HistoryView> {
                         (comic as History).progressDescription(compact: true),
               selections: selectedComics,
               showSelectionIndicator: multiSelectMode,
+              // The detailed layout already leaves a 24dp gutter after the title.
+              selectionIndicatorEndInset: _galleryColumns == null ? 0 : 8,
               onTap: multiSelectMode
                   ? (comic, _) => _toggleSelection(comic as History)
                   : null,

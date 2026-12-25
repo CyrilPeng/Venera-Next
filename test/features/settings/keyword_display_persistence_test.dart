@@ -604,7 +604,7 @@ void main() {
       expect(layout().forceDetailed, isFalse);
       await choose('Gallery');
       expect(layout().galleryColumns, 0);
-      await choose('4 columns');
+      await choose('Up to 4 columns');
       expect(layout().galleryColumns, 4);
       final saved = _saved(root);
       expect(saved[HistoryPreferences.displayMode.key], 'gallery');

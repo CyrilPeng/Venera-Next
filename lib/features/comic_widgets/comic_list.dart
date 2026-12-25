@@ -43,6 +43,7 @@ class SliverGridComics extends StatefulWidget {
     this.onLongPressed,
     this.selections,
     this.showSelectionIndicator = false,
+    this.selectionIndicatorEndInset,
     this.useFavoriteDisplaySettings = false,
     this.galleryColumns,
     this.galleryProgressBuilder,
@@ -58,6 +59,9 @@ class SliverGridComics extends StatefulWidget {
 
   final Map<Comic, bool>? selections;
   final bool showSelectionIndicator;
+
+  /// Places the check at the trailing edge instead of over the status badges.
+  final double? selectionIndicatorEndInset;
 
   final void Function()? onLastItemBuild;
 
@@ -241,6 +245,7 @@ class _SliverGridComicsState extends State<SliverGridComics> {
       heroIDs: heroIDs,
       selection: widget.selections,
       showSelectionIndicator: widget.showSelectionIndicator,
+      selectionIndicatorEndInset: widget.selectionIndicatorEndInset,
       onLastItemBuild: widget.onLastItemBuild,
       badgeBuilder: widget.badgeBuilder,
       menuBuilder: widget.menuBuilder,
@@ -279,6 +284,7 @@ class _SliverGridComics extends StatelessWidget {
     this.onBlocked,
     this.selection,
     required this.showSelectionIndicator,
+    required this.selectionIndicatorEndInset,
     this.displayMode,
     this.galleryColumns,
     this.galleryProgressBuilder,
@@ -290,6 +296,7 @@ class _SliverGridComics extends StatelessWidget {
 
   final Map<Comic, bool>? selection;
   final bool showSelectionIndicator;
+  final double? selectionIndicatorEndInset;
 
   final void Function()? onLastItemBuild;
 
@@ -361,7 +368,8 @@ class _SliverGridComics extends StatelessWidget {
                     children: [
                       comic,
                       PositionedDirectional(
-                        start: 8,
+                        start: selectionIndicatorEndInset == null ? 8 : null,
+                        end: selectionIndicatorEndInset,
                         top: 8,
                         child: IgnorePointer(
                           child: ExcludeSemantics(
@@ -390,6 +398,14 @@ class _SliverGridComics extends StatelessWidget {
       }, childCount: comics.length),
       gridDelegate: SliverGridDelegateWithComics(
         galleryColumns: galleryColumns,
+        // Leave room for the progress text and for two status icons beside
+        // the selection circle. The stored column preference stays intact.
+        galleryMinWidth: galleryProgressBuilder == null
+            ? 0
+            : (MediaQuery.textScalerOf(context).scale(12) * 8).clamp(
+                96.0,
+                120.0,
+              ),
         galleryExtraHeight: galleryProgressBuilder == null
             ? 0
             : ComicTile.galleryProgressHeight(context),

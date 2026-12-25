@@ -143,7 +143,9 @@ class _ComicDisplayButtonState extends SettingsSaveState<ComicDisplayButton>
         )
           MenuEntry(
             icon: columns == count ? Icons.check : Icons.grid_view_outlined,
-            text: '@c columns'.tlParams({'c': count}),
+            text: _history
+                ? 'Up to @c columns'.tlParams({'c': count})
+                : '@c columns'.tlParams({'c': count}),
             onClick: () => select(countPreference, count),
           ),
       ],

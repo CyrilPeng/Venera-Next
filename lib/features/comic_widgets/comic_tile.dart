@@ -676,6 +676,9 @@ class ComicTile extends StatelessWidget {
         final titleScaler = galleryProgress == null
             ? null
             : MediaQuery.textScalerOf(context).clamp(maxScaleFactor: 1.5);
+        final titleHeight = titleScaler == null
+            ? (compact ? 24.0 : 36.0)
+            : titleScaler.scale(13) * 2.9 + 4;
         Widget image = Container(
           decoration: BoxDecoration(
             color: context.colorScheme.secondaryContainer,
@@ -713,13 +716,11 @@ class ComicTile extends StatelessWidget {
                 Expanded(child: image),
                 SizedBox(height: compact ? 3 : 5),
                 SizedBox(
-                  height: compact ? 24 : 36,
+                  height: titleHeight,
                   child: Text(
                     comic.title.replaceAll('\n', ''),
                     textScaler: titleScaler,
-                    maxLines: compact || (titleScaler?.scale(13) ?? 13) > 14
-                        ? 1
-                        : 2,
+                    maxLines: compact ? 1 : 2,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
                       fontSize: compact ? 10 : 13,
