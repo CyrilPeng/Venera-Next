@@ -8,6 +8,7 @@ import 'package:venera_next/features/history/history_manager.dart';
 import 'package:venera_next/features/history/history_model.dart';
 import 'package:venera_next/features/history/history_page.dart';
 import 'package:venera_next/foundation/appdata.dart';
+import 'package:venera_next/foundation/application_preferences.dart';
 
 class _Source extends Fake implements ComicSource {
   int requests = 0;
@@ -62,6 +63,8 @@ void main() {
         'showUpdateStatusOnTile',
         'showHistoryStatusOnTile',
         'showDetailedReadingProgress',
+        HistoryPreferences.displayMode.key,
+        HistoryPreferences.galleryColumns.key,
       ])
         key: appdata.settings[key],
     };
@@ -137,6 +140,54 @@ void main() {
       });
     }
   }
+
+  testWidgets(
+    'dense history gallery keeps titles and progress at large text sizes',
+    (tester) async {
+      tester.view.physicalSize = const Size(320, 760);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      appdata.settings[HistoryPreferences.displayMode.key] = 'gallery';
+      appdata.settings[HistoryPreferences.galleryColumns.key] = 6;
+      final manager = _HistoryManager([_history(source)]);
+      addTearDown(manager.dispose);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: MediaQuery(
+            data: const MediaQueryData(
+              size: Size(320, 760),
+              textScaler: TextScaler.linear(3),
+            ),
+            child: HistoryPage(manager: manager),
+          ),
+        ),
+      );
+      expect(find.text('Book'), findsOneWidget);
+      expect(find.text('Ch. 21/55'), findsOneWidget);
+      expect(find.text('P. 162/233'), findsOneWidget);
+      expect(
+        find.byTooltip('Chapter 21 / 55 - Page 162 / 233'),
+        findsOneWidget,
+      );
+      appdata.settings['showHistoryStatusOnTile'] = true;
+      await tester.pumpAndSettle();
+      expect(find.text('P. 162/233'), findsOneWidget);
+      appdata.settings['showDetailedReadingProgress'] = false;
+      await tester.pumpAndSettle();
+      expect(find.text('Ch. 21'), findsOneWidget);
+      expect(find.text('P. 162'), findsOneWidget);
+      expect(find.byTooltip('Chapter 21 - Page 162'), findsOneWidget);
+      await tester.tap(find.byTooltip('Multi-Select'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Select All'));
+      await tester.pumpAndSettle();
+      expect(find.byIcon(Icons.check_circle), findsOneWidget);
+      expect(find.byTooltip('Add to favorites'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox.shrink());
+    },
+  );
 
   testWidgets('history totals do not require enabling thumbnail badges', (
     tester,

@@ -576,6 +576,7 @@
     "features/comic_source/source_tool_calendar.dart",
     "features/comic_source/source_tool_page.dart",
     "features/comic_source/source_update_prompt.dart",
+    "features/comic_widgets/comic_display_button.dart",
     "features/comic_widgets/comic_list.dart",
     "features/comic_widgets/comic_tile.dart",
     "features/comic_widgets/comic_widgets.dart",
