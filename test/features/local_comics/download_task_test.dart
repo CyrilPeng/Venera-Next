@@ -387,6 +387,7 @@ void main() {
       final storage = DownloadStorageFixture(root.path);
       final cancelling = Completer<void>();
       final release = Completer<void>();
+      final controllers = <StreamController<ImageDownloadProgress>>[];
       var calls = 0;
       final task = ImagesDownloadTask(
         storage: storage,
@@ -406,6 +407,7 @@ void main() {
         loadImage: (_, _, _, _) {
           calls++;
           final controller = StreamController<ImageDownloadProgress>();
+          controllers.add(controller);
           controller.onListen = () =>
               controller.addError(const SocketException('offline'));
           controller.onCancel = () async {
@@ -421,6 +423,9 @@ void main() {
         await task.pendingCleanup;
         await task.debugResumeFuture;
         task.dispose();
+        for (final controller in controllers) {
+          unawaited(controller.close());
+        }
         root.deleteSync(recursive: true);
       });
       task.resume();

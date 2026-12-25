@@ -340,6 +340,9 @@ class _Adapter extends RHttpAdapter {
 }
 
 class _HeldCall {
+  _HeldCall() {
+    addTearDown(dispose);
+  }
   final started = Completer<RequestOptions>();
   final response =
       Completer<({int statusCode, Map<String, List<String>> headers})>();
@@ -347,6 +350,10 @@ class _HeldCall {
   final finished = Completer<void>();
   final cancelled = Completer<void>();
   int calls = 0;
+
+  void dispose() {
+    unawaited(body.close());
+  }
 
   Future<RHttpStreamCall> start(
     RequestOptions options,

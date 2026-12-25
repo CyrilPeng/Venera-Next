@@ -59,6 +59,78 @@ void main() {
   );
 
   test(
+    'a write failure joined by a close failure keeps both causes and stacks',
+    () async {
+      await Directory(p.join(directory.path, '${asset.sha256}.part')).create();
+      final adapter = ApplicationUpdateAdapter()
+        ..closeError = const SocketException('native close failed');
+      adapter.released.complete();
+      adapter.response.complete(complete());
+      final downloader = ApplicationUpdateDownloader(
+        createClient: () => Dio()..httpClientAdapter = adapter,
+      );
+      final scope = RequestScope();
+      await expectLater(
+        downloader.download(asset, directory: directory, scope: scope),
+        throwsA(
+          isA<ApplicationUpdateDownloadCleanupFailure>()
+              .having(
+                (error) => error.cause,
+                'transfer cause',
+                isA<FileSystemException>(),
+              )
+              .having((error) => error.stackTrace, 'transfer stack', isNotNull)
+              .having(
+                (error) => error.failures.map((failure) => failure.error),
+                'cleanup failures',
+                [isA<SocketException>()],
+              ),
+        ),
+      );
+      expect(adapter.paths, hasLength(1));
+      expect(await File(p.join(directory.path, asset.name)).exists(), isFalse);
+      expect(adapter.closes, 1);
+      expect(adapter.draining.isCompleted, isTrue);
+      scope.dispose();
+    },
+  );
+
+  test(
+    'a cleanup-only failure keeps a verified partial file without promoting it',
+    () async {
+      final downloader = ApplicationUpdateDownloader(
+        createClient: () => Dio()
+          ..httpClientAdapter = UpdateTestAdapter(
+            (_) => complete(),
+            onClose: () => throw const SocketException('native close failed'),
+          ),
+      );
+      final scope = RequestScope();
+      await expectLater(
+        downloader.download(asset, directory: directory, scope: scope),
+        throwsA(
+          isA<ApplicationUpdateDownloadCleanupFailure>()
+              .having((error) => error.cause, 'transfer cause', isNull)
+              .having((error) => error.stackTrace, 'transfer stack', isNull)
+              .having(
+                (error) => error.failures.single.error,
+                'close failure',
+                isA<SocketException>(),
+              ),
+        ),
+      );
+      expect(await File(p.join(directory.path, asset.name)).exists(), isFalse);
+      expect(
+        await File(
+          p.join(directory.path, '${asset.sha256}.part'),
+        ).readAsBytes(),
+        updateTestBytes,
+      );
+      scope.dispose();
+    },
+  );
+
+  test(
     'direct failure switches to v4 and only promotes a SHA-256 verified package',
     () async {
       final hosts = <String>[];
