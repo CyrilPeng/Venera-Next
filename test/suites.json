@@ -308,7 +308,7 @@
       ],
       "kind": "host-integration",
       "entry": "python3 .github/scripts/run_sync_pair.py",
-      "ci": ".github/workflows/analyze.yml / flutter-native (advisory)"
+      "ci": ".github/workflows/analyze.yml / sync-pair (advisory)"
     },
     {
       "id": "python-ci",

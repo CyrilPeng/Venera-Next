@@ -249,12 +249,33 @@ jobs:
           path: build/test-native/lib/
           if-no-files-found: error
           retention-days: 1
-      - name: WebDAV 双进程同步、并发写入与重启恢复（试运行）
+
+  sync-pair:
+    name: WebDAV 双进程同步与恢复（试运行）
+    needs: flutter-native
+    if: github.event_name == 'pull_request' || github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    continue-on-error: true
+    timeout-minutes: 10
+    env:
+      VENERA_REQUIRE_NATIVE_TEST_LIBRARIES: '1'
+      LD_LIBRARY_PATH: ${{ github.workspace }}/build/test-native/lib
+    steps:
+      - uses: actions/checkout@v7
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: "stable"
+          flutter-version-file: pubspec.yaml
+          architecture: x64
+          cache: true
+      - run: flutter pub get --enforce-lockfile
+      - uses: actions/download-artifact@v8
+        with:
+          name: linux-flutter-test-libraries
+          path: build/test-native/lib
+      - run: python3 .github/scripts/prepare_linux_test_libraries.py --verify-only
+      - name: 同步、并发写入与重启恢复
         id: sync-pair
-        continue-on-error: true
-        timeout-minutes: 5
-        env:
-          LD_LIBRARY_PATH: ${{ github.workspace }}/build/test-native/lib
         run: python3 .github/scripts/run_sync_pair.py
       - name: 报告独立的双进程回归结果
         if: ${{ always() }}

@@ -24,7 +24,7 @@ Run commands from the repository root with Flutter 3.41.4 from `pubspec.yaml`, t
 
 Prepare the Linux native libraries below or point `VENERA_NATIVE_TEST_DIRECTORY` at an existing Windows test bundle. Run `python .github/scripts/run_sync_pair.py`. The two Flutter test hosts use separate temporary stores, a test source and a loopback WebDAV service. No personal account is needed. Keep the `external / sync-pair` entry points together, outside the normal shards.
 
-The first run covers initial restore, retry after a rejected write (507), and simultaneous edits. Fresh processes then check each device's folders, reading progress and pending edits, and import both divergent archives. Missing native libraries or a skipped participant fail the runner. The `flutter-native` CI job reports this pilot separately without blocking the ordinary suite. It does not cover device permissions or UI behavior.
+The first run covers initial restore, retry after a rejected write (507), and simultaneous edits. Fresh processes then check each device's folders, reading progress and pending edits, and import both divergent archives. Missing native libraries or a skipped participant fail the runner. On PRs and main, the separate `sync-pair` job reuses the `flutter-native` bundle and reports this pilot without blocking the ordinary suite. It does not cover device permissions or UI behavior.
 
 ## Routine Checks and Early Feedback
 
