@@ -1072,6 +1072,7 @@
     "foundation/image_work.dart",
     "foundation/init.dart",
     "foundation/js_engine.dart",
+    "foundation/js_html_documents.dart",
     "foundation/js_pool.dart",
     "foundation/keyword_filter.dart",
     "foundation/keyword_rule.dart",

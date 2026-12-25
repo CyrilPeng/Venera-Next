@@ -162,6 +162,45 @@ void main() {
         },
       );
 
+      test('retry cannot query HTML left by a failed initialization', () async {
+        var firstAttempt = true;
+        final engine = JsEngine.create(
+          loadInitScript: () async {
+            if (!firstAttempt) return Uint8List(0);
+            firstAttempt = false;
+            return utf8.encode('''
+              sendMessage({method:'html', function:'parse', key:0, data:'<p>old</p>'});
+              throw new Error('injected after parse');
+            ''');
+          },
+        );
+        addTearDown(engine.closeAndWait);
+        await expectLater(
+          engine.init(),
+          throwsA(
+            predicate<Object>(
+              (error) => error.toString().contains('injected after parse'),
+            ),
+          ),
+        );
+        await engine.retryInit();
+        const query = {'function': 'querySelector', 'key': 0, 'query': 'p'};
+        expect(
+          () => engine.handleHtmlCallback(query),
+          throwsA(isA<TypeError>()),
+        );
+        engine.runCode(
+          "sendMessage({method:'html', function:'parse', key:0, data:'<p>new</p>'})",
+        );
+        expect(engine.handleHtmlCallback(query), 0);
+        expect(
+          engine.runCode(
+            "sendMessage({method:'html', function:'getText', doc:0, key:0})",
+          ),
+          'new',
+        );
+      });
+
       test(
         'independent engines keep their original UI handler and identity',
         () async {
