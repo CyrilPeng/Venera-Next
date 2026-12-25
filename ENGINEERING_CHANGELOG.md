@@ -4,6 +4,10 @@
 
 ## 未发布
 
+### 重构
+
+- 将收藏夹、全部收藏和跨文件夹引用计数的后台查询集中到 `FavoritesReadQueries`，统一隔离线程中的 SQLite 只读连接管理。收藏夹 JSON 编解码独立于导入事务，保留旧格式兼容、读取排队、连接代次校验和提交后的通知顺序。
+
 ### 维护
 
 - 启用 `avoid_print`、`cancel_subscriptions`、`close_sinks` 和 `throw_in_finally`。保留无界面 JSON 输出协议与共享订阅的单次取消语义，调整更新检查、源更新的清理错误处理及测试流的释放时机。
