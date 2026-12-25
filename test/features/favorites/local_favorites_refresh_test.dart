@@ -1274,6 +1274,80 @@ void main() {
     expect(position.pixels, offset);
   });
 
+  testWidgets('large folder restores its scroll position after leaving page', (
+    tester,
+  ) async {
+    final fixture = await _prepare(tester, 1200);
+    var showFavorites = true;
+    final bucket = PageStorageBucket();
+
+    Widget host() => FavoritesScope(
+      manager: fixture.manager,
+      child: HistoryScope(
+        manager: fixture.history,
+        child: MaterialApp(
+          home: PageStorage(
+            bucket: bucket,
+            child: StatefulBuilder(
+              builder: (context, setState) => Column(
+                children: [
+                  TextButton(
+                    onPressed: () => setState(() {
+                      showFavorites = !showFavorites;
+                    }),
+                    child: const Text('switch page'),
+                  ),
+                  Expanded(
+                    child: AnimatedSwitcher(
+                      duration: Duration.zero,
+                      child: showFavorites
+                          ? fixture._page('B')
+                          : const SizedBox(key: ValueKey('other-page')),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    await tester.pumpWidget(host());
+    await _settle(tester);
+    final position = tester
+        .state<ScrollableState>(
+          find
+              .byWidgetPredicate(
+                (w) => w is Scrollable && w.axisDirection == AxisDirection.down,
+              )
+              .first,
+        )
+        .position;
+    position.jumpTo(3200);
+    await tester.pumpAndSettle();
+    final offset = position.pixels;
+    expect(offset, greaterThan(2000));
+
+    await tester.tap(find.text('switch page'));
+    await tester.pump();
+    expect(find.byType(ComicTile), findsNothing);
+    await tester.tap(find.text('switch page'));
+    await _settle(tester);
+
+    final restored = tester
+        .state<ScrollableState>(
+          find
+              .byWidgetPredicate(
+                (w) => w is Scrollable && w.axisDirection == AxisDirection.down,
+              )
+              .first,
+        )
+        .position;
+    expect(restored.pixels, closeTo(offset, 0.1));
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets(
     'a failed refresh keeps the grid but a new folder never inherits it',
     (tester) async {

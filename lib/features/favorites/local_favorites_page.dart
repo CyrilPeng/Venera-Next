@@ -904,6 +904,10 @@ class _LocalFavoritesPageState extends State<LocalFavoritesPage> {
             currentFolder.id;
 
     Widget body = SmoothCustomScrollView(
+      // The bottom navigation removes inactive pages from AnimatedSwitcher.
+      // Keep each folder's scroll offset in the surrounding PageStorage so a
+      // newly mounted page can restore the position after switching tabs.
+      key: PageStorageKey('local-favorites-scroll-${widget.folder}'),
       controller: scrollController,
       slivers: [
         if (!searchMode && !multiSelectMode)
