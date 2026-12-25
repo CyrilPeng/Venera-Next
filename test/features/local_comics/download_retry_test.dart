@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:rhttp/rhttp.dart' as rhttp;
 import 'package:venera_next/features/local_comics/download_retry.dart';
 import 'package:venera_next/foundation/operation_failure.dart';
+import 'package:venera_next/network/cloudflare.dart';
 
 void main() {
   test(
@@ -32,6 +33,29 @@ void main() {
       ]) {
         expect(canSkipUnavailableDownloadImage(error), isFalse);
       }
+      final request = RequestOptions(path: '/page');
+      expect(
+        canSkipUnavailableDownloadImage(CloudflareException('https://example')),
+        isTrue,
+      );
+      expect(
+        canSkipUnavailableDownloadImage(
+          rhttp.RhttpInvalidCertificateException(
+            request: rhttp.HttpRequest(url: request.path),
+            message: 'invalid',
+          ),
+        ),
+        isTrue,
+      );
+      expect(
+        canSkipUnavailableDownloadImage(
+          DioException(
+            requestOptions: request,
+            type: DioExceptionType.badCertificate,
+          ),
+        ),
+        isTrue,
+      );
       expect(
         canSkipUnavailableDownloadImage(const SocketException('offline')),
         isTrue,
