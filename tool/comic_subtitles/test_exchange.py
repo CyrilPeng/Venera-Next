@@ -8,6 +8,7 @@ from pathlib import Path
 
 from exchange import TAG, decode, encode, import_revision, pack
 from project import ChapterSource, digest
+from translation_jobs import plan_translation
 
 
 FIXTURES = Path(__file__).resolve().parents[2] / 'spec/comic-subtitles/fixtures'
@@ -24,6 +25,14 @@ class ExchangeTest(unittest.TestCase):
         (self.images / 'renamed.png').write_bytes(self.image)
         self.acbf = (FIXTURES / 'editorial.acbf').read_bytes()
         self.manifest = (FIXTURES / 'editorial.pages.json').read_bytes()
+
+    def test_offline_preview_only_includes_the_two_reviewed_japanese_lines(self):
+        with ChapterSource(FIXTURES / 'mountain-path-0.1.cbz') as source:
+            project = import_revision(source)
+        batches = plan_translation(project, 'zh-Hans', reviewed_only=True)
+        self.assertEqual([(batch['page'], batch['source'], len(batch['items'])) for batch in batches],
+                         [(page['id'], 'ja', 1) for page in project['pages'][:2]])
+        self.assertEqual(plan_translation(project, 'zh', reviewed_only=True), [])
 
     def test_rename_fragments_variants_and_archives(self):
         with ChapterSource(self.images) as source:

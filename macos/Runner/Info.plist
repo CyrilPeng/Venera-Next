@@ -11,6 +11,7 @@
 		<string>zh-Hant</string>
 		<string>de</string>
 		<string>ja</string>
+		<string>ko</string>
 	</array>
 	<key>CFBundleExecutable</key>
 	<string>$(EXECUTABLE_NAME)</string>

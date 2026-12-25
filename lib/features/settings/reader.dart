@@ -29,6 +29,7 @@ class ReaderSettings extends StatefulWidget {
     this.onChanged,
     this.comicId,
     this.comicSource,
+    this.sourceName,
     this.currentReaderMode,
     this.isDetectingLayout,
     this.onDetectLayout,
@@ -41,6 +42,7 @@ class ReaderSettings extends StatefulWidget {
   final void Function(String key)? onChanged;
   final String? comicId;
   final String? comicSource;
+  final String? sourceName;
   final String Function()? currentReaderMode;
   final bool Function()? isDetectingLayout;
   final Future<void> Function()? onDetectLayout;
@@ -130,6 +132,79 @@ class _ReaderSettingsState extends SettingsSaveState<ReaderSettings> {
     );
   }
 
+  ({String source, int? count})? _preloadPreview;
+  int _preloadRevision = 0;
+
+  Future<void> _saveSourcePreload(String source, int? count) async {
+    if (!acceptsSettingsChanges || widget.comicSource != source) return;
+    final revision = ++_preloadRevision;
+    setState(() => _preloadPreview = (source: source, count: count));
+    await saveSetting(
+      (source, ReaderPreferences.preloadImageCount.key),
+      () => appdata.updateSettings(
+        (draft) => draft.setSourcePreloadCount(source, count),
+      ),
+      onSaved: () =>
+          widget.onChanged?.call(ReaderPreferences.preloadImageCount.key),
+      isCurrent: () =>
+          widget.comicSource == source && revision == _preloadRevision,
+    );
+    if (mounted && revision == _preloadRevision) {
+      setState(() => _preloadPreview = null);
+    }
+  }
+
+  Widget _sourcePreloadControl(String sourceKey, String sourceName) {
+    const preference = ReaderPreferences.preloadImageCount;
+    final preview = _preloadPreview;
+    final count = preview != null && preview.source == sourceKey
+        ? preview.count
+        : appdata.settings.sourcePreloadCount(sourceKey);
+    final label = 'Customize preloading for @source'.tlParams({
+      'source': sourceName,
+    });
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        SwitchListTile(
+          key: const ValueKey('source-preload-toggle'),
+          title: Text(label),
+          value: count != null,
+          onChanged: (enabled) => _saveSourcePreload(
+            sourceKey,
+            enabled ? _deviceValue(preference).toInt() : null,
+          ),
+        ),
+        if (count != null)
+          Padding(
+            padding: const EdgeInsetsDirectional.only(start: 16, end: 24),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Semantics(
+                    label: label,
+                    child: Slider(
+                      key: const ValueKey('source-preload-count'),
+                      value: count.toDouble(),
+                      min: preference.min,
+                      max: preference.max,
+                      divisions:
+                          ((preference.max - preference.min) / preference.step)
+                              .round(),
+                      label: count.toString(),
+                      onChanged: (value) =>
+                          _saveSourcePreload(sourceKey, value.round()),
+                    ),
+                  ),
+                ),
+                Text(count.toString()),
+              ],
+            ),
+          ),
+      ],
+    );
+  }
+
   String _cropLabel(ReaderBorderCropMode mode) => switch (mode) {
     ReaderBorderCropMode.off => 'Off'.tl,
     ReaderBorderCropMode.manual => 'Manual'.tl,
@@ -198,6 +273,15 @@ class _ReaderSettingsState extends SettingsSaveState<ReaderSettings> {
   Widget build(BuildContext context) {
     final comicId = widget.comicId;
     final sourceKey = widget.comicSource;
+    final sourceName = widget.sourceName?.trim();
+    final showSourcePreload =
+        comicId != null &&
+        sourceKey != null &&
+        sourceKey.isNotEmpty &&
+        sourceKey != 'local' &&
+        sourceName != null &&
+        sourceName.isNotEmpty &&
+        !appdata.settings.tvLowMemoryEnabled;
     final key = "$comicId@$sourceKey";
 
     bool isEnabledSpecificSettings =
@@ -740,12 +824,23 @@ class _ReaderSettingsState extends SettingsSaveState<ReaderSettings> {
             actionTitle: "Edit".tl,
           ).toSliver(),
           SliderSetting.reader(
-            title: "Number of images preloaded".tl,
+            title: !showSourcePreload
+                ? "Number of images preloaded".tl
+                : isEnabledSpecificSettings
+                ? 'Images preloaded for this comic'.tl
+                : useDeviceSpecificSettings
+                ? 'Images preloaded on this device'.tl
+                : 'Default number of images preloaded'.tl,
             preference: ReaderPreferences.preloadImageCount,
+            valueFormatter: (value) => value.toInt().toString(),
+            onChanged: () =>
+                widget.onChanged?.call(ReaderPreferences.preloadImageCount.key),
             comicId: isEnabledSpecificSettings ? widget.comicId : null,
             comicSource: isEnabledSpecificSettings ? widget.comicSource : null,
             useDeviceSettings: useDeviceSpecificSettings,
           ).toSliver(),
+          if (showSourcePreload)
+            _sourcePreloadControl(sourceKey, sourceName).toSliver(),
           SwitchSetting.reader(
             title: "Show Page Number".tl,
             preference: ReaderPreferences.showPageNumberInReader,

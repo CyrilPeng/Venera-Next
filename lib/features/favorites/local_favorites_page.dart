@@ -100,7 +100,45 @@ class _LocalFavoritesPageState extends State<LocalFavoritesPage> {
 
   bool multiSelectMode = false;
 
-  int? lastSelectedIndex;
+  Comic? _rangeStart;
+  bool _pickingRangeEnd = false;
+
+  void _resetRange() {
+    _rangeStart = null;
+    _pickingRangeEnd = false;
+  }
+
+  void _selectComic(FavoriteItem comic, {bool extend = false}) {
+    if (!_canReadObservedFolder || isLoading || _isFiltering || _hasListError) {
+      return;
+    }
+    final visible = _visibleComics;
+    final index = visible.indexOf(comic);
+    if (index < 0) return;
+    final extendSelection =
+        extend || _pickingRangeEnd || HardwareKeyboard.instance.isShiftPressed;
+    final start = extendSelection && _rangeStart != null
+        ? visible.indexWhere((item) => item == _rangeStart)
+        : -1;
+    setState(() {
+      if (start >= 0) {
+        final first = start < index ? start : index;
+        final last = start > index ? start : index;
+        for (var i = first; i <= last; i++) {
+          selectedComics[visible[i]] = true;
+        }
+      } else if (selectedComics.remove(comic) == null) {
+        selectedComics[comic] = true;
+      }
+      multiSelectMode = selectedComics.isNotEmpty;
+      if (selectedComics.containsKey(comic)) {
+        _rangeStart = comic;
+      } else if (_rangeStart == comic) {
+        _rangeStart = selectedComics.keys.lastOrNull;
+      }
+      _pickingRangeEnd = false;
+    });
+  }
 
   bool get isAllFolder => widget.folder == localAllFolderLabel;
 
@@ -173,6 +211,9 @@ class _LocalFavoritesPageState extends State<LocalFavoritesPage> {
   bool get _hasListError =>
       _loadError != null || (_usesReadingFilter && _readingError != null);
 
+  bool get _canUseGrid =>
+      _canReadObservedFolder && !isLoading && !_isFiltering && !_hasListError;
+
   void _invalidateDisplay() {
     _displayedCache = null;
     _visibleCache = null;
@@ -221,7 +262,9 @@ class _LocalFavoritesPageState extends State<LocalFavoritesPage> {
     comics = value;
     _blockedCache.clear();
     _invalidateCompletion();
-    _invalidateDisplay();
+    // Keep the last filtered grid until its replacement is ready. Folder
+    // changes and explicit filter changes clear it before starting a read.
+    if (!_usesReadingFilter) _invalidateDisplay();
     if (searchMode) _refreshSearchResults();
     _refreshReadingFilter();
     _reconcileSelection();
@@ -264,12 +307,19 @@ class _LocalFavoritesPageState extends State<LocalFavoritesPage> {
 
   void _reconcileSelection() {
     if (!_canRefresh || _isFiltering) return;
-    lastSelectedIndex = null;
-    if (selectedComics.isEmpty) return;
+    if (selectedComics.isEmpty) {
+      _resetRange();
+      return;
+    }
     selectedComics = {
       for (final comic in _visibleComics)
         if (selectedComics[comic] == true) comic: true,
     };
+    // Returning from a menu or refreshing covers does not change the anchor.
+    if (!selectedComics.containsKey(_rangeStart)) {
+      _pickingRangeEnd = false;
+      _rangeStart = selectedComics.keys.lastOrNull;
+    }
     if (selectedComics.isEmpty) multiSelectMode = false;
   }
 
@@ -305,8 +355,8 @@ class _LocalFavoritesPageState extends State<LocalFavoritesPage> {
     if (!_canReadObservedFolder) return;
     _comicsDirty = true;
     _pendingComics = null;
-    ++_queryGeneration;
-    if (!_canRefresh && !force) return;
+    // A burst of cover writes needs one follow-up query, not one per tile.
+    if (!force && (isLoading || !_canRefresh)) return;
     _loadComics();
   }
 
@@ -315,6 +365,18 @@ class _LocalFavoritesPageState extends State<LocalFavoritesPage> {
     final manager = _observedManager;
     final generation = ++_queryGeneration;
     final folder = widget.folder;
+    bool acceptResult() {
+      if (!_canReadObservedFolder ||
+          generation != _queryGeneration ||
+          widget.folder != folder) {
+        return false;
+      }
+      isLoading = false;
+      if (!_comicsDirty) return true;
+      if (_canRefresh) _loadComics();
+      return false;
+    }
+
     _loadError = null;
     isLoading = false;
     try {
@@ -337,12 +399,7 @@ class _LocalFavoritesPageState extends State<LocalFavoritesPage> {
         unawaited(
           reading.then<void>(
             (value) {
-              if (!_canReadObservedFolder ||
-                  generation != _queryGeneration ||
-                  widget.folder != folder) {
-                return;
-              }
-              isLoading = false;
+              if (!acceptResult()) return;
               if (_canRefresh) {
                 setState(() => _replaceComics(value));
               } else {
@@ -351,12 +408,7 @@ class _LocalFavoritesPageState extends State<LocalFavoritesPage> {
             },
             onError: (Object error, StackTrace stack) {
               Log.error('Favorites query', error, stack);
-              if (!_canReadObservedFolder ||
-                  generation != _queryGeneration ||
-                  widget.folder != folder) {
-                return;
-              }
-              isLoading = false;
+              if (!acceptResult()) return;
               _loadError = error;
               if (_canRefresh) setState(() {});
             },
@@ -365,6 +417,7 @@ class _LocalFavoritesPageState extends State<LocalFavoritesPage> {
       }
     } catch (error, stack) {
       Log.error('Favorites query', error, stack);
+      isLoading = false;
       _loadError = error;
     }
     setState(() {});
@@ -456,7 +509,7 @@ class _LocalFavoritesPageState extends State<LocalFavoritesPage> {
     if (!_canReadObservedFolder || !_canRefresh) return;
     _parentWasCovered = false;
     if (_comicsDirty) {
-      _loadComics();
+      if (!isLoading) _loadComics();
       return;
     }
     final pending = _pendingComics;
@@ -633,7 +686,7 @@ class _LocalFavoritesPageState extends State<LocalFavoritesPage> {
       _cancelMetadataUpdates();
       _filterRequest++;
       selectedComics.clear();
-      lastSelectedIndex = null;
+      _resetRange();
       multiSelectMode = false;
       searchMode = false;
       keyword = '';
@@ -645,6 +698,10 @@ class _LocalFavoritesPageState extends State<LocalFavoritesPage> {
       networkFolder = linked.$2;
       // A replacement folder is an explicit widget input, not a background
       // notification. Never retain the previous folder under its new label.
+      comics = [];
+      searchResults = [];
+      _invalidateCompletion();
+      _invalidateDisplay();
       updateComics(force: true);
     }
     if (oldWidget.folder != widget.folder ||
@@ -675,7 +732,8 @@ class _LocalFavoritesPageState extends State<LocalFavoritesPage> {
     }
     setState(() {
       selectedComics = {for (final comic in _visibleComics) comic: true};
-      lastSelectedIndex = null;
+      _pickingRangeEnd = false;
+      _rangeStart = selectedComics.keys.lastOrNull;
     });
   }
 
@@ -688,13 +746,18 @@ class _LocalFavoritesPageState extends State<LocalFavoritesPage> {
         for (final comic in _visibleComics)
           if (selectedComics[comic] != true) comic: true,
       };
-      lastSelectedIndex = null;
+      _pickingRangeEnd = false;
+      _rangeStart = selectedComics.keys.lastOrNull;
     });
   }
 
   bool _dismissLocalMode() {
     if (!_canReadObservedFolder || _queryOwner?.canPresent != true) {
       return false;
+    }
+    if (_pickingRangeEnd) {
+      setState(() => _pickingRangeEnd = false);
+      return true;
     }
     if (multiSelectMode) {
       _cancel();
@@ -813,12 +876,7 @@ class _LocalFavoritesPageState extends State<LocalFavoritesPage> {
     final visibleComics = _visibleComics;
     _prepareComicGrid(displayedComics, visibleComics);
     final compactActions = context.width < changePoint && !isAllFolder;
-    final canSelect =
-        _canReadObservedFolder &&
-        !isLoading &&
-        !_isFiltering &&
-        !_hasListError &&
-        visibleComics.isNotEmpty;
+    final canSelect = _canUseGrid && visibleComics.isNotEmpty;
     final inlineSelectionActions =
         availableWidth >= 440 + MediaQuery.textScalerOf(context).scale(20) * 4;
     void enterSelection() {
@@ -833,7 +891,7 @@ class _LocalFavoritesPageState extends State<LocalFavoritesPage> {
       }
       setState(() {
         selectedComics.clear();
-        lastSelectedIndex = null;
+        _resetRange();
         multiSelectMode = true;
       });
     }
@@ -1205,9 +1263,26 @@ class _LocalFavoritesPageState extends State<LocalFavoritesPage> {
               ),
             ),
             title: Text(
-              "Selected @c comics".tlParams({"c": selectedComics.length}),
+              _pickingRangeEnd
+                  ? 'Select the end of the range'.tl
+                  : "Selected @c comics".tlParams({"c": selectedComics.length}),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
             ),
             actions: [
+              if (_rangeStart != null && canSelect)
+                IconButton(
+                  key: const ValueKey('favorites-select-range'),
+                  tooltip: _pickingRangeEnd ? 'Cancel'.tl : 'Select range'.tl,
+                  isSelected: _pickingRangeEnd,
+                  icon: const Icon(Icons.linear_scale),
+                  selectedIcon: Icon(
+                    Icons.linear_scale,
+                    color: context.colorScheme.primary,
+                  ),
+                  onPressed: () =>
+                      setState(() => _pickingRangeEnd = !_pickingRangeEnd),
+                ),
               if (inlineSelectionActions) ...[
                 IconButton(
                   key: const ValueKey('favorites-select-all'),
@@ -1441,17 +1516,15 @@ class _LocalFavoritesPageState extends State<LocalFavoritesPage> {
                 ),
               ],
             ),
-          )
-        else if (isLoading || (_isFiltering && _displayedCache == null))
+          ),
+        if ((isLoading || _isFiltering) && displayedComics.isEmpty)
           SliverToBoxAdapter(
             child: SizedBox(
               height: 200,
               child: const Center(child: CircularProgressIndicator()),
             ),
           )
-        else ...[
-          if (_isFiltering)
-            const SliverToBoxAdapter(child: LinearProgressIndicator()),
+        else if (!_hasListError || displayedComics.isNotEmpty) ...[
           if (!searchMode && displayedComics.length < comics.length)
             SliverToBoxAdapter(
               child: Padding(
@@ -1474,6 +1547,7 @@ class _LocalFavoritesPageState extends State<LocalFavoritesPage> {
             selections: _gridSelection,
             useFavoriteDisplaySettings: true,
             menuBuilder: (c) {
+              if (!_canUseGrid) return [];
               return [
                 if (!isAllFolder)
                   MenuEntry(
@@ -1523,20 +1597,7 @@ class _LocalFavoritesPageState extends State<LocalFavoritesPage> {
                 MenuEntry(
                   icon: Icons.check,
                   text: "Select".tl,
-                  onClick: () {
-                    setState(() {
-                      if (!multiSelectMode) {
-                        multiSelectMode = true;
-                      }
-                      if (selectedComics.containsKey(c as FavoriteItem)) {
-                        selectedComics.remove(c);
-                        _checkExitSelectMode();
-                      } else {
-                        selectedComics[c] = true;
-                      }
-                      lastSelectedIndex = _visibleComics.indexOf(c);
-                    });
-                  },
+                  onClick: () => _selectComic(c as FavoriteItem),
                 ),
                 MenuEntry(
                   icon: Icons.download,
@@ -1563,16 +1624,9 @@ class _LocalFavoritesPageState extends State<LocalFavoritesPage> {
               ];
             },
             onTap: (c, heroID) {
+              if (!_canUseGrid) return;
               if (multiSelectMode) {
-                setState(() {
-                  if (selectedComics.containsKey(c as FavoriteItem)) {
-                    selectedComics.remove(c);
-                    _checkExitSelectMode();
-                  } else {
-                    selectedComics[c] = true;
-                  }
-                  lastSelectedIndex = _visibleComics.indexOf(c);
-                });
+                _selectComic(c as FavoriteItem);
               } else if (GlobalPreferenceStore(
                     appdata.settings,
                   ).read(FavoritePreferences.onClickFavorite) ==
@@ -1592,41 +1646,8 @@ class _LocalFavoritesPageState extends State<LocalFavoritesPage> {
                 );
               }
             },
-            onLongPressed: (c, heroID) {
-              final visible = _visibleComics;
-              setState(() {
-                if (!multiSelectMode) {
-                  multiSelectMode = true;
-                  if (!selectedComics.containsKey(c as FavoriteItem)) {
-                    selectedComics[c] = true;
-                  }
-                  lastSelectedIndex = visible.indexOf(c);
-                } else {
-                  if (lastSelectedIndex != null) {
-                    int start = lastSelectedIndex!;
-                    int end = visible.indexOf(c as FavoriteItem);
-                    if (start > end) {
-                      int temp = start;
-                      start = end;
-                      end = temp;
-                    }
-
-                    for (int i = start; i <= end; i++) {
-                      if (i == lastSelectedIndex) continue;
-
-                      var comic = visible[i];
-                      if (selectedComics.containsKey(comic)) {
-                        selectedComics.remove(comic);
-                      } else {
-                        selectedComics[comic] = true;
-                      }
-                    }
-                  }
-                  lastSelectedIndex = visible.indexOf(c as FavoriteItem);
-                }
-                _checkExitSelectMode();
-              });
-            },
+            onLongPressed: (c, heroID) =>
+                _selectComic(c as FavoriteItem, extend: true),
           ),
         ],
       ],
@@ -1638,6 +1659,19 @@ class _LocalFavoritesPageState extends State<LocalFavoritesPage> {
         behavior: ScrollConfiguration.of(context).copyWith(scrollbars: false),
         child: body,
       ),
+    );
+    // A progress sliver would move every tile on each background refresh.
+    body = Stack(
+      children: [
+        body,
+        if ((isLoading || _isFiltering) && displayedComics.isNotEmpty)
+          const Positioned(
+            top: 0,
+            left: 0,
+            right: 0,
+            child: LinearProgressIndicator(),
+          ),
+      ],
     );
     // Changing modes must not insert/remove an ancestor of the whole grid.
     body = Focus(
@@ -1695,18 +1729,10 @@ class _LocalFavoritesPageState extends State<LocalFavoritesPage> {
     );
   }
 
-  void _checkExitSelectMode() {
-    if (selectedComics.isEmpty) {
-      setState(() {
-        multiSelectMode = false;
-      });
-    }
-  }
-
   void _cancel() {
     setState(() {
       selectedComics.clear();
-      lastSelectedIndex = null;
+      _resetRange();
       multiSelectMode = false;
     });
   }

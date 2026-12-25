@@ -23,6 +23,16 @@ class SyncPreferenceStore {
   bool get pending => _implicitData()['webdavSyncPending'] == true;
   set pending(bool value) => _implicitData()['webdavSyncPending'] = value;
 
+  // Evidence for the active directory only. Never export it with a backup.
+  Object? get snapshot => _implicitData()['webdavSyncSnapshot'];
+  set snapshot(Object? value) {
+    if (value == null) {
+      _implicitData().remove('webdavSyncSnapshot');
+    } else {
+      _implicitData()['webdavSyncSnapshot'] = value;
+    }
+  }
+
   /// Keep malformed persisted records visible for the operation decoder.
   Object? get pendingOperation => _implicitData()['webdavSyncOperation'];
   set pendingOperation(Object? value) {

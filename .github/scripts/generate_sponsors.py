@@ -46,6 +46,7 @@ LANGUAGES = {
     "en": ("en/", "English"),
     "de": ("de/", "Deutsch"),
     "ja": ("ja/", "日本語"),
+    "ko": ("ko/", "한국어"),
 }
 STATIC_SITE_FILES = {
     name: SITE_SOURCE / name
@@ -76,6 +77,7 @@ README_LABELS = {
     ROOT / "README.en.md": "Individual thanks",
     ROOT / "README.de.md": "Individueller Dank",
     ROOT / "README.ja.md": "個別の謝辞",
+    ROOT / "README.ko.md": "개별 감사",
 }
 
 README_START = "<!-- featured-sponsors:start -->"
@@ -449,12 +451,24 @@ def _page_context(lang: str, subpage: str) -> dict[str, str]:
     values.update(
         lang=lang, autonym=autonym, root="../" * directory.count("/"),
         home_url="../" if subpage else "./", section_url="../" if subpage else "",
-        sponsors_url="./" if subpage else "sponsors/",
-        sponsors_current=' aria-current="page"' if subpage else "",
+        sponsors_url="../sponsors/" if subpage else "sponsors/",
+        sponsors_current=' aria-current="page"' if subpage == "sponsors/" else "",
         language_links="\n".join(links), alternate_links="\n  ".join(alternates),
     )
     values["header"] = Template(_read_text(SITE_SOURCE / "header.template.html")).substitute(values).rstrip()
+    values["policy_links"] = Template(_read_text(SITE_SOURCE / "policy-links.template.html")).substitute(values).strip()
     return values
+
+
+def render_policy_html(lang: str, slug: str) -> str:
+    values = _page_context(lang, slug + "/")
+    key = slug.replace("-", "_")
+    return Template(_read_text(SITE_SOURCE / "policy.template.html")).substitute(
+        values,
+        policy_title=values[key],
+        policy_intro=values[key + "_intro"],
+        policy_body=Template(_read_text(SITE_SOURCE / f"{slug}.template.html")).substitute(values).strip(),
+    )
 
 
 def render_home_html(lang: str) -> str:
@@ -810,6 +824,8 @@ def main(argv: list[str] | None = None) -> None:
     for lang, (prefix, _) in LANGUAGES.items():
         site_files[prefix + "index.html"] = render_home_html(lang).encode("utf-8")
         site_files[prefix + "sponsors/index.html"] = render_sponsors_html(sections, lang, catalog=latest_catalog).encode("utf-8")
+        for slug in ("privacy", "code-signing"):
+            site_files[f"{prefix}{slug}/index.html"] = render_policy_html(lang, slug).encode("utf-8")
     site_files["sponsors-v4.json"] = (json.dumps(latest_catalog, ensure_ascii=False, indent=2) + "\n").encode("utf-8")
     if args.update_index is not None:
         site_files["update-releases.json"] = args.update_index.read_bytes()

@@ -7,6 +7,7 @@ import 'package:venera_next/features/reader/subtitles/binding.dart';
 import 'package:venera_next/features/reader/subtitles/document.dart';
 import 'package:venera_next/features/reader/subtitles/overlay.dart';
 import 'package:venera_next/features/reader/subtitles/reading.dart';
+import 'package:venera_next/foundation/app_profile.dart';
 
 const _region = (left: 50, top: 642, right: 150, bottom: 706);
 const _page = SubtitlePage(
@@ -39,7 +40,57 @@ ChapterSubtitleIndex _index() => ChapterSubtitleIndex('one', [
   const SubtitleBinding(_page, [_file], _file),
 ]);
 
+void _expectDialogue(WidgetTester tester, String expected) {
+  if (AppProfile.current.isTv) {
+    expect(
+      find.descendant(
+        of: find.byType(AlertDialog),
+        matching: find.text(expected),
+      ),
+      findsOneWidget,
+    );
+  } else {
+    expect(
+      tester.widget<SelectableText>(find.byType(SelectableText)).data,
+      expected,
+    );
+  }
+}
+
 void main() {
+  test(
+    'failed chapter loads wait for a retry and share the next scan',
+    () async {
+      final retry = Completer<ChapterSubtitleIndex>();
+      final attempts = <String, int>{};
+      final display = SubtitleDisplay((chapter) {
+        attempts[chapter] = (attempts[chapter] ?? 0) + 1;
+        if (attempts[chapter] == 1) throw const FormatException('Unavailable');
+        return retry.future;
+      });
+      addTearDown(display.dispose);
+
+      await display.ensure('one');
+      await display.ensure('one');
+      await display.ensure('two');
+      expect(attempts, {'one': 1, 'two': 1});
+      expect(display.failed('one'), isTrue);
+      final first = display.ensure('one', retryFailed: true);
+      final second = display.ensure('one', retryFailed: true);
+      retry.complete(_index());
+      await Future.wait([first, second]);
+      await display.ensure('one', retryFailed: true);
+      expect(attempts, {'one': 2, 'two': 1});
+      expect(display.failed('one'), isFalse);
+      expect(display.failed('two'), isTrue);
+      expect(display.hasDialogues('one', 'file://dawn.png'), isTrue);
+      expect(display.hasDialogues('one', 'file://other.png'), isFalse);
+      expect(display.hasDialogues('one', 'https://dawn.png'), isFalse);
+      display.refresh();
+      expect(display.failed('two'), isFalse);
+    },
+  );
+
   testWidgets('adjacent markers only capture their bubble and visible icon', (
     tester,
   ) async {
@@ -95,10 +146,7 @@ void main() {
     ]) {
       await tester.tapAt(point);
       await tester.pumpAndSettle();
-      expect(
-        tester.widget<SelectableText>(find.byType(SelectableText)).data,
-        expected,
-      );
+      _expectDialogue(tester, expected);
       Navigator.pop(tester.element(find.byType(AlertDialog)));
       await tester.pumpAndSettle();
     }
@@ -140,10 +188,7 @@ void main() {
     );
     await tester.tap(marker);
     await tester.pumpAndSettle();
-    expect(
-      tester.widget<SelectableText>(find.byType(SelectableText)).data,
-      '入口日出',
-    );
+    _expectDialogue(tester, '入口日出');
     Navigator.pop(tester.element(find.byType(AlertDialog)));
     await tester.pumpAndSettle();
     await tester.tapAt(bubble.center);
@@ -230,10 +275,7 @@ void main() {
         tester.widget<AlertDialog>(find.byType(AlertDialog)).scrollable,
         isTrue,
       );
-      expect(
-        tester.widget<SelectableText>(find.byType(SelectableText)).data,
-        content,
-      );
+      _expectDialogue(tester, content);
       await tester.pumpWidget(const SizedBox());
       display.dispose();
     },
@@ -315,18 +357,12 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      expect(
-        tester.widget<SelectableText>(find.byType(SelectableText)).data,
-        'Mountain foot',
-      );
+      _expectDialogue(tester, 'Mountain foot');
       Navigator.pop(tester.element(find.byType(AlertDialog)));
       await tester.pumpAndSettle();
       await tester.tap(markers.last);
       await tester.pumpAndSettle();
-      expect(
-        tester.widget<SelectableText>(find.byType(SelectableText)).data,
-        'Mountain foot',
-      );
+      _expectDialogue(tester, 'Mountain foot');
       await tester.pumpWidget(const SizedBox());
       display.dispose();
     },

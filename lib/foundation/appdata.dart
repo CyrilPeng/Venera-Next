@@ -161,7 +161,7 @@ class Appdata with Init {
           settings.notifyListeners();
         }
       }
-      _requestSync(sync);
+      _requestSync(sync && (settingsChanged || historyChanged));
       return result;
     });
   });
@@ -662,6 +662,7 @@ class Settings with ChangeNotifier implements ReaderPreferenceSettings {
     'comicSourceOrigins': <String, dynamic>{},
     'comicSourceRepositoriesMigrated': false,
     'comicSpecificSettings': <String, Map<String, dynamic>>{},
+    'sourcePreloadImageCounts': <String, int>{},
     'deviceSpecificSettings': <String, Map<String, dynamic>>{},
     'deviceId': '',
   };
@@ -733,6 +734,7 @@ class Settings with ChangeNotifier implements ReaderPreferenceSettings {
           ? record(_data['deviceSpecificSettings'], deviceId)
           : null,
       comic: record(_data['comicSpecificSettings'], '$comicId@$sourceKey'),
+      sourcePreloadCount: sourcePreloadCount(sourceKey),
       layout: comicLayout(comicId, sourceKey),
       tvLowMemory: tvLowMemoryEnabled,
     );
@@ -757,7 +759,31 @@ class Settings with ChangeNotifier implements ReaderPreferenceSettings {
         return comicValue;
       }
     }
+    if (key == ReaderPreferences.preloadImageCount.key) {
+      return sourcePreloadCount(sourceKey) ?? getDeviceReaderSetting(key);
+    }
     return getDeviceReaderSetting(key);
+  }
+
+  int? sourcePreloadCount(String sourceKey) {
+    if (sourceKey.isEmpty || sourceKey == 'local') return null;
+    final counts = _data['sourcePreloadImageCounts'];
+    final value = counts is Map ? counts[sourceKey] : null;
+    if (value is! num || !value.isFinite) return null;
+    return ReaderPreferences.preloadImageCount.normalize(value).toInt();
+  }
+
+  void setSourcePreloadCount(String sourceKey, int? count) {
+    if (sourceKey.isEmpty || sourceKey == 'local') return;
+    final counts = _copyScopeContainer('sourcePreloadImageCounts');
+    if (count == null) {
+      counts.remove(sourceKey);
+    } else {
+      counts[sourceKey] = ReaderPreferences.preloadImageCount
+          .normalize(count)
+          .toInt();
+    }
+    this['sourcePreloadImageCounts'] = counts;
   }
 
   /// A mode override is independent of the switch for other comic settings.

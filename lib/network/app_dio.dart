@@ -155,12 +155,18 @@ class MyLogInterceptor extends Interceptor {
 class AppDio with DioMixin {
   AppDio([BaseOptions? options]) : this._(options, false);
 
-  AppDio.forImages([BaseOptions? options]) : this._(options, true);
+  AppDio.forImages([BaseOptions? options, String? sourceKey])
+    : this._(options, true, sourceKey);
 
-  AppDio._(BaseOptions? options, bool allowImageHttp3Fallback) {
+  AppDio._(
+    BaseOptions? options,
+    bool allowImageHttp3Fallback, [
+    String? imageSource,
+  ]) {
     this.options = options ?? BaseOptions();
     httpClientAdapter = RHttpAdapter(
       allowImageHttp3Fallback: allowImageHttp3Fallback,
+      imageSource: imageSource,
     );
     if (App.isInitialized) {
       final cache = NetworkCacheInterceptor(this);
@@ -221,11 +227,13 @@ class RHttpAdapter implements HttpClientAdapter {
   RHttpAdapter({
     RHttpStreamCallFactory? startStreamCall,
     this.allowImageHttp3Fallback = false,
+    this.imageSource,
     this.requireVerifiedTls = false,
   }) : _startStreamCall = startStreamCall;
 
   final RHttpStreamCallFactory? _startStreamCall;
   final bool allowImageHttp3Fallback;
+  final String? imageSource;
   final bool requireVerifiedTls;
   final _streamRequests = <RHttpStreamRequest>{};
   final _streamPending = <Future<void>>{};
@@ -303,6 +311,7 @@ class RHttpAdapter implements HttpClientAdapter {
       upload: requestStream,
       statusMessage: _getStatusMessage,
       start: _startStreamCall,
+      imageSource: imageSource,
       allowImageHttp3Fallback: allowImageHttp3Fallback,
     );
     _streamRequests.add(request);

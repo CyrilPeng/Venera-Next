@@ -274,30 +274,48 @@ class GenerateSponsorsTest(unittest.TestCase):
                 Path(directory) / path.name: label
                 for path, label in sponsors.README_LABELS.items()
             }
+            originals = {}
             for path in paths:
-                path.write_text(
-                    "language navigation\n" + sponsors.README_START + "\n"
-                    + sponsors.README_END + "\nproject description\n",
-                    encoding="utf-8",
-                )
+                readme = (sponsors.ROOT / path.name).read_text(encoding="utf-8")
+                originals[path] = sponsors.replace_marked_block(readme, "")
+                path.write_text(originals[path], encoding="utf-8")
             with patch.object(sponsors, "README_LABELS", paths):
                 sections = sponsors.build_sections(source)
                 outputs = sponsors.readme_updates(sections)
                 self.assertEqual(
                     set(outputs),
-                    {"README.md", "README.en.md", "README.de.md", "README.ja.md"},
+                    {"README.md", "README.en.md", "README.de.md", "README.ja.md", "README.ko.md"},
                 )
                 for path, label in paths.items():
                     content = outputs[path.name]
                     self.assertIn(f"<sub>{label}</sub>", content)
                     self.assertIn("Featured Studio", content)
-                    self.assertTrue(content.startswith("language navigation\n"))
-                    self.assertTrue(content.endswith("project description\n"))
+                    self.assertEqual(sponsors.replace_marked_block(content, ""), originals[path])
                     path.write_text(content, encoding="utf-8")
                 self.assertEqual(sponsors.readme_updates(sections), {})
                 for content in sponsors.readme_updates(sponsors.build_sections([])).values():
                     self.assertNotIn("Featured Studio", content)
                     self.assertIn(sponsors.README_START + "\n" + sponsors.README_END, content)
+
+    def test_home_guides_and_readme_language_links_have_real_targets(self):
+        readmes = {path.name: path.read_text(encoding="utf-8") for path in sponsors.README_LABELS}
+        for name, content in readmes.items():
+            navigation = PageReferences()
+            navigation.feed(content.partition(sponsors.README_START)[0])
+            self.assertEqual(
+                {url for url in navigation.urls if url.startswith("README")},
+                set(readmes) - {name}, name,
+            )
+        for lang in sponsors.LANGUAGES:
+            with self.subTest(lang=lang):
+                refs = PageReferences()
+                refs.feed(sponsors.render_home_html(lang))
+                name = "README.md" if lang.startswith("zh-") else f"README.{lang}.md"
+                guides = [urlsplit(url) for url in refs.urls if "/blob/main/README" in url]
+                self.assertTrue(guides)
+                for guide in guides:
+                    self.assertEqual(Path(guide.path).name, name)
+                    self.assertIn(f'<a id="{guide.fragment}">', readmes[name])
 
     def test_new_feed_has_only_nicknames_and_display_attributes(self):
         records = [
@@ -373,6 +391,8 @@ class PrepareSponsorPagesTest(unittest.TestCase):
         for lang, (prefix, _) in sponsors.LANGUAGES.items():
             files[prefix + "index.html"] = sponsors.render_home_html(lang).encode()
             files[prefix + "sponsors/index.html"] = sponsors.render_sponsors_html(sections, lang).encode()
+            for slug in ("privacy", "code-signing"):
+                files[f"{prefix}{slug}/index.html"] = sponsors.render_policy_html(lang, slug).encode()
         files["sponsors.json"] = self.catalog(*records).encode()
         files["sponsors-v3.json"] = sponsors.render_display_json(sections).encode()
         files["sponsors-v4.json"] = (json.dumps(sponsors._legacy_display_catalog(sections), ensure_ascii=False, indent=2) + "\n").encode()
@@ -406,8 +426,10 @@ class PrepareSponsorPagesTest(unittest.TestCase):
         files = {path.relative_to(self.site).as_posix() for path in self.site.rglob("*") if path.is_file()}
         self.assertEqual(files, {
             "index.html", "sponsors/index.html", "sponsors.json", "sponsors-v3.json", "sponsors-v4.json", "site.css", "home.js", "language.js", "sponsors.js",
-            "zh-hant/index.html", "en/index.html", "de/index.html", "ja/index.html",
-            "zh-hant/sponsors/index.html", "en/sponsors/index.html", "de/sponsors/index.html", "ja/sponsors/index.html",
+            "zh-hant/index.html", "en/index.html", "de/index.html", "ja/index.html", "ko/index.html",
+            "zh-hant/sponsors/index.html", "en/sponsors/index.html", "de/sponsors/index.html", "ja/sponsors/index.html", "ko/sponsors/index.html",
+            *(f"{prefix}{page}/index.html" for prefix in ("", "zh-hant/", "en/", "de/", "ja/", "ko/")
+              for page in ("privacy", "code-signing")),
             "assets/icon.svg",
             "sampler.js", "trial-reader.js", "sampler.css", "downloads/spring-ticket.cbz",
             "assets/ticket-1.webp", "assets/ticket-2.webp", "assets/ticket-3.webp", "assets/ticket-4.webp",
@@ -484,7 +506,7 @@ class PrepareSponsorPagesTest(unittest.TestCase):
                     self.assertIn("site_changed=true", outputs)
                     self.assertIn("repo_changed=false", outputs)
 
-    def test_each_language_has_complete_static_home_sponsor_and_reader_copy(self):
+    def test_each_language_has_complete_static_site_copy(self):
         def messages(lang):
             return json.loads((sponsors.SITE_SOURCE / "locales" / f"{lang}.json").read_bytes())
 
@@ -502,11 +524,32 @@ class PrepareSponsorPagesTest(unittest.TestCase):
                     self.assertEqual(fields(value), fields(reference[key]), key)
                 home = sponsors.render_home_html(lang)
                 ledger = sponsors.render_sponsors_html(sections, lang)
-                for document, suffix in [(home, ""), (ledger, "sponsors/")]:
+                privacy = sponsors.render_policy_html(lang, "privacy")
+                signing = sponsors.render_policy_html(lang, "code-signing")
+                for document, suffix in [(home, ""), (ledger, "sponsors/"),
+                                         (privacy, "privacy/"), (signing, "code-signing/")]:
                     self.assertIn(f'<html lang="{lang}">', document)
                     self.assertIn(f'rel="canonical" href="{sponsors.SITE_URL}{prefix}{suffix}"', document)
                     for tag in (*sponsors.LANGUAGES, "x-default"):
                         self.assertIn(f'rel="alternate" hreflang="{tag}"', document)
+                    footer = document.split("<footer", 1)[1]
+                    parent = "../" if suffix else ""
+                    for slug in ("privacy", "code-signing"):
+                        self.assertIn(f'href="{parent}{slug}/"', footer)
+                for document, slug in [(privacy, "privacy"), (signing, "code-signing")]:
+                    self.assertIn('<h1>' + html.escape(local[slug.replace("-", "_")]) + '</h1>', document)
+                    self.assertIn('href="../sponsors/"', document)
+                    self.assertNotIn('href="../sponsors/" aria-current="page"', document)
+                    page_url = f"{sponsors.SITE_URL}{prefix}{slug}/"
+                    picker = PageReferences()
+                    picker.feed(document.split('<details class="language-picker">', 1)[1].split('</details>', 1)[0])
+                    self.assertEqual(
+                        {urljoin(page_url, href) for href in picker.urls if not href.startswith("#")},
+                        {f"{sponsors.SITE_URL}{path}{slug}/" + ("?lang=zh-Hans" if not path and prefix else "")
+                         for path, _ in sponsors.LANGUAGES.values()},
+                    )
+                self.assertIn('href="code-signing/"', home.split('<footer', 1)[0])
+                self.assertIn('href="../privacy/"', signing.split('<footer', 1)[0])
                 self.assertIn(f'<h1 id="hero-title">{html.escape(local["hero_title"])}</h1>', home)
                 reader = home.split('<dialog id="trial-reader"', 1)[1].split('</dialog>', 1)[0]
                 self.assertEqual(reader.count('class="trial-page"'), 4)

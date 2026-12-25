@@ -128,6 +128,123 @@ void main() {
       ..writeAsBytesSync(archive.ZipEncoder().encodeBytes(contents));
   }
 
+  File ordinaryBook(String name, [Map<String, List<int>> extras = const {}]) {
+    final contents = archive.Archive();
+    for (final page in ['10.jpg', 'cover.png', '2.jpg', '1.jpg']) {
+      contents.addFile(archive.ArchiveFile.bytes(page, utf8.encode(page)));
+    }
+    for (final entry in extras.entries) {
+      contents.addFile(archive.ArchiveFile.bytes(entry.key, entry.value));
+    }
+    return File('${root.path}/$name.cbz')
+      ..writeAsBytesSync(archive.ZipEncoder().encodeBytes(contents));
+  }
+
+  Future<LocalComic> importOrdinary(File input) async {
+    final comic = await CBZ.import(
+      input,
+      registerComic: (comic) => manager.add(comic, comic.id),
+    );
+    final originals = await fingerprintSubtitleImages(
+      await manager.getImages(comic.id, ComicType.local, 1),
+    );
+    expect(originals.map((file) => file.digest), [
+      for (final page in ['1.jpg', '2.jpg', '10.jpg'])
+        sha256.convert(utf8.encode(page)).toString(),
+    ]);
+    expect(await comic.coverFile.readAsBytes(), utf8.encode('cover.png'));
+    final owner = manager.subtitleOwner(comic.id)!;
+    expect(SubtitleStore('${root.path}/local.db').chapters(owner.key), isEmpty);
+    return comic;
+  }
+
+  test(
+    'ordinary CBZ round trip keeps natural order, cover and original bytes',
+    () async {
+      final comic = await importOrdinary(ordinaryBook('ordinary'));
+      final exported = await CBZ.export(comic, '${root.path}/roundtrip.cbz');
+      final bundle = archive.ZipDecoder().decodeBytes(
+        exported.readAsBytesSync(),
+      );
+      expect(bundle.findFile('book.acbf'), isNull);
+      expect(bundle.findFile('book.pages.json'), isNull);
+      expect(bundle.findFile('cover.png')!.content, utf8.encode('cover.png'));
+      for (final (index, page) in ['1.jpg', '2.jpg', '10.jpg'].indexed) {
+        expect(
+          bundle.findFile('000${index + 1}.jpg')!.content,
+          utf8.encode(page),
+        );
+      }
+      await Directory(comic.baseDir).rename('${root.path}/first-import');
+      manager.remove(comic.id, ComicType.local);
+      await importOrdinary(exported);
+    },
+  );
+
+  test(
+    'bad or missing sidecars cannot change pages or create a mount',
+    () async {
+      final acbf = File(
+        'spec/comic-subtitles/fixtures/three-pages.acbf',
+      ).readAsBytesSync();
+      final mismatch = utf8.encode(jsonEncode({'acbfSha256': 'wrong'}));
+      final missing = await importOrdinary(
+        ordinaryBook('missing', {'book.pages.json': mismatch}),
+      );
+      expect(await readArchivedSubtitles(Directory(missing.baseDir)), isNull);
+      final malformed = await importOrdinary(
+        ordinaryBook('malformed', {'book.acbf': utf8.encode('<broken')}),
+      );
+      final damaged = await readArchivedSubtitles(Directory(malformed.baseDir));
+      expect(damaged!.parse, throwsA(isA<Exception>()));
+      final mismatched = await importOrdinary(
+        ordinaryBook('mismatched', {
+          'book.acbf': acbf,
+          'book.pages.json': mismatch,
+        }),
+      );
+      final preserved = await readArchivedSubtitles(
+        Directory(mismatched.baseDir),
+      );
+      expect(preserved!.acbf, acbf);
+      expect(preserved.manifest, mismatch);
+      expect(preserved.parse, throwsFormatException);
+      final exported = await CBZ.export(mismatched, '${root.path}/plain.cbz');
+      final plain = archive.ZipDecoder().decodeBytes(
+        exported.readAsBytesSync(),
+      );
+      expect(plain.findFile('book.acbf'), isNull);
+      expect(plain.findFile('book.pages.json'), isNull);
+    },
+  );
+
+  test(
+    'an oversized subtitle file does not block an ordinary CBZ import',
+    () async {
+      final comic = await CBZ.import(
+        File('${root.path}/oversized.cbz'),
+        extract: (_, directory) async {
+          File('${directory.path}/1.jpg').writeAsStringSync('original');
+          final file = File(
+            '${directory.path}/book.acbf',
+          ).openSync(mode: FileMode.write);
+          try {
+            file.truncateSync(const SubtitleLimits().bytes + 1);
+          } finally {
+            file.closeSync();
+          }
+        },
+        registerComic: (comic) => manager.add(comic, comic.id),
+      );
+      final images = await manager.getImages(comic.id, ComicType.local, 1);
+      expect(
+        File(CBZ.localFilePathFromImageUri(images.single)).readAsStringSync(),
+        'original',
+      );
+      expect(await readArchivedSubtitles(Directory(comic.baseDir)), isNull);
+    },
+  );
+
   for (final cover in ['front.png', 'cover.png', '003.png']) {
     test(
       'an independent $cover survives CBZ import, chapter flattening and export',
@@ -187,6 +304,10 @@ void main() {
           File(chapter.first.path).parent,
         ))!;
         expect(revision.parse().covers, ['cover.png']);
+        expect(
+          revision.parse().pages.single.image,
+          File(chapter.first.path).name,
+        );
         final output = await writeSubtitleArchive(
           Directory('${root.path}/export')..createSync(),
           revision,

@@ -974,6 +974,99 @@ void main() {
     },
   );
 
+  for (final method in ['button', 'shift', 'long press']) {
+    testWidgets(
+      '$method fills a reverse range without toggling selected comics',
+      (tester) async {
+        final fixture = await _prepare(tester, 4);
+        await tester.pumpWidget(fixture.host());
+        await _settle(tester);
+        await tester.longPress(_tile('seed-1'));
+        await tester.pumpAndSettle();
+        await tester.tap(_tile('seed-3'));
+        await tester.pumpAndSettle();
+        if (method == 'button') {
+          await tester.tap(find.byTooltip('Select range'));
+          await tester.pumpAndSettle();
+          expect(find.text('Select the end of the range'), findsOneWidget);
+          await tester.tap(_tile('seed-0'));
+        } else if (method == 'shift') {
+          await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+          await tester.tap(_tile('seed-0'));
+          await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+        } else {
+          await tester.longPress(_tile('seed-0'));
+        }
+        await tester.pumpAndSettle();
+        expect(find.text('Selected 4 comics'), findsOneWidget);
+        await tester.tap(_tile('seed-2'));
+        await tester.pumpAndSettle();
+        expect(find.text('Selected 3 comics'), findsOneWidget);
+      },
+    );
+  }
+
+  testWidgets('closing an action keeps the range start and the pending end', (
+    tester,
+  ) async {
+    final fixture = await _prepare(tester, 4);
+    await tester.pumpWidget(fixture.host());
+    await _settle(tester);
+    await tester.longPress(_tile('seed-0'));
+    await tester.pumpAndSettle();
+    await _chooseAction(tester, 'Delete Comic');
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+    expect(find.byTooltip('Select range'), findsOneWidget);
+    await tester.tap(find.byTooltip('Select range'));
+    await tester.pumpAndSettle();
+    fixture.manager.notifyListeners();
+    await _settle(tester);
+    expect(find.text('Select the end of the range'), findsOneWidget);
+    await tester.tap(_tile('seed-3'));
+    await tester.pumpAndSettle();
+    expect(find.text('Selected 4 comics'), findsOneWidget);
+  });
+
+  testWidgets('a removed start cancels the pending range', (tester) async {
+    final fixture = await _prepare(tester, 4);
+    await tester.pumpWidget(fixture.host());
+    await _settle(tester);
+    await tester.longPress(_tile('seed-0'));
+    await tester.pumpAndSettle();
+    await tester.tap(_tile('seed-1'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Select range'));
+    await tester.pumpAndSettle();
+    await tester.runAsync(
+      () =>
+          fixture.manager.deleteComicWithId('B', 'seed-1', const ComicType(17)),
+    );
+    await _settle(tester);
+    expect(find.text('Selected 1 comics'), findsOneWidget);
+    await tester.tap(_tile('seed-3'));
+    await tester.pumpAndSettle();
+    expect(find.text('Selected 2 comics'), findsOneWidget);
+  });
+
+  testWidgets('Escape cancels the pending range but keeps the start selected', (
+    tester,
+  ) async {
+    final fixture = await _prepare(tester, 3);
+    await tester.pumpWidget(fixture.host());
+    await _settle(tester);
+    await tester.longPress(_tile('seed-0'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Select range'));
+    await tester.pumpAndSettle();
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+    expect(find.text('Selected 1 comics'), findsOneWidget);
+    await tester.tap(_tile('seed-2'));
+    await tester.pumpAndSettle();
+    expect(find.text('Selected 2 comics'), findsOneWidget);
+  });
+
   testWidgets('long-press range selection skips hidden comics', (tester) async {
     final fixture = await _prepare(tester, 3);
     appdata.settings[KeywordPreferences.comics.key] = <String>['Existing 1'];
@@ -1134,6 +1227,87 @@ void main() {
       }
     }
   }
+
+  testWidgets('large folder keeps its scroll position during cover writes', (
+    tester,
+  ) async {
+    final fixture = await _prepare(tester, 1200, observeQueries: true);
+    await tester.pumpWidget(fixture.host());
+    await _settle(tester);
+    final position = tester
+        .state<ScrollableState>(
+          find
+              .byWidgetPredicate(
+                (w) => w is Scrollable && w.axisDirection == AxisDirection.down,
+              )
+              .first,
+        )
+        .position;
+    position.jumpTo(3200);
+    await tester.pumpAndSettle();
+    final offset = position.pixels;
+    expect(offset, greaterThan(2000));
+    final queries = fixture.queries!..holdReads = true;
+    await tester.runAsync(() async {
+      for (final id in ['seed-0', 'seed-1', 'seed-2']) {
+        final write = fixture.manager.captureCoverUpdate(
+          id,
+          const ComicType(17),
+        );
+        await write('https://example.org/$id.jpg', () {});
+      }
+    });
+    await tester.pump();
+    await tester.pump();
+    expect(position.pixels, offset);
+    expect(find.byType(ComicTile), findsWidgets);
+    expect(queries.pending, hasLength(1));
+    await tester.runAsync(() async {
+      queries.pending.single.complete([]); // Superseded snapshot.
+      await Future<void>.delayed(Duration.zero);
+    });
+    await tester.pump();
+    expect(queries.pending, hasLength(2));
+    expect(position.pixels, offset);
+    queries.pending.last.complete(fixture.manager.getFolderComics('B'));
+    await _settle(tester);
+    expect(position.pixels, offset);
+  });
+
+  testWidgets(
+    'a failed refresh keeps the grid but a new folder never inherits it',
+    (tester) async {
+      final fixture = await _prepare(tester, 500, observeQueries: true);
+      await tester.runAsync(
+        () => fixture.manager.addComics(
+          'A',
+          List.generate(500, (i) => _comic('a-$i', 'Other $i')),
+        ),
+      );
+      await tester.pumpWidget(fixture.host());
+      await _settle(tester);
+      final queries = fixture.queries!..holdReads = true;
+      fixture.manager.notifyListeners();
+      await tester.pump();
+      queries.pending.single.completeError(StateError('read failed'));
+      await tester.pumpAndSettle();
+      expect(find.text('Retry'), findsOneWidget);
+      expect(find.byType(ComicTile), findsWidgets);
+      await tester.tap(find.text('Retry'));
+      await tester.pump();
+      await tester.pumpWidget(fixture.host(folder: 'A'));
+      expect(find.byType(ComicTile), findsNothing);
+      queries.pending[1].complete(fixture.manager.getFolderComics('B'));
+      await tester.pump();
+      expect(find.byType(ComicTile), findsNothing);
+      queries.pending[2].complete(fixture.manager.getFolderComics('A'));
+      await _settle(tester);
+      expect(
+        tester.widget<ComicTile>(find.byType(ComicTile).first).comic.id,
+        startsWith('a-'),
+      );
+    },
+  );
 
   testWidgets('switching folders replaces the active search results', (
     tester,

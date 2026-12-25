@@ -3,14 +3,16 @@ on:
   workflow_dispatch:
   push:
     branches: [test/comic-subtitles]
-    paths:
-      - '.github/workflows/subtitle-trial.yml'
-      - 'tool/comic_subtitles/device_trial.dart'
-      - 'tool/comic_subtitles/run_trial.py'
-      - 'spec/comic-subtitles/fixtures/mountain-path-0.1.cbz'
+
+concurrency:
+  group: subtitle-trial-${{ github.ref }}
+  cancel-in-progress: true
 
 permissions:
   contents: read
+
+env:
+  VENERA_SUBTITLE_TEST: 'true'
 
 jobs:
   windows:
@@ -30,7 +32,9 @@ jobs:
           cache: true
       - run: flutter pub get --enforce-lockfile
       - run: python tool/comic_subtitles/run_trial.py prepare
-      - run: flutter build windows --release --no-pub --target build/subtitle-trial/main.dart
+      - run: >-
+          flutter build windows --release --no-pub --target build/subtitle-trial/main.dart
+          --dart-define=VENERA_SUBTITLE_TEST=true --dart-define=TEST_REVISION=${{ github.sha }}
       - run: python tool/comic_subtitles/run_trial.py windows
         id: trial
       - name: 复查 Windows 原生退出
@@ -38,7 +42,7 @@ jobs:
         shell: pwsh
         run: |
           $out = (Resolve-Path build/subtitle-trial).Path
-          $crashLog = Join-Path $env:LOCALAPPDATA 'com.github.cyrilpeng\VeneraNext\logs\windows-startup-crash.log'
+          $crashLog = Join-Path $env:LOCALAPPDATA 'com.github.cyrilpeng\VeneraNextSubtitleTest\logs\windows-startup-crash.log'
           if (Test-Path $crashLog) { Copy-Item -LiteralPath $crashLog -Destination $out }
           $zip = Join-Path $env:RUNNER_TEMP 'procdump.zip'
           Invoke-WebRequest https://download.sysinternals.com/files/Procdump.zip -OutFile $zip
@@ -52,7 +56,7 @@ jobs:
           $env:SUBTITLE_TRIAL_OUTPUT = Join-Path $out 'diagnostic-report.json'
           Push-Location build/windows/x64/runner/Release
           try {
-            & $debugger -accepteula -nobanner -e -mm -x $out .\VeneraNext.exe 2>&1 |
+            & $debugger -accepteula -nobanner -e -mm -x $out .\VeneraNextSubtitleTest.exe 2>&1 |
               Out-File (Join-Path $out 'diagnostic.log') -Encoding utf8
           } finally { Pop-Location }
       - uses: actions/upload-artifact@v7
@@ -93,7 +97,9 @@ jobs:
           printf '%s\n' 'storePassword=android' 'keyPassword=android' 'keyAlias=trial' 'storeFile=../trial.keystore' > android/key.properties
       - run: flutter pub get --enforce-lockfile
       - run: python3 tool/comic_subtitles/run_trial.py prepare
-      - run: flutter build apk --release --flavor mobile --no-pub --target build/subtitle-trial/main.dart
+      - run: >-
+          flutter build apk --release --flavor mobile --no-pub --target build/subtitle-trial/main.dart
+          --dart-define=VENERA_SUBTITLE_TEST=true --dart-define=TEST_REVISION=${{ github.sha }}
       - run: python3 tool/comic_subtitles/run_trial.py select-apk
       - uses: actions/upload-artifact@v7
         with:

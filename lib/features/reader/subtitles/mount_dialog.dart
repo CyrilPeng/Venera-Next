@@ -9,6 +9,7 @@ import 'package:venera_next/foundation/translations.dart';
 import 'binding.dart';
 import 'archive.dart';
 import 'document.dart';
+import 'panel_dialog.dart';
 import 'store.dart';
 
 Future<SubtitleScan> scanSubtitleChapter(
@@ -265,87 +266,70 @@ class _SubtitleMountDialogState extends State<SubtitleMountDialog> {
   }
 
   @override
-  Widget build(BuildContext context) => AlertDialog(
-    title: Text('Chapter subtitles'.tl),
-    content: SizedBox(
-      width: 480,
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
+  Widget build(BuildContext context) => SubtitlePanelDialog(
+    controls: [
+      Wrap(
         children: [
-          Wrap(
-            children: [
-              TextButton(
-                onPressed: _busy ? null : () => _pick(false),
-                child: Text('Select ACBF'.tl),
-              ),
-              if (_legacy case final legacy?)
-                TextButton(
-                  onPressed: _busy ? null : () => _run(() => _prepare(legacy)),
-                  child: Text('Review previous subtitles'.tl),
-                ),
-              if (_revision != null)
-                TextButton(
-                  onPressed: _busy ? null : () => _pick(true),
-                  child: Text('Add page manifest'.tl),
-                ),
-              if (_archiveDirectory != null)
-                TextButton(
-                  onPressed: _busy
-                      ? null
-                      : () => _run(() async {
-                          final revision = await readArchivedSubtitles(
-                            _archiveDirectory!,
-                          );
-                          if (revision != null && mounted) {
-                            await _prepare(revision);
-                          }
-                        }),
-                  child: Text('Load archived subtitles'.tl),
-                ),
-              if (_revision?.manifest != null &&
-                  _bindings.isNotEmpty &&
-                  _bindings.every((binding) => binding.selected != null))
-                TextButton(
-                  onPressed: _busy ? null : _export,
-                  child: Text('Export chapter with subtitles'.tl),
-                ),
-            ],
+          TextButton(
+            onPressed: _busy ? null : () => _pick(false),
+            child: Text('Select ACBF'.tl),
           ),
-          if (_busy) const LinearProgressIndicator(),
-          if (_error != null)
-            Text(
-              _error!,
-              style: TextStyle(color: Theme.of(context).colorScheme.error),
+          if (_legacy case final legacy?)
+            TextButton(
+              onPressed: _busy ? null : () => _run(() => _prepare(legacy)),
+              child: Text('Review previous subtitles'.tl),
             ),
-          Flexible(
-            child: ListView.builder(
-              shrinkWrap: true,
-              itemCount: _bindings.length,
-              itemBuilder: (context, index) {
-                final item = _bindings[index], chosen = item.selected;
-                return ListTile(
-                  title: Text('${index + 1} · ${item.page.image}'),
-                  subtitle: Text(
-                    chosen != null
-                        ? subtitleFileLabel(chosen)
-                        : item.candidates.isEmpty
-                        ? 'Page not found'.tl
-                        : 'Choose original page'.tl,
-                  ),
-                  trailing: Icon(
-                    chosen != null ? Icons.check : Icons.help_outline,
-                  ),
-                  onTap: _busy || item.candidates.isEmpty
-                      ? null
-                      : () => _choose(item),
-                );
-              },
+          if (_revision != null)
+            TextButton(
+              onPressed: _busy ? null : () => _pick(true),
+              child: Text('Add page manifest'.tl),
             ),
-          ),
+          if (_archiveDirectory != null)
+            TextButton(
+              onPressed: _busy
+                  ? null
+                  : () => _run(() async {
+                      final revision = await readArchivedSubtitles(
+                        _archiveDirectory!,
+                      );
+                      if (revision != null && mounted) {
+                        await _prepare(revision);
+                      }
+                    }),
+              child: Text('Load archived subtitles'.tl),
+            ),
+          if (_revision?.manifest != null &&
+              _bindings.isNotEmpty &&
+              _bindings.every((binding) => binding.selected != null))
+            TextButton(
+              onPressed: _busy ? null : _export,
+              child: Text('Export chapter with subtitles'.tl),
+            ),
         ],
       ),
-    ),
+      if (_busy) const LinearProgressIndicator(),
+      if (_error != null)
+        Text(
+          _error!,
+          style: TextStyle(color: Theme.of(context).colorScheme.error),
+        ),
+    ],
+    itemCount: _bindings.length,
+    itemBuilder: (context, index) {
+      final item = _bindings[index], chosen = item.selected;
+      return ListTile(
+        title: Text('${index + 1} · ${item.page.image}'),
+        subtitle: Text(
+          chosen != null
+              ? subtitleFileLabel(chosen)
+              : item.candidates.isEmpty
+              ? 'Page not found'.tl
+              : 'Choose original page'.tl,
+        ),
+        trailing: Icon(chosen != null ? Icons.check : Icons.help_outline),
+        onTap: _busy || item.candidates.isEmpty ? null : () => _choose(item),
+      );
+    },
     actions: [
       if (_originalToken != null)
         TextButton(

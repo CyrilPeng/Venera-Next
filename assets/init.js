@@ -986,7 +986,7 @@ class HtmlNode {
     toElement() {
         let k = sendMessage({
             method: "html",
-            function: "node_toElement",
+            function: "node_to_element",
             key: this.key,
             doc: this.doc,
         })
@@ -1094,9 +1094,14 @@ function ComicDetails({title, subtitle, subTitle, cover, description, tags, chap
 }
 
 /**
+ * `spoiler.inline` (optional boolean, default `false`): with `inline: true` and
+ * `children` containing a single line of non-blank plain text, the App renders an
+ * inline text mask in the paragraph flow; content with links, images, line breaks,
+ * or nested spoilers falls back to block folding. Older clients ignore `inline`
+ * and render the block collapsed.
  * @typedef {{id: string, title: string}} SourceChapter
  * @typedef {{title: string, chapters: SourceChapter[]}} SourceChapterGroup
- * @typedef {{type: "text", text: string, link?: string} | {type: "image", url: string, link?: string, alt?: string} | {type: "break"} | {type: "spoiler", children: SourceCommentBlock[], label?: string, expandedLabel?: string}} SourceCommentBlock
+ * @typedef {{type: "text", text: string, link?: string} | {type: "image", url: string, link?: string, alt?: string} | {type: "break"} | {type: "spoiler", children: SourceCommentBlock[], label?: string, expandedLabel?: string, inline?: boolean}} SourceCommentBlock
  * @typedef {{id: string, label: string, confirmation?: string}} SourceCommentAction
  * @typedef {{spoiler: boolean}} SourceCommentSubmissionOptions
  * @typedef {{message?: string, remove?: boolean, comment?: Comment}} SourceCommentActionResult
@@ -1522,6 +1527,9 @@ let UI = {
  * @since 1.2.1
  */
 let APP = {
+    get supportsSourceTools() {
+        return true;
+    },
     /**
      * Get the app version
      * @returns {string} - The app version

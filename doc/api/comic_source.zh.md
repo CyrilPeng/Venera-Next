@@ -98,7 +98,7 @@ ID 应在搜索、详情、收藏、下载和历史中保持一致。URL 签名�
 
 无分章作品使用 `chapters: null`，`loadEp` 应能处理 `epId == null`。空对象或空数组表示空目录，不代表无分章作品。
 
-**有序数组是待发布版本新增接口，需先使用 commit 测试包验证。** 宿主保留源给出的组顺序、章节顺序和稳定 ID，不按标题或 ID 猜测排序。普通目录可以直接传入：
+宿主保留源给出的组顺序、章节顺序和稳定 ID，不按标题或 ID 猜测排序。普通目录可以直接传入：
 
 ```javascript
 chapters: [
@@ -221,7 +221,7 @@ onImageLoad: (imageKey, comicId, epId) => ({
 - 封面/缩略图不自动继承正文请求头，需单独实现 `onThumbnailLoad`。
 - `onResponse(bytes)` 处理响应字节；`modifyImage` 是另一个引擎中执行的图片处理脚本字符串。
 - `onLoadFailed()` 用于正文图片与缩略图的有限失败恢复，返回新的加载配置；缩略图不支持 `modifyImage`。
-- 缩略图失败恢复为未发布版本新增能力。每次缩略图下载或封面刷新最多追加两次恢复；返回新配置时可继续带上 `onLoadFailed`，返回 `null` 或非配置结果则停止本轮恢复。它处理下载及 `onResponse` 阶段的失败，不包含后续 Flutter 解码错误。取消、资源收尾及缓存写入失败不调用此钩子。
+- 每次缩略图下载或封面刷新最多追加两次恢复；返回新配置时可继续带上 `onLoadFailed`，返回 `null` 或非配置结果则停止本轮恢复。它处理下载及 `onResponse` 阶段的失败，不包含后续 Flutter 解码错误。取消、资源收尾及缓存写入失败不调用此钩子。
 - `comic.loadThumbnails(id, next)` 返回 `{thumbnails: string[], next}`，与负责请求配置的 `onThumbnailLoad` 不是同一个接口。裁剪缩略图可使用 `url@x=起点-终点&y=起点-终点`。
 
 扩展只提供图片信息，让应用负责下载、缓存和预加载；不要在详情加载时把整本漫画下载进内存。
@@ -278,7 +278,7 @@ onImageLoad: (imageKey, comicId, epId) => ({
 
 `Comment` 提供 `userName`、`content`，可选 `avatar`、`time`、`id`、`replyCount`、`isLiked`、`score`、`voteStatus`（1/0/-1）。章节评论回复按钮需同时有 `id` 和 `replyCount`。发送评论接口的 `content` 参数仍是用户输入的字符串。
 
-`content` 可以继续传旧字符串，也可使用以下有序内容块。**结构化评论是待发布版本新增接口，需先使用 commit 测试包验证。**
+`content` 可以继续传旧字符串，也可使用以下有序内容块。
 
 ```javascript
 new Comment({
@@ -301,7 +301,7 @@ new Comment({
 | `text` | 必填字符串 `text`，可选 `link`；文字原样显示，相邻文本片段连在一起，不自动解析 HTML 或链接。 |
 | `image` | 必填 `url`，可选 `alt`、`link`；图片在原位置单独展示。有 `link` 时打开目标链接，否则进入可关闭、可缩放的图片预览。 |
 | `break` | 插入换行，不需要其他字段。 |
-| `spoiler` | 必填内容块数组 `children`；默认折叠，用户主动展开后才渲染其中的文字和图片。 |
+| `spoiler` | 必填内容块数组 `children`；可选布尔 `inline`（默认 `false`）。默认按块级折叠，用户主动展开后才渲染其中的文字和图片；`inline: true` 且 `children` 为单行非空白纯文本时改为段落流内的行内遮罩（见下文）。 |
 
 源只决定内容、顺序和链接目标；App 统一字体、主题、间距、图片尺寸及交互。详情卡片预览继续省略图片，剧透仍默认折叠。用户的关键词屏蔽读取文本内容，包含剧透文字，不把图片 URL 当作评论文字。
 
@@ -311,7 +311,7 @@ new Comment({
 
 ### 可选的折叠发布与单条评论操作
 
-以下扩展属于待发布版本，需使用对应 commit 测试包验证。未声明的源不显示新控件，原来的四参数发评接口保持兼容。
+未声明的源不显示新控件，原来的四参数发评接口保持兼容。
 
 ```javascript
 comic = {
@@ -344,6 +344,20 @@ new Comment({id: "comment-17", userName: "Reader", content: "评论正文",
 详情评论及其回复沿用 `sendComment`；章节评论及其回复沿用 `sendChapterComment(comicId, epId, content, replyTo, options)`。正文始终是用户输入的字符串。**仅在勾选选项时追加第五个参数 `{spoiler: true}`**，未勾选时仍只传原来的四个参数。成功发布后，独立重新读取评论应能读到站点保存的折叠状态；源需将其映射为 `spoiler` 内容块。App 不分析正文，也不替源判断剧透。
 
 `spoiler` 内容块可另附 `label` / `expandedLabel`，优先于源的 `collapsedLabel` / `expandedLabel`；仍未提供时使用默认文案。标签是纯文本，不解析 HTML，不能展开时提前暴露隐藏正文。源级别标签也用于详情页的紧凑评论预览。
+
+在一句话里只隐藏部分文字时，给对应的 `spoiler` 内容块设置 `inline: true`。例如：
+
+```js
+[
+  {type: "text", text: "最后出现的是"},
+  {type: "spoiler", inline: true, children: [{type: "text", text: "主角的老师"}]},
+  {type: "text", text: "。"},
+]
+```
+
+- `children` 可包含多个相邻的纯文本块。拼接后须为非空白的单段正文。自动折行不受影响；有链接、图片、硬换行或嵌套剧透时，仍按整块折叠。旧版客户端忽略 `inline` 并按整块折叠。
+- 用户可逐处点开。未揭开的文字在复制时以 `█` 代替，读屏只读展开提示。提示依次取内容块的 `label`、源的 `collapsedLabel`、应用默认文案。`expandedLabel` 仅用于块级折叠。关键词屏蔽仍检查原文。
+- `inline` 省略或为 `null` 时按 `false` 处理。其他非布尔值会导致本次读取失败。
 
 每条评论的 `actions` 最多 8 项，列表内 `id` 唯一并匹配 `^[a-zA-Z][a-zA-Z0-9_-]{0,39}$`。`label` 是非空纯文本，最多 120 个 JavaScript 字符；可选 `confirmation` 是非空确认提示，最多 512 字符。所有折叠文案最多 120 字符；内容块上的标签计入评论文本总长度预算。未知动作、越权或站点拒绝应由源抛错，App 不按菜单名称推断权限或破坏性。
 
@@ -394,6 +408,31 @@ translation = {
 
 `comic.enableTagsTranslate: true` 可启用应用已有的中文标签翻译，适用于使用相应命名空间和标签词汇的源。它与源自己的 `translation` 词典不同；没有匹配词条时保留原标签。
 
+### 原生工具页
+
+在源设置中加一个 `type: "tool"` 项，用户点击后会打开原生页面。仅当 `APP.supportsSourceTools === true` 时返回工具项。旧版可能没有这个属性，兼容时请在同一个设置键下返回 `callback` 按钮。
+
+可直接导入[账号签到与线路测速示例](../examples/source_tools.js)，用模拟数据体验两种更新方式：签到成功后由 App 重新读取状态，测速完成后由源直接返回排好序的列表。实际账号工具请设置 `requiresLogin: true`，每次读取当前账号的数据，不要跨账号复用缓存。
+
+| 设置项 | 用法 |
+| --- | --- |
+| `title` | 设置入口和页面标题，必填，最多 120 个字符。 |
+| `requiresLogin` | 可选，设为 `true` 时只允许已登录的用户打开。 |
+| `load()` | 必填，打开或刷新时调用，返回下表的展示数据或 Promise。查询保持只读。 |
+| `onAction(id)` | 有按钮时必填。点击时对当前按钮 ID 调用一次，可返回 `{message?, data?}` 或 Promise。返回完整 `data` 可直接替换页面，省略时 App 会单独调用 `load()`。 |
+
+| 展示数据 | 用法 |
+| --- | --- |
+| `profile: {name, avatar?}` | 账号名称及可选的公开 HTTPS 头像 URL。 |
+| `fields: [{label, value, detail?}]` | 最多 12 行文字，例如等级、积分和连续签到天数。 |
+| `list: {title, items: [{label, value, detail?}]}` | 最多 60 行，按源返回的顺序展示。 |
+| `calendar: {today, days?: [{date, status}]}` | 日期是站点时区下的 `YYYY-MM-DD`。只传本月截至今天已有记录的日期，且日期不得重复。状态为 `checkedIn` 或 `missed`，省略的日期按未知展示。 |
+| `actions: [{id, label, enabled?}]` | 最多三个按钮，按返回顺序展示。ID 唯一，以英文字母开头，可包含字母、数字、下划线和短横线，最长 40 字符。 |
+
+展示字段均可省略，文案使用纯文本，源可通过 `this.translate()` 提供翻译。返回可序列化的 JSON 对象，字符串和数组有大小上限。以站点返回的状态更新月历和积分，并在动作失败时抛错。如果提交已确认但无法取得新资料，可以只返回成功文案，让 App 单独刷新。刷新失败或动作结果未知时，App 保留上次资料，要求先刷新状态，重试刷新不会重新执行动作。页面关闭或源更换后，App 丢弃迟到的展示结果。已经发送到站点的操作仍可能完成，源需要按站点状态处理重复请求。
+
+每次回调的 JSON 序列化结果最多 131,072 个 UTF-16 码元。文本不得为空或只有空白，默认上限为 512 个码元；字段、列表行与按钮的 `label` 最多 120 个，头像地址最多 2,048 个。`enabled` 省略时为 `true`。
+
 ## 7. 发布脚本与源仓库
 
 单个源可以通过原始 JS 链接或文件安装。仓库则提供 UTF-8 JSON **数组**：
@@ -423,7 +462,7 @@ translation = {
 
 ## 8. 调试、错误与兼容性检查
 
-当前主分支流程：漫画源 → 添加来源 → 选择文件/粘贴 → 预览安装；源菜单 → 编辑脚本 → 保存并重新加载。v1.16.0 使用旧的文件/链接入口。完整步骤和版本限制见[本地调试](../development/source_debugging.zh.md)。
+漫画源 → 添加来源 → 选择文件或粘贴链接 → 预览安装；源菜单 → 编辑脚本 → 保存并重新加载。完整步骤和版本限制见[本地调试](../development/source_debugging.zh.md)。
 
 在 JS Evaluator 中检查自己安装的模板：
 

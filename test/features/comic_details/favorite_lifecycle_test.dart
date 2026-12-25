@@ -52,7 +52,7 @@ void main() {
           ),
         );
         await tester.pumpAndSettle();
-        await tester.tap(find.text('Add'));
+        await tester.tap(find.byType(ListTile));
         await tester.tap(find.text('Add'));
         expect(calls, 1);
         final uri = Uri.parse('https://example.test/favorites');
@@ -115,8 +115,59 @@ void main() {
       await tester.pumpAndSettle();
       expect(changes, [true]);
       expect(find.text('Remove'), findsOneWidget);
+      await tester.tap(find.byType(ListTile));
+      await tester.pumpAndSettle();
+      expect(changes, [true, false]);
+      expect(calls, 3);
     });
   }
+
+  testWidgets('exclusive folders reject competing row taps until removal', (
+    tester,
+  ) async {
+    final pending = Completer<Res<bool>>();
+    final calls = <(String, bool)>[];
+    final data = FavoriteData(
+      key: 'test',
+      title: 'Favorites',
+      multiFolder: true,
+      singleFolderForSingleComic: true,
+      loadComic: null,
+      loadNext: null,
+      loadFolders: ([id]) async => const Res({'one': 'First', 'two': 'Second'}),
+      addOrDelFavorite: (_, folder, adding, fav) {
+        calls.add((folder, adding));
+        return pending.future;
+      },
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: NetworkFavoriteSection(
+            cid: 'book',
+            favoriteData: data,
+            isFavorite: false,
+            onFavorite: (_) {},
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('First'));
+    await tester.tap(find.text('Second'));
+    expect(calls, [('one', true)]);
+    pending.complete(const Res(true));
+    await tester.pumpAndSettle();
+    expect(
+      tester.widget<ListTile>(find.widgetWithText(ListTile, 'Second')).enabled,
+      isFalse,
+    );
+    await tester.tap(find.text('First'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Second'));
+    await tester.pumpAndSettle();
+    expect(calls, [('one', true), ('one', false), ('two', true)]);
+  });
 
   testWidgets(
     'folder failure has retry and late folder exception is contained',

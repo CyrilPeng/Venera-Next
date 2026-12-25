@@ -301,8 +301,9 @@ class _Check {
   }
 
   Future<void> cancelProgress() {
-    final current = subscription;
-    if (current == null) return Future.value();
-    return _progressCancellation ??= Future<void>.sync(current.cancel);
+    if (subscription == null) return Future.value();
+    return _progressCancellation ??= Future<void>.sync(
+      () => subscription!.cancel(),
+    );
   }
 }

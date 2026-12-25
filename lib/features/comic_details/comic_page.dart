@@ -24,6 +24,7 @@ import 'package:venera_next/features/comic_details/actions.dart';
 import 'package:venera_next/features/comic_details/chapters.dart';
 import 'package:venera_next/features/comic_details/comments_preview.dart';
 import 'package:venera_next/features/comic_details/cover_viewer.dart';
+import 'package:venera_next/features/comic_details/last_reading.dart';
 import 'package:venera_next/features/comic_details/thumbnails.dart';
 import 'package:venera_next/foundation/app_locale.dart';
 import 'package:venera_next/features/comic_source/comic_source.dart';
@@ -36,6 +37,8 @@ import 'package:venera_next/foundation/image_provider/cached_image.dart';
 import 'package:venera_next/features/local_comics/local_comics.dart';
 import 'package:venera_next/foundation/res.dart';
 import 'package:venera_next/features/reader/reader.dart';
+import 'package:venera_next/features/search/search.dart'
+    show CrossSourceSearchButton;
 import 'package:venera_next/foundation/image_provider/read_image.dart';
 import 'package:venera_next/foundation/image_save_work.dart';
 import 'package:venera_next/foundation/log.dart';
@@ -455,9 +458,17 @@ class _ComicPageState extends LoadingState<ComicPage, ComicDetails>
                     comic.subTitle!,
                     style: ts.s14,
                   ).paddingVertical(4),
-                Text(
-                  (ComicSource.find(comic.sourceKey)?.name) ?? '',
-                  style: ts.s12,
+                Wrap(
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  spacing: 8,
+                  children: [
+                    if (ComicSource.find(comic.sourceKey) case final source?)
+                      Text(source.name, style: ts.s12),
+                    CrossSourceSearchButton(
+                      title: comic.title,
+                      sourceKey: comic.sourceKey,
+                    ),
+                  ],
                 ),
               ],
             ),
@@ -580,59 +591,12 @@ class _ComicPageState extends LoadingState<ComicPage, ComicDetails>
             _StatusPill(
               icon: Icons.history,
               iconColor: context.useTextColor(Colors.teal),
-              text: _buildLastReadingText(),
+              text: comicLastReadingText(history!, comic.chapters),
             ).toAlign(Alignment.centerLeft),
           const Divider(),
         ],
       ).paddingTop(16),
     );
-  }
-
-  String _buildLastReadingText() {
-    final currentHistory = history!;
-    final page = currentHistory.page <= 0 ? 1 : currentHistory.page;
-    final chapters = comic.chapters;
-    if (chapters == null || chapters.length == 0) {
-      return "${"Last Reading".tl}: P$page";
-    }
-
-    String chapterTitle = "E${currentHistory.ep}";
-    String chapterProgress;
-    String? groupName;
-
-    try {
-      if (chapters.isGrouped) {
-        final groupIndex = (currentHistory.group ?? 1)
-            .clamp(1, chapters.groupCount)
-            .toInt();
-        final group = chapters.getGroupByIndex(groupIndex - 1);
-        final groupChapterIndex = currentHistory.ep
-            .clamp(1, group.length)
-            .toInt();
-        var globalChapterIndex = groupChapterIndex;
-        for (int i = 0; i < groupIndex - 1; i++) {
-          globalChapterIndex += chapters.getGroupByIndex(i).length;
-        }
-        chapterTitle = group.values.elementAt(groupChapterIndex - 1);
-        chapterProgress = "Chapter @ep".tlParams({
-          "ep": "$globalChapterIndex/${chapters.length}",
-        });
-        groupName = chapters.groups.elementAt(groupIndex - 1);
-      } else {
-        final chapterIndex = currentHistory.ep
-            .clamp(1, chapters.length)
-            .toInt();
-        chapterTitle = chapters.titles.elementAt(chapterIndex - 1);
-        chapterProgress = "Chapter @ep".tlParams({
-          "ep": "$chapterIndex/${chapters.length}",
-        });
-      }
-    } catch (_) {
-      chapterProgress = "Chapter @ep".tlParams({"ep": currentHistory.ep});
-    }
-
-    final parts = [chapterProgress, ?groupName, chapterTitle, "P$page"];
-    return "${"Last Reading".tl}: ${parts.join(" - ")}";
   }
 
   Widget buildDescription() {

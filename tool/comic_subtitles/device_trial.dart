@@ -20,6 +20,7 @@ import 'package:venera_next/features/reader/subtitles/binding.dart';
 import 'package:venera_next/features/reader/subtitles/overlay.dart';
 import 'package:venera_next/features/reader/subtitles/store.dart';
 import 'package:venera_next/foundation/app.dart';
+import 'package:venera_next/foundation/app_profile.dart';
 import 'package:venera_next/foundation/appdata.dart';
 import 'package:venera_next/foundation/log.dart';
 import 'package:venera_next/main.dart' as application;
@@ -216,11 +217,15 @@ Future<Map<String, Object>> measure(
 }
 
 Future<void> runTrial(String seed, String revision) async {
-  if (seed.isEmpty || revision.isEmpty) {
+  if (seed.isEmpty ||
+      revision.isEmpty ||
+      !AppProfile.current.subtitleTest ||
+      AppProfile.current.revision != revision) {
     throw StateError('Use the subtitle trial workflow and its sample');
   }
   final report = <String, Object>{
     'revision': revision,
+    'subtitleTest': AppProfile.current.subtitleTest,
     'platform': Platform.operatingSystemVersion,
   };
   try {

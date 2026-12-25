@@ -43,7 +43,13 @@ void main() {
         App.cachePath = directory.path;
         _favoritesOwner = ReaderFavoritesStub();
         final settings = appdata.settings;
-        settings['comicSpecificSettings'] = <String, dynamic>{};
+        settings['comicSpecificSettings'] = <String, dynamic>{
+          if (rapid)
+            'book@${ComicType.local.sourceKey}': {
+              'enabled': true,
+              'preloadImageCount': 20,
+            },
+        };
         settings['deviceSpecificSettings'] = <String, dynamic>{};
         settings['autoReaderMode'] = false;
         settings['readerMode'] = 'continuousTopToBottom';
@@ -128,6 +134,7 @@ void main() {
         scaffold.openOrClose();
         await frames(15);
         final flow = reader.imageViewController as ContinuousModeState;
+        expect(flow.preCacheCount, rapid ? 20 : 1);
         final before = flow.scrollController.offset;
         await tester.dragFrom(const Offset(400, 400), const Offset(0, -220));
         await frames(15);

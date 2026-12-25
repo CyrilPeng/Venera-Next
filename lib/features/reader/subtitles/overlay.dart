@@ -14,6 +14,7 @@ class SubtitleDisplay extends ChangeNotifier {
   final Future<ChapterSubtitleIndex> Function(String) load;
   final indexes = <String, ChapterSubtitleIndex>{};
   final _loads = <String, Future<void>>{};
+  final _failures = <String>{};
   bool visible = true;
   bool markersOnly = false;
   String? language;
@@ -24,27 +25,35 @@ class SubtitleDisplay extends ChangeNotifier {
   int _navigation = 0;
   int startNavigation() => ++_navigation;
   bool acceptsNavigation(int token) => !_disposed && _navigation == token;
-  String? loadError;
+  bool failed(String chapter) => _failures.contains(chapter);
 
-  Future<void> ensure(String chapter) => _loads.putIfAbsent(chapter, () async {
-    final generation = _generation;
-    try {
-      final index = await load(chapter);
-      if (_disposed || generation != _generation) return;
-      indexes[chapter] = index;
-    } catch (error) {
-      if (_disposed || generation != _generation) return;
-      loadError = error.toString();
-    }
-    notifyListeners();
-  });
+  bool hasDialogues(String chapter, String imageKey) =>
+      imageKey.startsWith('file://') &&
+      indexes[chapter]?.byFile[imageKey.substring(7)]?.areas.isNotEmpty == true;
+
+  Future<void> ensure(String chapter, {bool retryFailed = false}) {
+    if (_disposed) return Future.value();
+    if (retryFailed && _failures.remove(chapter)) _loads.remove(chapter);
+    return _loads.putIfAbsent(chapter, () async {
+      final generation = _generation;
+      try {
+        final index = await Future.sync(() => load(chapter));
+        if (_disposed || generation != _generation) return;
+        indexes[chapter] = index;
+      } catch (_) {
+        if (_disposed || generation != _generation) return;
+        _failures.add(chapter);
+      }
+      notifyListeners();
+    });
+  }
 
   void refresh() {
     _generation++;
     _navigation++;
     _loads.clear();
     indexes.clear();
-    loadError = null;
+    _failures.clear();
     highlight(null);
   }
 

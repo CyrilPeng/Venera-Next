@@ -1,6 +1,7 @@
 import 'source_failure_presentation.dart';
 import 'dart:async';
 import 'package:venera_next/components/settings_save_state.dart';
+import 'package:venera_next/components/tv_navigation.dart';
 import 'package:venera_next/components/window_frame.dart';
 import 'package:venera_next/components/window_selection_task.dart';
 import 'package:venera_next/foundation/navigation_admission.dart';
@@ -13,9 +14,11 @@ import 'package:flutter_inappwebview/flutter_inappwebview.dart';
 import 'package:url_launcher/url_launcher_string.dart';
 import 'package:venera_next/components/appbar.dart';
 import 'package:venera_next/components/button.dart';
+import 'package:venera_next/components/discovery_options.dart';
 import 'package:venera_next/components/message.dart';
 import 'package:venera_next/components/scroll.dart';
 import 'package:venera_next/foundation/app.dart';
+import 'package:venera_next/foundation/appdata.dart';
 import 'package:venera_next/foundation/app_data_operations.dart';
 import 'package:venera_next/features/comic_source/comic_source_manager.dart';
 import 'package:venera_next/features/comic_source/source.dart';
@@ -23,6 +26,8 @@ import 'package:venera_next/foundation/context.dart';
 import 'package:venera_next/foundation/log.dart';
 import 'package:venera_next/network/cookie_jar.dart';
 import 'package:venera_next/routing/webview.dart';
+import 'package:venera_next/routing/discovery_catalog.dart';
+import 'package:venera_next/routing/discovery_management.dart';
 import 'package:venera_next/foundation/translations.dart';
 import 'package:venera_next/foundation/widget_utils.dart';
 
@@ -35,6 +40,7 @@ import 'source_repository_page.dart';
 import 'source_script_editor.dart';
 import 'source_script_files.dart';
 import 'source_script_session.dart';
+import 'source_tool_page.dart';
 import 'source_import_dialog.dart';
 import 'source_update_service.dart';
 import 'source_update_prompt.dart';
@@ -79,8 +85,13 @@ class _Body extends StatefulWidget {
   State<_Body> createState() => _BodyState();
 }
 
-AppBar _sourceAppbar(BuildContext context, String title) => AppBar(
+AppBar _sourceAppbar(
+  BuildContext context,
+  String title, {
+  List<Widget>? actions,
+}) => AppBar(
   leading: const BackButton(),
+  actions: actions,
   title: Text(
     title,
     textScaler: MediaQuery.textScalerOf(context),
@@ -119,6 +130,7 @@ class _BodyState extends State<_Body> with SingleTickerProviderStateMixin {
   @override
   void initState() {
     super.initState();
+    appdata.settings.addListener(updateUI);
     if (!widget.manager.isClosing) widget.manager.addListener(updateUI);
   }
 
@@ -138,6 +150,7 @@ class _BodyState extends State<_Body> with SingleTickerProviderStateMixin {
   @override
   void dispose() {
     _cancelActions();
+    appdata.settings.removeListener(updateUI);
     widget.manager.removeListener(updateUI);
     tabs.dispose();
     super.dispose();
@@ -147,10 +160,17 @@ class _BodyState extends State<_Body> with SingleTickerProviderStateMixin {
   Widget build(BuildContext context) {
     final sources = widget.manager.isClosing
         ? <ComicSource>[]
-        : widget.manager.all();
+        : orderedInstalledSources(widget.manager.all());
     return Column(
       children: [
-        _sourceAppbar(context, 'Comic Source'.tl),
+        _sourceAppbar(
+          context,
+          'Comic Source'.tl,
+          actions: [
+            if (sources.any((source) => source.searchPageData != null))
+              const DiscoveryManageButton(section: DiscoverySection.search),
+          ],
+        ),
         Expanded(
           child: NestedScrollView(
             headerSliverBuilder: (context, innerScrolled) => [
@@ -886,6 +906,22 @@ class _SliverComicSourceState extends SettingsSaveState<_SliverComicSource> {
             setting: item,
             source: target,
             manager: widget.manager,
+          );
+        } else if (type == 'tool') {
+          final needsLogin =
+              item.value['requiresLogin'] == true && !target.isLogged;
+          yield TvFocusOutline(
+            key: ValueKey(key),
+            child: ListTile(
+              title: Text((item.value['title'] as String).ts(target.key)),
+              subtitle: needsLogin ? Text('Log in to use this tool'.tl) : null,
+              trailing: const Icon(Icons.chevron_right),
+              onTap: needsLogin
+                  ? null
+                  : () => unawaited(
+                      openSourceTool(context, widget.manager, target, key),
+                    ),
+            ),
           );
         }
       } catch (e, s) {

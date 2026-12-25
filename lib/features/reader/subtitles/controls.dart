@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:isolate';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter/foundation.dart' show mapEquals;
 import 'package:venera_next/components/tv_navigation.dart';
 import 'package:venera_next/features/local_comics/local.dart';
@@ -13,6 +14,7 @@ import '../reader_page.dart';
 import 'binding.dart';
 import 'mount_dialog.dart';
 import 'overlay.dart';
+import 'panel_dialog.dart';
 import 'reading.dart';
 import 'store.dart';
 
@@ -175,6 +177,7 @@ class _SubtitlePanel extends StatefulWidget {
 }
 
 class _SubtitlePanelState extends State<_SubtitlePanel> {
+  final _firstResult = FocusNode(debugLabel: 'First subtitle result');
   String _query = '';
   late List<String> _chapters = widget.chapters;
   bool _loading = true;
@@ -185,14 +188,20 @@ class _SubtitlePanelState extends State<_SubtitlePanel> {
     unawaited(_load());
   }
 
+  @override
+  void dispose() {
+    _firstResult.dispose();
+    super.dispose();
+  }
+
+  List<String> get _scope =>
+      _query.trim().isEmpty ? [widget.currentChapter] : _chapters;
+
   Future<void> _load() async {
     final request = ++_request;
-    final chapters = _query.trim().isEmpty
-        ? [widget.currentChapter]
-        : _chapters;
-    for (final chapter in chapters) {
+    for (final chapter in _scope) {
       if (!mounted || request != _request) return;
-      await widget.display.ensure(chapter);
+      await widget.display.ensure(chapter, retryFailed: true);
     }
     if (mounted && request == _request) setState(() => _loading = false);
   }
@@ -225,81 +234,91 @@ class _SubtitlePanelState extends State<_SubtitlePanel> {
         for (final chapter in _chapters)
           ...?display.indexes[chapter]?.search(_query, display.language),
       ];
-      return AlertDialog(
-        title: Text('Chapter subtitles'.tl),
-        content: SizedBox(
-          width: 450,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
+      final focusResults = TvNavigation.enabledOf(context) && hits.isNotEmpty;
+      return SubtitlePanelDialog(
+        controls: [
+          if (dialogues.isNotEmpty)
+            TextButton(
+              autofocus: true,
+              onPressed: () =>
+                  showSubtitleDialogue(context, dialogues.join('\n\n')),
+              child: Text('Page dialogue'.tl),
+            ),
+          Row(
             children: [
-              if (dialogues.isNotEmpty)
-                TextButton(
-                  autofocus: true,
-                  onPressed: () =>
-                      showSubtitleDialogue(context, dialogues.join('\n\n')),
-                  child: Text('Page dialogue'.tl),
-                ),
-              Row(
-                children: [
-                  Expanded(
-                    child: SwitchListTile(
-                      title: Text('Show subtitles'.tl),
-                      value: display.visible,
-                      onChanged: (value) =>
-                          display.configure(value, display.language),
-                    ),
-                  ),
-                  IconButton(
-                    tooltip: 'Show subtitle markers only'.tl,
-                    isSelected: display.markersOnly,
-                    onPressed: display.visible ? display.toggleMarkers : null,
-                    icon: const Icon(Icons.chat_bubble_outline),
-                    selectedIcon: const Icon(Icons.chat_bubble),
-                  ),
-                ],
-              ),
-              if (languages.isNotEmpty)
-                DropdownButton<String>(
-                  isExpanded: true,
-                  value: languages.contains(display.language)
-                      ? display.language
-                      : '',
-                  items: [
-                    DropdownMenuItem(value: '', child: Text('Automatic'.tl)),
-                    for (final language in languages)
-                      DropdownMenuItem(value: language, child: Text(language)),
-                  ],
+              Expanded(
+                child: SwitchListTile(
+                  title: Text('Show subtitles'.tl),
+                  value: display.visible,
                   onChanged: (value) =>
-                      display.configure(true, value == '' ? null : value),
+                      display.configure(value, display.language),
                 ),
-              TextField(
-                decoration: InputDecoration(
-                  labelText: 'Search'.tl,
-                  prefixIcon: const Icon(Icons.search),
-                ),
-                onChanged: _search,
               ),
-              if (_loading) const LinearProgressIndicator(),
-              if (display.loadError != null) Text(display.loadError!),
-              Flexible(
-                child: ListView.builder(
-                  shrinkWrap: true,
-                  itemCount: hits.length,
-                  itemBuilder: (context, index) {
-                    final hit = hits[index];
-                    return ListTile(
-                      title: Text(hit.area.text),
-                      subtitle: Text(
-                        '${widget.title(hit.chapter)} · ${'Page'.tl} ${hit.file.number}',
-                      ),
-                      onTap: () => Navigator.pop(context, hit),
-                    );
-                  },
-                ),
+              IconButton(
+                tooltip: 'Show subtitle markers only'.tl,
+                isSelected: display.markersOnly,
+                onPressed: display.visible ? display.toggleMarkers : null,
+                icon: const Icon(Icons.chat_bubble_outline),
+                selectedIcon: const Icon(Icons.chat_bubble),
               ),
             ],
           ),
-        ),
+          if (languages.isNotEmpty)
+            DropdownButton<String>(
+              isExpanded: true,
+              value: languages.contains(display.language)
+                  ? display.language
+                  : '',
+              items: [
+                DropdownMenuItem(value: '', child: Text('Automatic'.tl)),
+                for (final language in languages)
+                  DropdownMenuItem(value: language, child: Text(language)),
+              ],
+              onChanged: (value) =>
+                  display.configure(true, value == '' ? null : value),
+            ),
+          CallbackShortcuts(
+            key: const ValueKey('subtitle-search'),
+            bindings: {
+              if (focusResults)
+                const SingleActivator(LogicalKeyboardKey.arrowDown):
+                    _firstResult.requestFocus,
+            },
+            child: TextField(
+              textInputAction: TextInputAction.search,
+              decoration: InputDecoration(
+                labelText: 'Search'.tl,
+                prefixIcon: const Icon(Icons.search),
+              ),
+              onChanged: _search,
+              onSubmitted: focusResults
+                  ? (_) => _firstResult.requestFocus()
+                  : null,
+            ),
+          ),
+          if (_loading) const LinearProgressIndicator(),
+          if (!_loading && _scope.any(display.failed))
+            TextButton.icon(
+              onPressed: () {
+                setState(() => _loading = true);
+                unawaited(_load());
+              },
+              icon: const Icon(Icons.refresh),
+              label: Text('Retry loading subtitles'.tl),
+            ),
+        ],
+        itemCount: hits.length,
+        itemBuilder: (context, index) {
+          final hit = hits[index];
+          return ListTile(
+            focusNode: index == 0 ? _firstResult : null,
+            title: Text(hit.area.text),
+            subtitle: Text(
+              '${widget.title(hit.chapter)} · ${'Page'.tl} ${hit.file.number}',
+            ),
+            onTap: () => Navigator.pop(context, hit),
+          );
+        },
         actions: [
           TextButton(
             onPressed: () async {

@@ -697,6 +697,39 @@ summary::-webkit-details-marker { display: none; }
 }
 .credits a { text-decoration: underline; text-underline-offset: 3px; }
 
+.policy-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 clamp(16px, 2vw, 30px);
+  font-size: 13px;
+  color: var(--night-muted);
+}
+.policy-links a { display: inline-flex; align-items: center; min-height: 44px; }
+.policy-links a:hover { color: var(--acid); }
+.policy-page .site-footer { padding-block: 18px; }
+.policy, .policy-page .site-footer .wrap { max-width: 1080px; }
+.policy {
+  display: grid;
+  align-items: start;
+  gap: clamp(36px, 6vw, 90px);
+  grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+  padding-block: clamp(32px, 6vw, 88px);
+  overflow-wrap: anywhere;
+  line-height: 1.8;
+}
+.policy h1 { margin: 20px 0; font-size: clamp(30px, 3.2vw, 44px); line-height: 1.2; letter-spacing: -.03em; }
+.policy small { display: block; margin-top: 18px; color: var(--muted); }
+.policy section { padding-block: 24px 30px; border-top: 1px solid var(--rule); }
+.policy section:last-child { padding-bottom: 0; }
+.policy h2 { font-size: 21px; line-height: 1.45; }
+.policy p + p, .policy h2 + p { margin-top: 12px; }
+.policy-refs { font-size: 15px; color: var(--accent-text); }
+.policy-refs a { text-decoration: underline; text-underline-offset: 4px; }
+.policy-refs a:hover { color: var(--text); }
+@media (max-width: 820px) {
+  .policy { grid-template-columns: minmax(0, 1fr); gap: 28px; }
+}
+
 .sponsor-page {
   min-height: 100vh;
   display: flex;

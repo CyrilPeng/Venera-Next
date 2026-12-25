@@ -319,6 +319,18 @@ void main() {
       expect(runs(guard).single, contains('refs/heads/test/comic-subtitles'));
       expect(
         runs(guard).single,
+        contains(r'''if [[ "$SIGNPATH_TEST" == 'true' ]]'''),
+      );
+      final windows = jobs['Build_Windows'] as YamlMap;
+      expect(
+        windows['env']['WINDOWS_SIGNING'],
+        contains('!inputs.subtitle_commit && inputs.signpath_test'),
+      );
+      final smoke = commandStep(windows, 'test_windows_startup.ps1');
+      expect(smoke['run'], contains(r'-not $parameters.SubtitleTest'));
+      expect(smoke['run'], contains(r'$env:WINDOWS_EXECUTABLE'));
+      expect(
+        runs(guard).single,
         contains(r'"$SUBTITLE_COMMIT" != "$GITHUB_SHA"'),
       );
       for (final jobName in ['Build_Android', 'Build_Windows']) {
@@ -334,6 +346,27 @@ void main() {
               false,
         );
         expect(checkout['with']['ref'], r'${{ github.sha }}');
+      }
+    },
+  );
+
+  test(
+    'device trials run the isolated profile at the exact checked revision',
+    () {
+      final trial = workflow('subtitle-trial');
+      expect(trial['on']['push']['branches'], ['test/comic-subtitles']);
+      expect(trial['env']['VENERA_SUBTITLE_TEST'], 'true');
+      for (final name in ['windows', 'android-build']) {
+        final job = trial['jobs'][name] as YamlMap;
+        final build = commandStep(job, 'flutter build');
+        expect(
+          build['run'],
+          contains('--dart-define=VENERA_SUBTITLE_TEST=true'),
+        );
+        expect(
+          build['run'],
+          contains(r'--dart-define=TEST_REVISION=${{ github.sha }}'),
+        );
       }
     },
   );

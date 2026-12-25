@@ -98,7 +98,7 @@ Keep IDs consistent across search, details, favorites, downloads, and history. E
 
 For an unchaptered comic, use `chapters: null` and handle `epId == null` in `loadEp`. An empty object or array is an empty directory, not an unchaptered comic.
 
-**Ordered arrays are a new, unreleased API; validate them with a commit test build first.** The host preserves source group order, chapter order, and stable IDs, without inferring order from titles or IDs. A flat directory can use:
+The host preserves source group order, chapter order, and stable IDs, without inferring order from titles or IDs. A flat directory can use:
 
 ```javascript
 chapters: [
@@ -221,7 +221,7 @@ Fields include `url`, `method`, `data`, `headers`, `onResponse`, `modifyImage`, 
 - Covers/thumbnails do not inherit body-image headers. Configure `onThumbnailLoad` separately.
 - `onResponse(bytes)` transforms response bytes; `modifyImage` is a script string executed in a separate image-processing engine.
 - `onLoadFailed()` supplies a replacement configuration for bounded body-image and thumbnail recovery. Thumbnails do not support `modifyImage`.
-- Thumbnail recovery is a new, unreleased capability. Each thumbnail download or cover refresh allows at most two additional recovery attempts. A replacement may retain `onLoadFailed`; returning `null` or a non-configuration result stops recovery for that attempt. The hook covers download and `onResponse` failures, not subsequent Flutter decoding. Cancellation, resource cleanup and cache-write failures do not invoke it.
+- Each thumbnail download or cover refresh allows at most two additional recovery attempts. A replacement may retain `onLoadFailed`; returning `null` or a non-configuration result stops recovery for that attempt. The hook covers download and `onResponse` failures, not subsequent Flutter decoding. Cancellation, resource cleanup and cache-write failures do not invoke it.
 - `comic.loadThumbnails(id, next)` returns `{thumbnails: string[], next}`. It lists thumbnails, while `onThumbnailLoad` configures their requests. Cropped thumbnail references can use `url@x=start-end&y=start-end`.
 
 Let the app download, cache, and preload images. Do not download an entire comic into memory during detail loading.
@@ -278,7 +278,7 @@ These belong to `comic`. Loaders and submission callbacks may return Promises.
 
 `Comment` supplies `userName` and `content`, with optional `avatar`, `time`, `id`, `replyCount`, `isLiked`, `score`, and `voteStatus` (1/0/-1). Chapter reply buttons require both `id` and `replyCount`. Send-comment APIs still receive the user's input as a string.
 
-`content` accepts either a legacy string or ordered blocks. **Structured comments are a new, unreleased API; validate them with a commit test build first.**
+`content` accepts either a legacy string or ordered blocks.
 
 ```javascript
 new Comment({
@@ -301,7 +301,7 @@ new Comment({
 | `text` | Required string `text`, optional `link`. Text is literal; adjacent text fragments join without automatic HTML or URL parsing. |
 | `image` | Required `url`, optional `alt` and `link`. Images appear as blocks at their original positions. A link opens its target; otherwise tapping opens a closable, zoomable image preview. |
 | `break` | Inserts a newline; no other fields required. |
-| `spoiler` | Required block array `children`. Collapsed initially; text and images are rendered only after the user expands it. |
+| `spoiler` | Required block array `children`; optional boolean `inline` (default `false`). Collapsed initially; text and images are rendered only after the user expands it. With `inline: true` and a single line of non-blank plain-text children, it renders as an inline mask in the paragraph flow (see below). |
 
 Sources define content, order, and link targets. The App controls typography, themes, spacing, image dimensions, and interaction. Compact details previews continue omitting images and keep spoilers collapsed. User keyword filters inspect text, including spoiler text, without treating image URLs as comment text.
 
@@ -311,7 +311,7 @@ Legacy strings retain the existing `a/b/i/u/s/br/span/img` parser, limited font 
 
 ### Optional collapsed submissions and per-comment actions
 
-These extensions are unreleased; validate them with the corresponding commit build. Sources that do not declare them keep the existing UI and four-argument submission contract.
+Sources that do not declare them keep the existing UI and four-argument submission contract.
 
 ```javascript
 comic = {
@@ -344,6 +344,20 @@ new Comment({id: "comment-17", userName: "Reader", content: "Comment text",
 Comic comments and their replies use `sendComment`; chapter comments and their replies use `sendChapterComment(comicId, epId, content, replyTo, options)`. Content remains the user's string. **The fifth argument `{spoiler: true}` is appended only when selected**; otherwise exactly the original four arguments are sent. An independent read after successful submission should return the state persisted by the site. Map that state to a `spoiler` content block; the App does not infer spoilers from text.
 
 A `spoiler` block may also specify `label` / `expandedLabel`. Block labels override the source's `collapsedLabel` / `expandedLabel`, followed by App defaults. Labels are plain text, never HTML, and must not reveal the hidden content. Source-wide labels also apply to compact comic comment previews.
+
+To hide part of a sentence, set `inline: true` on the corresponding `spoiler` block. For example:
+
+```js
+[
+  {type: "text", text: "The last person to arrive was "},
+  {type: "spoiler", inline: true, children: [{type: "text", text: "the teacher"}]},
+  {type: "text", text: "."},
+]
+```
+
+- Adjacent plain-text children may form one non-blank paragraph. Soft wrapping is fine. Links, images, hard line breaks or nested spoilers fall back to a collapsed block. Older clients ignore `inline` and collapse the block.
+- Each mask can be revealed independently. Copied text replaces hidden characters with `█`. Screen readers receive the reveal prompt: the block's `label`, the source's `collapsedLabel` or the app default, in that order. `expandedLabel` applies only to block folding. Keyword filtering still checks the original text.
+- Omitting `inline` or setting it to `null` means `false`. Any other non-boolean value fails the read.
 
 Each comment accepts at most eight `actions`. IDs must be unique within the list and match `^[a-zA-Z][a-zA-Z0-9_-]{0,39}$`. Each `label` is nonempty plain text of at most 120 JavaScript characters; an optional `confirmation` is nonempty text of at most 512 characters. All folding labels are limited to 120 characters; block labels count toward the comment text budget. Throw on unknown actions, permission failures or site rejection. The App does not infer permissions or destructive behavior from labels.
 
@@ -396,6 +410,31 @@ The app translates configured source labels. Strings passed to `UI` require expl
 
 Set `comic.enableTagsTranslate: true` to use the app's existing Chinese tag translations when the service uses matching namespaces and terms. This is separate from the source's own `translation` dictionary; unmatched tags remain unchanged.
 
+### Native source tools
+
+Add a `type: "tool"` item to source settings to open a native page. Return a tool only when `APP.supportsSourceTools === true`. Older hosts may omit this property. Return a `callback` button under the same key as a fallback.
+
+Import the [check-in and route speed demo](../examples/source_tools.js) to try both update paths with fictional data. The app reads the account state again after check-in. The speed test returns a sorted list directly. For real accounts, set `requiresLogin: true`, read the current account on each load, and keep cached data separate for each account.
+
+| Setting | Use |
+| --- | --- |
+| `title` | Required label in source settings and title of the page. Up to 120 characters. |
+| `requiresLogin` | Optional. Set to `true` to enable the entry only while logged in. |
+| `load()` | Required. Returns the display data below or a Promise when the page opens or refreshes. Keep this read-only. |
+| `onAction(id)` | Required if the tool provides buttons. Called once with the displayed action ID when pressed. Return `{message?, data?}` or a Promise. Return a complete `data` object to replace the page content or omit it to make the app call `load()` separately. |
+
+| Display data | Use |
+| --- | --- |
+| `profile: {name, avatar?}` | Account name and optional public HTTPS avatar URL. |
+| `fields: [{label, value, detail?}]` | Up to 12 text rows for values such as level, points, and streak. |
+| `list: {title, items: [{label, value, detail?}]}` | Up to 60 text rows, in the order returned by the source. |
+| `calendar: {today, days?: [{date, status}]}` | Use `YYYY-MM-DD` dates in the site's time zone. Each date in `days` must be unique and in the current month through `today`. Use `checkedIn` or `missed`. Missing dates are shown as unknown. |
+| `actions: [{id, label, enabled?}]` | Up to three buttons in the order provided. IDs must be unique and start with an ASCII letter. They can contain ASCII letters, digits, underscores, and hyphens and can be up to 40 characters long. |
+
+Display fields are optional. Use plain text and `this.translate()` for source strings. Return a JSON object with bounded strings and arrays. Use the site's state for points and calendar records, and throw on action failure. If an action succeeded but you could not fetch the new data, return its success message and let the app refresh separately. If refresh fails or an action outcome is unknown, the tool keeps the previous data and requires a fresh read before the user can act again. Retrying that read never invokes the action. Page closure or source replacement discards late display results. An operation already sent to a site may complete, so use the site's state to handle repeated requests.
+
+Each JSON-encoded callback result is limited to 131,072 UTF-16 code units. Text must not be empty or whitespace-only. The default limit is 512 code units, with a limit of 120 for field, row and button labels and 2,048 for avatar URLs. The default for `enabled` is `true`.
+
 ## 7. Publishing scripts and repositories
 
 Distribute individual raw JS URLs/files, or a UTF-8 JSON **array** catalog:
@@ -425,7 +464,7 @@ The app bundles or recommends no third-party repository. Distribute legal script
 
 ## 8. Debugging, errors, and compatibility
 
-Current main branch: Comic Source → Add source → file/paste → preview/install; source menu → Edit script → Save and reload. Stable v1.16.0 uses the earlier file/link entry points. See [local debugging](../development/source_debugging.en.md) for details and version limits.
+Comic Source → Add source → select a file or paste a link → preview and install. To edit an installed source, open its menu → Edit script → Save and reload. See [local debugging](../development/source_debugging.en.md) for details and version limits.
 
 Inspect your installed template in JS Evaluator:
 

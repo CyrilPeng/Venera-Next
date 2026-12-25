@@ -16,6 +16,75 @@ void main() {
     return owner;
   }
 
+  ReaderDownloadKey page(String name) => (name, 'source', 'comic', 'chapter');
+
+  test(
+    '20-page window limits concurrency and promotes shared requests',
+    () async {
+      final requested = <String>[];
+      final cancelled = <String>[];
+      final owner = ReaderImageDownloads(
+        work: work(),
+        loader: (image, _, _, _) {
+          requested.add(image);
+          return StreamController<ImageDownloadProgress>(
+            onCancel: () => cancelled.add(image),
+          ).stream;
+        },
+      );
+      owner.replace(List.generate(20, (i) => page('p$i')));
+      expect(requested, ['p0', 'p1']);
+      owner.replace([page('next')], retain: {page('p0')});
+      await pumpEventQueue();
+      expect(cancelled, ['p1']);
+      expect(requested, ['p0', 'p1', 'next']);
+      await owner.dispose();
+      expect(cancelled, containsAll(['next', 'p0']));
+    },
+  );
+
+  test(
+    'failed preloads retry once without blocking new pages or reloading successful ones',
+    () async {
+      final requested = <String>[];
+      final retried = Completer<void>();
+      final owner = ReaderImageDownloads(
+        work: work(),
+        maximumConcurrent: 1,
+        loader: (image, _, _, _) {
+          requested.add(image);
+          if (image == 'late' && requested.length > 1) retried.complete();
+          if (image == 'ok') {
+            return Stream.value(
+              ImageDownloadProgress(
+                currentBytes: 1,
+                totalBytes: 1,
+                imageBytes: Uint8List(1),
+              ),
+            );
+          }
+          return Stream.error(TimeoutException('offline'));
+        },
+      );
+      final keys = [page('late'), page('ok'), page('obsolete')];
+      owner.replace(keys);
+      await pumpEventQueue();
+      expect(requested, ['late', 'ok', 'obsolete']);
+      owner.replace(keys.take(2));
+      await retried.future.timeout(const Duration(seconds: 5));
+      await pumpEventQueue();
+      expect(requested, ['late', 'ok', 'obsolete', 'late']);
+      owner.replace(keys.take(2));
+      await pumpEventQueue();
+      expect(requested, hasLength(4));
+      owner.replace([page('close')]);
+      await pumpEventQueue();
+      await owner.dispose();
+      await pumpEventQueue();
+      expect(requested, hasLength(5));
+    },
+  );
+
   test('deduplicates locally and preserves other shared consumers', () async {
     final requests = SharedImageRequests<ImageDownloadProgress>();
     addTearDown(requests.cancelAll);

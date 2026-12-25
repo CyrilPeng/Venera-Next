@@ -33,6 +33,20 @@ void main() {
       jsonDecode(File(p.join(App.dataPath, name)).readAsStringSync())
           as Map<String, dynamic>;
 
+  test(
+    'saving the same setting again does not create a pending upload',
+    () async {
+      var requests = 0;
+      appdata.registerSyncDataRequestHandler(() => requests++);
+      await appdata.updateSettings((draft) => draft['syncTest'] = 'one');
+      await appdata.updateSettings((draft) => draft['syncTest'] = 'one');
+      expect(requests, 1);
+      expect(read()['settings']['syncTest'], 'one');
+      await appdata.updateSettings((draft) => draft['syncTest'] = 'two');
+      expect(requests, 2);
+    },
+  );
+
   test('persistence intent runs at queue head before memory or disk', () async {
     final entered = Completer<void>();
     final release = Completer<void>();

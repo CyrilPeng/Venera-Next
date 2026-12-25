@@ -44,9 +44,13 @@ class CommentBody {
           case CommentImageBlock():
             buffer.writeln();
           case CommentSpoilerBlock():
-            buffer.writeln();
-            append(block.children);
-            buffer.writeln();
+            if (block.inlineText case final text?) {
+              buffer.write(text);
+            } else {
+              buffer.writeln();
+              append(block.children);
+              buffer.writeln();
+            }
         }
       }
     }
@@ -82,12 +86,33 @@ final class CommentBreakBlock extends CommentBlock {
 final class CommentSpoilerBlock extends CommentBlock {
   CommentSpoilerBlock(
     List<CommentBlock> children, {
+    this.inline = false,
     this.label,
     this.expandedLabel,
   }) : children = List.unmodifiable(children);
 
+  static final _hardBreak = RegExp(r'[\r\n\v\f\u0085\u2028\u2029]');
+  static final _blankOnly = RegExp(
+    r'^[\s\u200b-\u200f\u202a-\u202e\u2060-\u206f\ufeff]*$',
+  );
+
   final List<CommentBlock> children;
+  final bool inline;
   final String? label, expandedLabel;
+
+  /// Eligible single-line plain text for inline masking; null falls back to
+  /// the block-level spoiler.
+  String? get inlineText {
+    if (!inline || children.isEmpty) return null;
+    final buffer = StringBuffer();
+    for (final child in children) {
+      if (child is! CommentTextBlock || child.link != null) return null;
+      if (_hardBreak.hasMatch(child.text)) return null;
+      buffer.write(child.text);
+    }
+    final text = buffer.toString();
+    return _blankOnly.hasMatch(text) ? null : text;
+  }
 }
 
 /// Structured links and images use absolute HTTP(S) URLs. The legacy renderer
@@ -128,6 +153,15 @@ class _CommentBodyParser {
   String? _optionalString(Map value, String field) {
     final item = value[field];
     return item == null ? null : _string(item, field);
+  }
+
+  bool _optionalBool(Map value, String field) {
+    final item = value[field];
+    if (item == null) return false;
+    if (item is! bool) {
+      throw FormatException('Comment block $field must be a boolean');
+    }
+    return item;
   }
 
   String _url(Object? value, String field) {
@@ -189,6 +223,7 @@ class _CommentBodyParser {
             result.add(
               CommentSpoilerBlock(
                 read(children, depth + 1),
+                inline: _optionalBool(raw, 'inline'),
                 label: commentOptionalLabel(_optionalString(raw, 'label')),
                 expandedLabel: commentOptionalLabel(
                   _optionalString(raw, 'expandedLabel'),

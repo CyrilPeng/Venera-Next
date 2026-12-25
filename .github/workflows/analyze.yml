@@ -82,6 +82,48 @@ jobs:
           export SDKROOT="$(xcrun --sdk iphoneos --show-sdk-path)"
           cargo check --locked --manifest-path packages/rhttp/rust/Cargo.toml --target aarch64-apple-ios --lib
 
+  async-lints:
+    name: 异步调用增量报告
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    continue-on-error: true
+    timeout-minutes: 10
+    env:
+      BASE_SHA: ${{ github.event.pull_request.base.sha }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: 判断是否影响应用或测试
+        id: scope
+        run: |
+          if git diff --quiet "$BASE_SHA" HEAD -- lib/ test/ packages/ pubspec.yaml pubspec.lock .github/scripts/report_async_lints.py; then
+            echo 'skip=true' >> "$GITHUB_OUTPUT"
+          fi
+      - uses: subosito/flutter-action@v2
+        if: steps.scope.outputs.skip != 'true'
+        with:
+          channel: "stable"
+          flutter-version-file: pubspec.yaml
+          architecture: x64
+          cache: true
+      - if: steps.scope.outputs.skip != 'true'
+        run: flutter pub get --enforce-lockfile
+      - name: 分别分析基准提交和合并预览
+        if: steps.scope.outputs.skip != 'true'
+        run: |
+          python3 .github/scripts/report_async_lints.py --base "$BASE_SHA" \
+            --output build/test-audit/async-lints/added.txt | tee -a "$GITHUB_STEP_SUMMARY"
+        shell: bash
+      - uses: actions/upload-artifact@v7
+        if: steps.scope.outputs.skip != 'true'
+        with:
+          name: async-lints
+          path: build/test-audit/async-lints/added.txt
+          if-no-files-found: error
+          retention-days: 14
+
   analyze:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
@@ -156,7 +198,7 @@ jobs:
           fi
           dart format --output=none --set-exit-if-changed "${dart_files[@]}"
       - run: flutter analyze --no-pub --fatal-infos --fatal-warnings
-      - name: 验证德语日语的真实字体与组件布局
+      - name: 验证多语种的真实字体与组件布局
         env:
           UI_REGRESSION_QA_FONT: /usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc
           UI_REGRESSION_QA_DIRECTORY: build/test-audit/i18n-layout/captures
@@ -259,6 +301,43 @@ jobs:
           path: build/test-native/lib/
           if-no-files-found: error
           retention-days: 1
+
+  sync-pair:
+    name: WebDAV 双进程同步与恢复（试运行）
+    needs: flutter-native
+    if: github.event_name == 'pull_request' || github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    continue-on-error: true
+    timeout-minutes: 10
+    env:
+      VENERA_REQUIRE_NATIVE_TEST_LIBRARIES: '1'
+      LD_LIBRARY_PATH: ${{ github.workspace }}/build/test-native/lib
+    steps:
+      - uses: actions/checkout@v7
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: "stable"
+          flutter-version-file: pubspec.yaml
+          architecture: x64
+          cache: true
+      - run: flutter pub get --enforce-lockfile
+      - uses: actions/download-artifact@v8
+        with:
+          name: linux-flutter-test-libraries
+          path: build/test-native/lib
+      - run: python3 .github/scripts/prepare_linux_test_libraries.py --verify-only
+      - name: 同步、并发写入与重启恢复
+        id: sync-pair
+        run: python3 .github/scripts/run_sync_pair.py
+      - name: 报告独立的双进程回归结果
+        if: ${{ always() }}
+        env:
+          RESULT: ${{ steps.sync-pair.outcome }}
+        run: |
+          echo "WebDAV 双进程同步与恢复（试运行，不计入普通分片）：$RESULT" >> "$GITHUB_STEP_SUMMARY"
+          if [[ "$RESULT" == failure ]]; then
+            echo '::warning::WebDAV 双进程回归失败，请检查同步与重启阶段日志。'
+          fi
 
   flutter-full:
     name: Flutter 全量回归（${{ matrix.partition }}）

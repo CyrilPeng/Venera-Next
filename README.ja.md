@@ -1,5 +1,5 @@
 <div align="center">
-  <a href="README.md">简体中文</a> | <a href="README.en.md">English</a> | <a href="README.de.md">Deutsch</a> | <strong>日本語</strong>
+  <a href="README.md">简体中文</a> | <a href="README.en.md">English</a> | <a href="README.de.md">Deutsch</a> | <strong>日本語</strong> | <a href="README.ko.md">한국어</a>
 
   <br>
   <img src="assets/readme_logo.png" alt="VeneraNext" width="200" />
@@ -11,7 +11,6 @@
   ![License](https://img.shields.io/badge/License-GPL--3.0-10B981?style=flat-square)
   <br>
   [![Downloads](https://img.shields.io/github/downloads/CyrilPeng/venera-next/total?style=flat-square&color=2ea44f&logo=github)](https://tooomm.github.io/github-release-stats/?user=CyrilPeng&repo=venera-next)
-  [![Ko-fi で VeneraNext を支援](https://img.shields.io/badge/Ko--fi-支援-FF5E5B?style=flat-square&logo=kofi&logoColor=white)](https://ko-fi.com/cyrilpeng)
   [![Afdian](https://img.shields.io/badge/Afdian-Sponsor-ff69b4?style=flat-square)](https://ifdian.net/a/cyril/plan)
 
   <a href="https://trendshift.io/repositories/140830?utm_source=repository-badge&amp;utm_medium=badge&amp;utm_campaign=badge-repository-140830" target="_blank" rel="noopener noreferrer"><img src="https://trendshift.io/api/badge/repositories/140830" alt="Trendshift の VeneraNext リポジトリバッジ" width="250" height="55" /></a>
@@ -47,7 +46,6 @@
 - [11. スポンサー](#sponsors)
 - [12. 謝辞](#acknowledgements)
 - [13. ライセンス](#license)
-- [14. コミュニティリンク](#community-links)
 
 </details>
 
@@ -59,15 +57,15 @@
 > [!WARNING]
 > **`veneranext.click` は VeneraNext プロジェクトとは無関係です。このサイトや配布元を確認できない場所からアプリをダウンロードしないでください。**
 >
-> プロジェクトの公式サイトは、GitHub Pages で公開している [cyrilpeng.github.io/Venera-Next/](https://cyrilpeng.github.io/Venera-Next/) のみです。正式版のインストールファイルは [GitHub Releases](https://github.com/CyrilPeng/Venera-Next/releases/latest) から入手してください。
+> プロジェクトの公式サイトは、GitHub Pages で公開している [cyrilpeng.github.io/Venera-Next/](https://cyrilpeng.github.io/Venera-Next/ja/) のみです。正式版のインストールファイルは [GitHub Releases](https://github.com/CyrilPeng/Venera-Next/releases/latest) から入手してください。
 
 このフォークでは、読書を中断する操作を減らしています。ウォーターフォールモードなら読書画面を離れずに章をまたいで読み進められ、お気に入りボタンの長押しでフォルダー選択を省略できます。夜間や電子ペーパー端末向けの調整も用意しました。ローカルのインポート、オフラインダウンロード、読書統計、端末間の同期により、漫画を探す・読む・更新を追う操作を使いやすくしています。
 
 Venera 互換の JavaScript 拡張、ローカル読書、検索、カテゴリー、お気に入り、ダウンロードに対応します。ログイン、コメント、評価の可否は漫画ソースによって異なります。
 
-アプリの画面は簡体字中国語、繁体字中国語、英語、ドイツ語、日本語に対応します。**「設定 → アプリ → 言語」**で選択できます。
+アプリの画面は簡体字中国語、繁体字中国語、英語、ドイツ語、日本語、韓国語に対応します。**「設定 → アプリ → 言語」**で選択できます。
 
-**クイックリンク：** [プロジェクトサイト](https://cyrilpeng.github.io/Venera-Next/) · [インストール](#download-and-installation) · [使い方](#usage-guide) · [ソースの作成](doc/api/comic_source.en.md) · [JavaScript API](doc/api/js.en.md) · [変更履歴](CHANGELOG.md)
+**クイックリンク：** [プロジェクトサイト](https://cyrilpeng.github.io/Venera-Next/ja/) · [インストール](#download-and-installation) · [使い方](#usage-guide) · [ソースの作成](doc/api/comic_source.en.md) · [JavaScript API](doc/api/js.en.md) · [変更履歴](CHANGELOG.md)
 
 > [!IMPORTANT]
 > このリポジトリはリーダー本体と拡張の実行環境をメンテナンスします。漫画ソースの提供、同梱、ホスティング、推奨は行いません。利用者自身が適法な拡張を設定する必要があります。内容と利用可否は各拡張とサービスに依存します。
@@ -406,23 +404,23 @@ CBZ のエクスポート、スキャンによるダウンロードの復元、�
 
 VeneraNext は無料のオープンソースプロジェクトで、皆さまからの任意の寄付が継続的なメンテナンスの支えになります。
 
-[個別・共同の謝辞](https://cyrilpeng.github.io/Venera-Next/sponsors/) · [謝辞の表示ルール](SPONSORS.md)（中国語）
+[個別・共同の謝辞](https://cyrilpeng.github.io/Venera-Next/ja/sponsors/) · [謝辞の表示ルール](SPONSORS.md)（中国語）
 
 ---
 
 <a id="acknowledgements"></a>
 ## 12. 謝辞
 
-リーダーと拡張の基盤を提供した [Venera](https://github.com/venera-app/venera)、中国語のタグ翻訳を提供した [EhTagTranslation](https://github.com/EhTagTranslation/Database) に感謝します。また、すべての貢献者とスポンサーの皆さまに感謝します。
+開発、翻訳、テスト、不具合の報告にご協力いただいた皆さま、プロジェクトをご支援くださった皆さまに感謝します。
+
+| プロジェクト・団体 | ご協力いただいた内容 |
+|---|---|
+| [Venera](https://github.com/venera-app/venera) | リーダーと漫画ソース拡張機能の基盤 |
+| [EhTagTranslation](https://github.com/EhTagTranslation/Database) | タグの中国語翻訳データ |
+| [SignPath Foundation](https://signpath.org/) | オープンソースプロジェクト向け Windows コード署名証明書の無償提供 |
+| [LINUX DO](https://linux.do/) | コミュニティでの情報交換とフィードバック |
 
 <a id="license"></a>
 ## 13. ライセンス
 
 このプロジェクトは GPL-3.0 ライセンスで公開しています。
-
----
-
-<a id="community-links"></a>
-## 14. コミュニティリンク
-
-- [LINUX DO](https://linux.do/)

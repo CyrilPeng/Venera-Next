@@ -1,5 +1,5 @@
 <div align="center">
-  <a href="README.md">简体中文</a> | <a href="README.en.md">English</a> | <strong>Deutsch</strong> | <a href="README.ja.md">日本語</a>
+  <a href="README.md">简体中文</a> | <a href="README.en.md">English</a> | <strong>Deutsch</strong> | <a href="README.ja.md">日本語</a> | <a href="README.ko.md">한국어</a>
 
   <br>
   <img src="assets/readme_logo.png" alt="VeneraNext" width="200" />
@@ -11,7 +11,6 @@
   ![License](https://img.shields.io/badge/License-GPL--3.0-10B981?style=flat-square)
   <br>
   [![Downloads](https://img.shields.io/github/downloads/CyrilPeng/venera-next/total?style=flat-square&color=2ea44f&logo=github)](https://tooomm.github.io/github-release-stats/?user=CyrilPeng&repo=venera-next)
-  [![VeneraNext auf Ko-fi unterstützen](https://img.shields.io/badge/Ko--fi-Unterst%C3%BCtzen-FF5E5B?style=flat-square&logo=kofi&logoColor=white)](https://ko-fi.com/cyrilpeng)
   [![Afdian](https://img.shields.io/badge/Afdian-Sponsor-ff69b4?style=flat-square)](https://ifdian.net/a/cyril/plan)
 
   <a href="https://trendshift.io/repositories/140830?utm_source=repository-badge&amp;utm_medium=badge&amp;utm_campaign=badge-repository-140830" target="_blank" rel="noopener noreferrer"><img src="https://trendshift.io/api/badge/repositories/140830" alt="VeneraNext-Repository-Badge auf Trendshift" width="250" height="55" /></a>
@@ -47,7 +46,6 @@
 - [11. Sponsoren](#sponsors)
 - [12. Danksagung](#acknowledgements)
 - [13. Lizenz](#license)
-- [14. Community-Links](#community-links)
 
 </details>
 
@@ -59,15 +57,15 @@
 > [!WARNING]
 > **`veneranext.click` hat keine Verbindung zum Projekt VeneraNext. Lade die App weder von dieser Website noch aus anderen ungeprüften Quellen herunter.**
 >
-> Die einzige offizielle Projektwebsite ist [cyrilpeng.github.io/Venera-Next/](https://cyrilpeng.github.io/Venera-Next/) auf GitHub Pages. Offizielle Installationspakete findest du unter [GitHub Releases](https://github.com/CyrilPeng/Venera-Next/releases/latest).
+> Die einzige offizielle Projektwebsite ist [cyrilpeng.github.io/Venera-Next/](https://cyrilpeng.github.io/Venera-Next/de/) auf GitHub Pages. Offizielle Installationspakete findest du unter [GitHub Releases](https://github.com/CyrilPeng/Venera-Next/releases/latest).
 
 Dieser Fork macht das Lesen flüssiger: Im Wasserfallmodus geht es ohne Verlassen des Lesefensters über Kapitelgrenzen hinweg weiter. Langes Drücken auf Favorisieren überspringt die Ordnerauswahl; für nächtliches Lesen und E-Ink-Geräte gibt es eigene Anpassungen. Lokaler Import, Offline-Downloads, Lesestatistiken und geräteübergreifende Synchronisation erleichtern das Finden und Lesen von Comics sowie das Verfolgen laufender Serien.
 
 Die App unterstützt Venera-kompatible JavaScript-Erweiterungen, lokales Lesen, Suche, Kategorien, Favoriten und Downloads. Anmeldung, Kommentare und Bewertungen hängen von der jeweiligen Comic-Quelle ab.
 
-Die App-Oberfläche unterstützt vereinfachtes und traditionelles Chinesisch, Englisch, Deutsch und Japanisch. Die Auswahl steht unter **Einstellungen → App → Sprache**.
+Die App-Oberfläche unterstützt vereinfachtes und traditionelles Chinesisch, Englisch, Deutsch, Japanisch und Koreanisch. Die Auswahl steht unter **Einstellungen → App → Sprache**.
 
-**Direktzugriff:** [Projektwebsite](https://cyrilpeng.github.io/Venera-Next/) · [Installation](#download-and-installation) · [Bedienung](#usage-guide) · [Eine Quelle schreiben](doc/api/comic_source.en.md) · [JavaScript-API](doc/api/js.en.md) · [Änderungsprotokoll](CHANGELOG.md)
+**Direktzugriff:** [Projektwebsite](https://cyrilpeng.github.io/Venera-Next/de/) · [Installation](#download-and-installation) · [Bedienung](#usage-guide) · [Eine Quelle schreiben](doc/api/comic_source.en.md) · [JavaScript-API](doc/api/js.en.md) · [Änderungsprotokoll](CHANGELOG.md)
 
 > [!IMPORTANT]
 > Dieses Repository pflegt den Reader und die Erweiterungslaufzeit. Es stellt keine Comic-Quellen bereit, bündelt oder hostet sie nicht und empfiehlt sie auch nicht. Rechtmäßig nutzbare Erweiterungen müssen selbst eingerichtet werden; Inhalte und Verfügbarkeit hängen von der jeweiligen Erweiterung und ihrem Dienst ab.
@@ -406,23 +404,23 @@ Online-Lesen nutzt Erweiterungen, die mit der JavaScript-API kompatibel sind. Be
 
 VeneraNext ist kostenlos und quelloffen. Freiwillige Spenden unterstützen die weitere Pflege.
 
-[Individueller und gemeinsamer Dank](https://cyrilpeng.github.io/Venera-Next/sponsors/) · [Regeln zur Würdigung](SPONSORS.md) (auf Chinesisch)
+[Individueller und gemeinsamer Dank](https://cyrilpeng.github.io/Venera-Next/de/sponsors/) · [Regeln zur Würdigung](SPONSORS.md) (auf Chinesisch)
 
 ---
 
 <a id="acknowledgements"></a>
 ## 12. Danksagung
 
-Vielen Dank an [Venera](https://github.com/venera-app/venera) für die Reader- und Erweiterungsgrundlage und an [EhTagTranslation](https://github.com/EhTagTranslation/Database) für die chinesischen Tagübersetzungen. Vielen Dank auch an alle Mitwirkenden und Sponsoren.
+Vielen Dank an alle, die zur Entwicklung und Übersetzung beitragen, die App testen, Rückmeldungen geben oder das Projekt finanziell unterstützen.
+
+| Projekt oder Organisation | Beitrag |
+|---|---|
+| [Venera](https://github.com/venera-app/venera) | Grundlage für den Reader und die Erweiterungen für Comic-Quellen |
+| [EhTagTranslation](https://github.com/EhTagTranslation/Database) | Chinesische Übersetzungen der Tags |
+| [SignPath Foundation](https://signpath.org/) | Kostenlose Zertifikate zur Windows-Codesignatur für Open-Source-Projekte |
+| [LINUX DO](https://linux.do/) | Austausch in der Community und Rückmeldungen zur App |
 
 <a id="license"></a>
 ## 13. Lizenz
 
 Dieses Projekt steht unter der GPL-3.0-Lizenz.
-
----
-
-<a id="community-links"></a>
-## 14. Community-Links
-
-- [LINUX DO](https://linux.do/)

@@ -36,11 +36,13 @@ Future<void> exportSyncAppData({
   required bool excludeFields,
   required File destination,
   String? syncOperationId,
+  int? snapshotVersion,
 }) => AppDataOperations.instance.run(() async {
   await _exportAppData(
     excludeFields,
     destination: destination,
     syncOperationId: syncOperationId,
+    snapshotVersion: snapshotVersion,
   );
 });
 
@@ -48,6 +50,7 @@ Future<File> _exportAppData(
   bool sync, {
   File? destination,
   String? syncOperationId,
+  int? snapshotVersion,
 }) async {
   final cacheFilePath =
       destination?.path ??
@@ -75,6 +78,9 @@ Future<File> _exportAppData(
       settings.remove(field);
     }
   }
+  // Reserve a version in the outgoing archive only. The live version must
+  // still identify the last confirmed snapshot if PUT or verification fails.
+  if (snapshotVersion != null) settings['dataVersion'] = snapshotVersion;
   final settingsJson = jsonEncode(archiveData);
   await AppDataArchive.create(
     dataPath: dataPath,
@@ -142,6 +148,7 @@ Future<DataSyncCommitState> importSyncAppData(
   File file, {
   required void Function() checkActive,
   bool force = false,
+  int? expectedVersion,
   void Function(void Function())? publishImported,
   String? syncOperationId,
 }) => AppDataOperations.instance.run(
@@ -149,6 +156,7 @@ Future<DataSyncCommitState> importSyncAppData(
     file,
     true,
     force: force,
+    expectedVersion: expectedVersion,
     checkActive: checkActive,
     publishImported: publishImported,
     syncOperationId: syncOperationId,
@@ -159,6 +167,7 @@ Future<DataSyncCommitState> _importAppData(
   File file,
   bool checkVersion, {
   bool force = false,
+  int? expectedVersion,
   void Function()? checkActive,
   void Function(void Function())? publishImported,
   String? syncOperationId,
@@ -192,6 +201,10 @@ Future<DataSyncCommitState> _importAppData(
     Map<String, dynamic>? importedAppdata;
     if (appdataFile.existsSync()) {
       importedAppdata = _decodeImportAppdata(await appdataFile.readAsString());
+    }
+    if (expectedVersion != null &&
+        importedAppdata?['settings']?['dataVersion'] != expectedVersion) {
+      throw const FormatException('Backup version does not match its name');
     }
     if (checkVersion && !force && importedAppdata != null) {
       var importedSettings = importedAppdata["settings"];

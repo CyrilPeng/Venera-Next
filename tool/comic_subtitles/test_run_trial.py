@@ -27,7 +27,7 @@ class TrialAcceptanceTests(unittest.TestCase):
             hashes = [hashlib.sha256(archive.read(name)).hexdigest()
                       for name in sorted(archive.namelist()) if name.endswith('.png')]
         self.report = {
-            'revision': 'fixture', 'passed': True, 'airplaneMode': True,
+            'revision': 'fixture', 'passed': True, 'airplaneMode': True, 'subtitleTest': True,
             'sampleSha256': hashlib.sha256(SAMPLE.read_bytes()).hexdigest(), 'pageSha256': hashes,
             'rounds': [dict(round=index // 2 + 1, enabled=enabled, firstImageUs=16, scrollFrames=3,
                             scrollP95Us=28, peakRssBytes=32, appHttpRequests=0)
@@ -37,7 +37,7 @@ class TrialAcceptanceTests(unittest.TestCase):
     def test_checks_trial_identity_and_all_six_measurements(self):
         validate_report(self.report, 'fixture', SAMPLE, offline_android=True)
         rounds = self.report['rounds']
-        for change in ({'revision': 'other'}, {'passed': False}, {'sampleSha256': ''},
+        for change in ({'revision': 'other'}, {'passed': False}, {'subtitleTest': False}, {'sampleSha256': ''},
                        {'pageSha256': self.report['pageSha256'][::-1]}, {'rounds': rounds[:-1]},
                        {'rounds': [rounds[1], *rounds[1:]]},
                        {'rounds': [*rounds[:-1], {**rounds[-1], 'scrollFrames': 0}]}):

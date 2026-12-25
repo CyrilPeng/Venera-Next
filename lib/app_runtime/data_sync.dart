@@ -17,7 +17,7 @@ DataSyncController createApplicationDataSync({
   DataSyncUploadRecovery? uploadRecovery,
   bool useV117WebDav = true,
 }) {
-  // 默认恢复 v1.17.0 的 WebDAV 方案，不要求新协议的 ETag 或内容基线。
+  // 稳定版复用 v1.17.0 的 SDK 和下载重定向，独立核对本机与云端快照。
   // RC 的上传／内容基线恢复记录和操作标记留在原处，不阻断稳定同步流程。
   final recovery = useV117WebDav
       ? null

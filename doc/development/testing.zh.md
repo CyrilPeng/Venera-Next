@@ -20,6 +20,12 @@ English version: [testing.en.md](testing.en.md)
 | `harmonyos-host` | 鸿蒙固定 SDK 下的 Linux host 回归，由鸿蒙构建工具在准备项目中执行 |
 | `external` 清单 | Python、Swift、Rust、Kotlin、C++、Provider、打包 smoke 与手动探针的直接或间接入口 |
 
+### WebDAV 双进程集成验证
+
+准备下方的 Linux 原生库，或在 Windows 配置已有的 `VENERA_NATIVE_TEST_DIRECTORY` 后，运行 `python .github/scripts/run_sync_pair.py`。脚本把两个 Flutter 测试进程放在同一台主机，使用不同的临时数据库、测试漫画源和本机 WebDAV 服务，不需要个人网盘。入口登记为 `external / sync-pair`，不能分别加入普通测试分片。
+
+首轮验证首次恢复、服务器拒绝写入（507）后的重试及双端并发修改；第二轮启动新进程，核对各自的收藏夹、阅读进度、待上传标记，并实际导入两份冲突备份。没有原生库或有一端跳过都视为失败。PR 和主线的 CI 在独立的 `sync-pair` 任务中复用 `flutter-native` 的库并单独报告试运行结果，暂不阻断一般回归。本测试不代替真机的存储授权和界面验收。
+
 ## 日常检查和快速反馈
 
 ```bash
@@ -43,6 +49,12 @@ python .github/scripts/run_flutter_tests.py --output build/test-audit/reader-men
 ```
 
 报告会记录本次实际选择的文件。完整 CI 按清单重新核对分片并集，定向运行的报告不能通过完整分片汇总。完整套件禁止 name、tag 和 Flutter 内置 shard 筛选；覆盖率模式也禁止缩减覆盖范围的参数。
+
+### 异步调用增量报告
+
+在已准备依赖的仓库运行 `python .github/scripts/report_async_lints.py --base origin/main --output build/test-audit/async-lints/added.txt`，比较基准与已提交的 HEAD，不读取未提交改动。两份临时副本复用当前锁定的依赖解析，查找 lib/ 与 test/ 中的 `avoid_void_async`、`unawaited_futures` 和 `discarded_futures`。依赖不兼容导致分析失败时应查看任务日志。
+
+PR 仅作提示：未改动的行会跟随行号移动，编辑过的行和重命名的文件可能被计作新增。先判断调用方是否要等待完成，以及错误和取消由谁处理，再决定是否显式并发。完整的 Flutter 分析仍严格执行。
 
 ## Linux 全量与原生库
 

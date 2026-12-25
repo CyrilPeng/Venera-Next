@@ -191,9 +191,7 @@ abstract class CBZ {
       throw Exception('No images found in the archive');
     }
     final subtitles = metaData.chapters == null && !layout.useChapterDirectories
-        ? await _inspectArchivedSubtitles(cache, {
-            for (final page in files) page.name: page.extension,
-          }, layout.cover)
+        ? await _inspectArchivedSubtitles(cache, files, layout.cover)
         : null;
     final separateCover = files
         .where((page) => page.name == subtitles?.coverName)
@@ -318,19 +316,27 @@ abstract class CBZ {
   static Future<({String? coverName, Uint8List acbf, Uint8List? manifest})?>
   _inspectArchivedSubtitles(
     Directory directory,
-    Map<String, String> pageExtensions,
+    List<File> pages,
     File? namedCover,
   ) async {
-    final subtitle = File(FilePath.join(directory.path, 'book.acbf'));
-    if (!await subtitle.exists()) return null;
-    final manifest = File(FilePath.join(directory.path, 'book.pages.json'));
-    final hasManifest = await manifest.exists();
-    if (await subtitle.length() + (hasManifest ? await manifest.length() : 0) >
-        const SubtitleLimits().bytes) {
+    final Uint8List acbf;
+    final Uint8List? metadata;
+    try {
+      final subtitle = File(FilePath.join(directory.path, 'book.acbf'));
+      if (!await subtitle.exists()) return null;
+      final manifest = File(FilePath.join(directory.path, 'book.pages.json'));
+      final hasManifest = await manifest.exists();
+      final size =
+          await subtitle.length() + (hasManifest ? await manifest.length() : 0);
+      if (size > const SubtitleLimits().bytes) return null;
+      acbf = await subtitle.readAsBytes();
+      metadata = hasManifest ? await manifest.readAsBytes() : null;
+    } on FileSystemException {
       return null;
     }
-    final acbf = await subtitle.readAsBytes();
-    final metadata = hasManifest ? await manifest.readAsBytes() : null;
+    final pageExtensions = {
+      for (final page in pages) page.name: page.extension,
+    };
     final namedCoverName = namedCover?.name;
     final namedCoverExtension = namedCover?.extension;
     final original = (

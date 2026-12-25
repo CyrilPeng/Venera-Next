@@ -6,6 +6,12 @@ param(
     [string]$Installer,
     [Parameter(ParameterSetName = 'Installer')]
     [switch]$SubtitleTest,
+    [Parameter(Mandatory, ParameterSetName = 'Installer')]
+    [string]$ExpectedApp,
+    [Parameter(Mandatory, ParameterSetName = 'Installer')]
+    [string]$Portable,
+    [Parameter(ParameterSetName = 'Installer')]
+    [switch]$UpgradeFromUnsigned,
     [string]$OutputDirectory = 'build/windows/startup-smoke'
 )
 
@@ -15,6 +21,9 @@ $ErrorActionPreference = 'Stop'
 # This test installs and runs the real app. Never use a daily-use user profile.
 if (-not $IsWindows -or $env:GITHUB_ACTIONS -ne 'true') {
     throw 'Full application startup tests require a disposable GitHub Actions Windows runner.'
+}
+if ($SubtitleTest -and $UpgradeFromUnsigned) {
+    throw 'A subtitle test installation must not upgrade the stable application.'
 }
 $product = if ($SubtitleTest) { 'VeneraNextSubtitleTest' } else { 'VeneraNext' }
 $displayName = if ($SubtitleTest) { 'VeneraNext Subtitle Test' } else { 'VeneraNext' }
@@ -179,6 +188,22 @@ function Has-StartupEvent([int]$ProcessId, [string]$Event) {
     }
 }
 
+function Install-Silently([string]$Path, [string]$Name) {
+    $installLog = Join-Path $testRoot "$Name.log"
+    $options = @('/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/SP-', '/ALLUSERS', "/LOG=`"$installLog`"")
+    if (-not $SubtitleTest) { $options += "/DIR=`"$installDir`"" }
+    $setup = Start-Process -FilePath $Path -WindowStyle Hidden -PassThru -ArgumentList $options
+    $started.Add($setup)
+    $null = $setup.Handle
+    Wait-ForExit $setup 180 0
+    Start-Sleep -Seconds 2
+    if (@(Get-Process -Name @('VeneraNext', $product) -ErrorAction SilentlyContinue).Count -ne 0 -or
+        (Test-Path -LiteralPath $startupLog)) {
+        throw 'Silent installation unexpectedly started VeneraNext.'
+    }
+    Write-Output 'PASS: silent installation did not start the application.'
+}
+
 try {
     if ($PSCmdlet.ParameterSetName -eq 'Installer') {
         $installerPath = (Resolve-Path -LiteralPath $Installer).Path
@@ -186,20 +211,24 @@ try {
         if (Test-Path -LiteralPath $installDir) { throw "Install directory already exists: $installDir" }
         $appPath = Join-Path $installDir $exeName
         $uninstaller = Join-Path $installDir 'unins000.exe'
-        $installLog = Join-Path $testRoot 'installer.log'
-        $options = @('/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/SP-', '/ALLUSERS', "/LOG=`"$installLog`"")
-        if (-not $SubtitleTest) { $options += "/DIR=`"$installDir`"" }
-        $setup = Start-Process -FilePath $installerPath -WindowStyle Hidden -PassThru `
-            -ArgumentList $options
-        $started.Add($setup)
-        $null = $setup.Handle
-        Wait-ForExit $setup 180 0
-        Start-Sleep -Seconds 2
-        if (@(Get-Process -Name $product -ErrorAction SilentlyContinue).Count -ne 0 -or
-            (Test-Path -LiteralPath $startupLog)) {
-            throw 'Silent installation unexpectedly started VeneraNext.'
+        $digest = (Get-FileHash -LiteralPath $ExpectedApp).Hash
+        if ($UpgradeFromUnsigned) {
+            $previous = Join-Path $testRoot 'previous.exe'
+            $uri = 'https://github.com/CyrilPeng/Venera-Next/releases/download/v1.20.2/VeneraNext-1.20.2-windows-installer.exe'
+            Invoke-WebRequest -Uri $uri -OutFile $previous -TimeoutSec 120
+            if ((Get-FileHash -LiteralPath $previous).Hash -ne 'b7495efb3ee6206787003f354961dfe115682a5d8d34ea8ea497a9a26cca71c3') {
+                throw 'Unexpected v1.20.2 upgrade fixture'
+            }
+            Install-Silently $previous 'previous'
+            if ((Get-FileHash -LiteralPath $appPath).Hash -eq $digest) { throw 'Upgrade fixture was not replaced' }
         }
-        Write-Output 'PASS: silent installation did not start the application.'
+        Install-Silently $installerPath 'installer'
+        if ((Get-FileHash -LiteralPath $appPath).Hash -ne $digest) { throw 'Installed executable differs from build' }
+        $portableRoot = Join-Path $testRoot 'portable'
+        [IO.Compression.ZipFile]::ExtractToDirectory((Resolve-Path -LiteralPath $Portable).Path, $portableRoot)
+        $portableApp = Join-Path $portableRoot ([IO.Path]::GetFileNameWithoutExtension($Portable)) $exeName
+        if ((Get-FileHash -LiteralPath $portableApp).Hash -ne $digest) { throw 'Portable executable differs from build' }
+        Write-Output "PASS: installed and portable executables match (upgrade: $UpgradeFromUnsigned)."
     } else {
         $appPath = (Resolve-Path -LiteralPath $Application).Path
     }
@@ -212,10 +241,6 @@ try {
             @(Find-Installations $stableAppId).Count -ne 0 -or
             (Get-Item -LiteralPath $appPath).VersionInfo.ProductName -cne $product) {
             throw 'The installed subtitle build has an unexpected identity.'
-        }
-        $portableBinary = 'build/windows/x64/runner/Release/VeneraNextSubtitleTest.exe'
-        if ((Get-FileHash -LiteralPath $appPath).Hash -ne (Get-FileHash -LiteralPath $portableBinary).Hash) {
-            throw 'The test installer did not install the verified executable.'
         }
     }
 
@@ -285,6 +310,13 @@ try {
     Write-Output 'PASS: five repeated launches returned 0 and restored the original window.'
     $primary.CloseMainWindow() | Out-Null
     Wait-ForExit $primary 15 0
+
+    if ($PSCmdlet.ParameterSetName -eq 'Installer') {
+        $portableProcess = Start-TestProcess $portableApp 'portable' @('--headless')
+        Wait-ForExit $portableProcess 60 1
+        $null = Assert-HeadlessOutput (Join-Path $testRoot 'portable.stdout.log') 'No command provided for headless mode.'
+        Write-Output 'PASS: portable ZIP ran the headless command.'
+    }
 
     # Copy binaries only: missing Flutter data must fail, not look like a handoff.
     $brokenDir = Join-Path $testRoot 'missing-data'

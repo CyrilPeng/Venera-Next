@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'subtitles/overlay.dart';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -18,9 +17,12 @@ import 'gallery_data.dart';
 import 'display_image_provider.dart';
 import 'image_dimensions.dart';
 import 'image_position.dart';
+import 'image_retry.dart';
 import 'image_read.dart';
 import 'reader_controller.dart';
+import 'reader_tap_scope.dart';
 import 'reader_viewport.dart';
+import 'subtitles/overlay.dart';
 
 class ReaderGalleryView extends StatefulWidget {
   const ReaderGalleryView({
@@ -60,7 +62,11 @@ class GalleryModeState extends State<ReaderGalleryView>
         ReaderImageViewController,
         AutoReadingViewport,
         AutoReadingImageViewport {
-  late var _imageDownloads = ReaderImageDownloads(work: widget.imageWork);
+  // Reserve two slots for nearby decoded pages and one for distant downloads.
+  late var _imageDownloads = ReaderImageDownloads(
+    work: widget.imageWork,
+    maximumConcurrent: 1,
+  );
   late var _imagePrecache = ReaderImagePrecache(
     work: widget.imageWork,
     maximumConcurrent: 2,
@@ -102,6 +108,7 @@ class GalleryModeState extends State<ReaderGalleryView>
     data.comicId,
     data.chapterId,
     page,
+    retryLoadErrors: false,
     diagnostics: widget.imageWork.diagnostics,
     decodePixelBudget: data.decodePixelBudget,
   );
@@ -157,7 +164,10 @@ class GalleryModeState extends State<ReaderGalleryView>
       _bindPrecacheResume();
       unawaited(_imageDownloads.dispose());
       unawaited(_imagePrecache.dispose());
-      _imageDownloads = ReaderImageDownloads(work: widget.imageWork);
+      _imageDownloads = ReaderImageDownloads(
+        work: widget.imageWork,
+        maximumConcurrent: 1,
+      );
       _imagePrecache = ReaderImagePrecache(
         work: widget.imageWork,
         maximumConcurrent: 2,
@@ -380,25 +390,16 @@ class GalleryModeState extends State<ReaderGalleryView>
       addPage(adjacent, decoded);
     }
     _imagePrecache.replace(decoded, configuration, retain: retained);
+    final ahead = <ReaderImageProvider>[];
     for (var distance = 2; distance <= preCacheCount; distance++) {
-      _downloadPage(startPage + _precacheDirection * distance);
+      addPage(startPage + _precacheDirection * distance, ahead);
     }
-  }
-
-  void _downloadPage(int page) {
-    if (page < 1 || page > totalPages || isChapterCommentsPage(page)) return;
-    var (startIndex, endIndex) = getPageImagesRange(page);
-    for (int i = startIndex; i < endIndex; i++) {
-      final key = data.images[i];
-      if (!key.startsWith('file://')) {
-        _imageDownloads.preload(
-          key,
-          data.sourceKey,
-          data.comicId,
-          data.chapterId,
-        );
-      }
-    }
+    ReaderDownloadKey address(ReaderImageProvider image) =>
+        (image.imageKey, image.sourceKey, image.cid, image.eid);
+    _imageDownloads.replace(
+      ahead.map(address),
+      retain: {...retained.map(address), ...decoded.map(address)},
+    );
   }
 
   @override
@@ -540,42 +541,63 @@ class GalleryModeState extends State<ReaderGalleryView>
           photoViewControllers.remove(index);
         }
       },
-      builder: (context, controller) {
-        final hasSubtitles =
-            SubtitleScope.of(
-              context,
-            )?.indexes[data.chapterId]?.byFile.isNotEmpty ==
-            true;
+      builder: (context, photoPage) {
+        final controller = photoPage.controller;
         final subtitleDisplay = SubtitleScope.of(context);
         if (subtitleDisplay != null) {
           unawaited(subtitleDisplay.ensure(data.chapterId));
         }
+        final hasSubtitles =
+            subtitleDisplay?.hasDialogues(
+              data.chapterId,
+              data.images[images.first],
+            ) ==
+            true;
         if (!hasSubtitles &&
             (data.layout.imagesPerPage == 1 || images.length == 1)) {
           final image = _displayImage(data.images[images[0]]);
-          Widget photo([VoidCallback? reload]) => PhotoView(
+          final photo = PhotoView(
             backgroundDecoration: decoration,
             filterQuality: FilterQuality.medium,
             controller: controller,
             imageProvider: image,
             fit: BoxFit.contain,
             loadingBuilder: _buildLoading,
-            errorBuilder: (_, error, stack, retry) => NetworkError(
-              message: error.toString(),
-              retry: () {
-                _lastPrecache = null;
-                _imagePrecache.replace(const [], ImageConfiguration.empty);
-                _schedulePrecache(index);
-                retry();
-                reload?.call();
-              },
-            ),
+            errorBuilder: (_, error, stack, retry) {
+              photoPage.imageFailed(error);
+              if (photoPage.awaitingRetry &&
+                  identical(originalContent, data.content) &&
+                  identical(originalWork, widget.imageWork)) {
+                _singleImageStates[index] = AutoReadingImageState.loading;
+              }
+              return Center(
+                child: SingleChildScrollView(
+                  child: Listener(
+                    onPointerDown: (_) =>
+                        ReaderTapScope.maybeOf(context)?.ignoreNextTap(),
+                    child: NetworkError(
+                      withAppbar: false,
+                      message: photoPage.retryMessage(error),
+                      retry: photoPage.requestImageRetry,
+                    ),
+                  ),
+                ),
+              );
+            },
           );
-          return data.showImageDimensions || data.observeImageReadiness
+          // On explicit retry rebind only the failed photo and its size probe.
+          // Both share one display stream, including the first frame/error.
+          return data.showImageDimensions ||
+                  data.observeImageReadiness ||
+                  photoPage.attempt > 0
               ? ReaderImageDimensions(
+                  key: ValueKey(photoPage.attempt),
                   image: image,
                   showDimensions: data.showImageDimensions,
                   onLoadState: (state) {
+                    if (state == AutoReadingImageState.ready) {
+                      photoPage.imageResolved();
+                    }
                     if (mounted &&
                         !_disposed &&
                         identical(originalContent, data.content) &&
@@ -583,9 +605,9 @@ class GalleryModeState extends State<ReaderGalleryView>
                       _singleImageStates[index] = state;
                     }
                   },
-                  builder: photo,
+                  child: photo,
                 )
-              : photo();
+              : photo;
         }
         return PhotoView.customChild(
           backgroundDecoration: decoration,
@@ -922,13 +944,19 @@ class _GalleryPhotoPage extends StatefulWidget {
   final ValueNotifier<int> activePage;
   final int index;
   final void Function(PhotoViewController, bool) onController;
-  final Widget Function(BuildContext, PhotoViewController) builder;
+  final Widget Function(BuildContext, _GalleryPhotoPageState) builder;
   @override
   State<_GalleryPhotoPage> createState() => _GalleryPhotoPageState();
 }
 
-class _GalleryPhotoPageState extends State<_GalleryPhotoPage> {
+class _GalleryPhotoPageState extends State<_GalleryPhotoPage>
+    with ReaderImageRetry<_GalleryPhotoPage> {
   final controller = PhotoViewController();
+  int attempt = 0;
+
+  @override
+  void retryImage() => setState(() => attempt++);
+
   @override
   void initState() {
     super.initState();
@@ -951,7 +979,7 @@ class _GalleryPhotoPageState extends State<_GalleryPhotoPage> {
 
   @override
   Widget build(BuildContext context) =>
-      ClipRect(child: widget.builder(context, controller));
+      ClipRect(child: widget.builder(context, this));
   @override
   void dispose() {
     widget.activePage.removeListener(_onActivePageChanged);

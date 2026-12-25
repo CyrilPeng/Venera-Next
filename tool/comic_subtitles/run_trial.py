@@ -13,7 +13,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 OUTPUT = ROOT / 'build/subtitle-trial'
-PACKAGE = 'com.github.cyrilpeng.veneranext'
+NAMESPACE = 'com.github.cyrilpeng.veneranext'
+PACKAGE = NAMESPACE + '.subtitles'
 SAMPLE = ROOT / 'spec/comic-subtitles/fixtures/mountain-path-0.1.cbz'
 
 
@@ -48,6 +49,8 @@ def android_report(log):
 def validate_report(report, revision, sample, *, offline_android):
     if report.get('revision') != revision or report.get('passed') is not True:
         raise ValueError(f'Reader trial did not pass on {revision}: {report.get("error", "wrong or incomplete report")}')
+    if report.get('subtitleTest') is not True:
+        raise ValueError('The reader did not use the isolated subtitle test profile')
     if report.get('sampleSha256') != hashlib.sha256(sample.read_bytes()).hexdigest():
         raise ValueError('The reader used a different trial CBZ')
     with zipfile.ZipFile(sample) as archive:
@@ -92,7 +95,7 @@ def android(serial, memory_mib):
     if total_kib > memory_mib * 1024:
         raise RuntimeError(f'Guest MemTotal {total_kib} KiB exceeds the requested {memory_mib} MiB')
     adb('logcat', '-c')
-    adb('shell', 'am', 'start', '-W', '-n', PACKAGE + '/.MainActivity')
+    adb('shell', 'am', 'start', '-W', '-n', f'{PACKAGE}/{NAMESPACE}.MainActivity')
     limit = time.monotonic() + 180
     while time.monotonic() < limit:
         log = adb('logcat', '-d', '-s', 'flutter:I', 'AndroidRuntime:E')
@@ -130,7 +133,7 @@ def main():
         report = android(args.serial, args.memory_mib)
         path.write_text(json.dumps(report, indent=2), encoding='utf-8')
     else:
-        exe = ROOT / 'build/windows/x64/runner/Release/VeneraNext.exe'
+        exe = ROOT / 'build/windows/x64/runner/Release/VeneraNextSubtitleTest.exe'
         with (OUTPUT / 'trial.log').open('w', encoding='utf-8') as log:
             subprocess.run([exe], cwd=exe.parent, env={**os.environ, 'SUBTITLE_TRIAL_OUTPUT': str(path)},
                            stdout=log, stderr=subprocess.STDOUT, timeout=180, check=True)

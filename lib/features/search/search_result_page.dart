@@ -1,6 +1,7 @@
 import 'package:venera_next/foundation/application_preferences.dart';
 import 'package:venera_next/foundation/global_preference_store.dart';
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:venera_next/components/appbar.dart';
@@ -16,6 +17,7 @@ import 'package:venera_next/foundation/log.dart';
 import 'package:venera_next/foundation/extensions.dart';
 import 'package:venera_next/foundation/translations.dart';
 import 'package:venera_next/foundation/widget_utils.dart';
+import 'package:venera_next/routing/discovery_catalog.dart';
 
 import 'search_filter.dart';
 import 'search_page.dart';
@@ -75,7 +77,7 @@ class _SearchResultPageState extends State<SearchResultPage> {
   }
 
   void onChanged(String s) {
-    if (!ComicSource.find(sourceKey)!.enableTagsSuggestions) {
+    if (ComicSource.find(sourceKey)?.enableTagsSuggestions != true) {
       return;
     }
     suggestionsController.findSuggestions();
@@ -138,7 +140,7 @@ class _SearchResultPageState extends State<SearchResultPage> {
     if (source == null) {
       return;
     }
-    var searchOptions = source.searchPageData!.searchOptions;
+    var searchOptions = source.searchPageData?.searchOptions;
     if (searchOptions == null) {
       return;
     }
@@ -149,9 +151,17 @@ class _SearchResultPageState extends State<SearchResultPage> {
 
   @override
   Widget build(BuildContext context) {
-    var source = ComicSource.find(sourceKey);
+    final data = ComicSource.find(sourceKey)?.searchPageData;
+    if (data == null) {
+      return Column(
+        children: [
+          AppSearchBar(controller: controller, action: buildAction()),
+          Expanded(child: Center(child: Text('No sources found'.tl))),
+        ],
+      );
+    }
     return ComicList(
-      key: Key(text + options.toString() + sourceKey),
+      key: ValueKey((sourceKey, text, jsonEncode(options))),
       errorLeading: AppSearchBar(controller: controller, action: buildAction()),
       buildFavoriteSelectionLeading: (selectComics) => SliverSearchBar(
         controller: controller,
@@ -175,15 +185,15 @@ class _SearchResultPageState extends State<SearchResultPage> {
           ],
         ),
       ),
-      loadPage: source!.searchPageData!.loadPage == null
+      loadPage: data.loadPage == null
           ? null
           : (i) {
-              return source.searchPageData!.loadPage!(text, i, options);
+              return data.loadPage!(text, i, options);
             },
-      loadNext: source.searchPageData!.loadNext == null
+      loadNext: data.loadNext == null
           ? null
           : (i) {
-              return source.searchPageData!.loadNext!(text, i, options);
+              return data.loadNext!(text, i, options);
             },
     );
   }
@@ -207,8 +217,15 @@ class _SearchResultPageState extends State<SearchResultPage> {
               return _SearchSettingsDialog(state: this);
             },
           );
+          if (!mounted) return;
           if (!previousOptions.isEqualTo(options) ||
               previousSourceKey != sourceKey) {
+            if (previousSourceKey != sourceKey) {
+              suggestionsController = _SuggestionsController(
+                controller,
+                sourceKey,
+              );
+            }
             text = _applyConfiguredLanguageFilter(controller.text);
             controller.currentText = text;
             setState(() {});
@@ -445,7 +462,7 @@ class _SearchSettingsDialogState extends State<_SearchSettingsDialog> {
   @override
   void initState() {
     searchTarget = widget.state.sourceKey;
-    options = widget.state.options;
+    options = List.of(widget.state.options);
     super.initState();
   }
 
@@ -456,15 +473,7 @@ class _SearchSettingsDialogState extends State<_SearchSettingsDialog> {
 
   @override
   Widget build(BuildContext context) {
-    var sources = ComicSource.all();
-    var enabled =
-        GlobalPreferenceStore(
-          appdata.settings,
-        ).read(DiscoveryPreferences.searchSources) ??
-        const <String>[];
-    sources.removeWhere((e) {
-      return !enabled.contains(e.key);
-    });
+    final sources = enabledSearchSources();
     return ContentDialog(
       title: "Settings".tl,
       content: Column(
@@ -478,17 +487,15 @@ class _SearchSettingsDialogState extends State<_SearchSettingsDialog> {
             runSpacing: 8,
             children: sources.map((e) {
               return OptionChip(
-                text: e.name.tl,
+                text: e.name,
                 isSelected: searchTarget == e.key,
                 onTap: () {
+                  if (!enabledSearchSources().contains(e)) return;
                   setState(() {
                     searchTarget = e.key;
-                    options.clear();
                     final searchOptions =
-                        ComicSource.find(
-                          searchTarget,
-                        )!.searchPageData!.searchOptions ??
-                        <SearchOptions>[];
+                        e.searchPageData!.searchOptions ??
+                        const <SearchOptions>[];
                     options = searchOptions.map((e) => e.defaultValue).toList();
                     onChanged();
                   });
@@ -513,7 +520,7 @@ class _SearchSettingsDialogState extends State<_SearchSettingsDialog> {
     var children = <Widget>[];
 
     final searchOptions =
-        ComicSource.find(searchTarget)!.searchPageData!.searchOptions ??
+        ComicSource.find(searchTarget)?.searchPageData?.searchOptions ??
         <SearchOptions>[];
     if (searchOptions.length != options.length) {
       options = searchOptions.map((e) => e.defaultValue).toList();
