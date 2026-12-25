@@ -2,6 +2,8 @@
   "zh_CN": {
     "Automatic": "自动",
     "Show subtitles": "显示字幕",
+    "Show subtitle markers only": "仅显示字幕标记",
+    "Page dialogue": "本页对白",
     "Manage subtitles": "管理本章字幕",
     "External comic subtitles (experimental)": "外挂漫画字幕（实验）",
     "Chapter subtitles": "本章字幕",
@@ -1231,6 +1233,8 @@
   "zh_TW": {
     "Automatic": "自動",
     "Show subtitles": "顯示字幕",
+    "Show subtitle markers only": "僅顯示字幕標記",
+    "Page dialogue": "本頁對白",
     "Manage subtitles": "管理本章字幕",
     "External comic subtitles (experimental)": "外掛漫畫字幕（實驗）",
     "Chapter subtitles": "本章字幕",
@@ -2460,6 +2464,8 @@
   "de_DE": {
     "Automatic": "Automatisch",
     "Show subtitles": "Untertitel anzeigen",
+    "Show subtitle markers only": "Nur Untertitelmarkierungen anzeigen",
+    "Page dialogue": "Dialoge auf dieser Seite",
     "Manage subtitles": "Kapiteluntertitel verwalten",
     "External comic subtitles (experimental)": "Externe Comic-Untertitel (experimentell)",
     "Chapter subtitles": "Kapiteluntertitel",
@@ -3689,6 +3695,8 @@
   "ja_JP": {
     "Automatic": "自動",
     "Show subtitles": "字幕を表示",
+    "Show subtitle markers only": "字幕マーカーのみ表示",
+    "Page dialogue": "このページのセリフ",
     "Manage subtitles": "この章の字幕を管理",
     "External comic subtitles (experimental)": "外部漫画字幕（試験機能）",
     "Chapter subtitles": "この章の字幕",

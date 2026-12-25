@@ -109,9 +109,9 @@ jobs:
       - name: 准备实际归档格式的脚本回归工具
         run: |
           sudo apt-get update -y
-          sudo apt-get install -y libarchive-tools fonts-noto-cjk python3-pil python3-venv
+          sudo apt-get install -y libarchive-tools fonts-noto-cjk python3-pil python3-pil.imagetk python3-tk python3-venv xvfb xauth
       - name: 验证桌面字幕作者工具
-        run: /usr/bin/python3 -m unittest discover -s tool/comic_subtitles
+        run: xvfb-run -a /usr/bin/python3 -m unittest discover -s tool/comic_subtitles
       - name: 准备账号状态加密的脚本环境
         run: |
           python3 -m venv "$RUNNER_TEMP/sponsor-tools"

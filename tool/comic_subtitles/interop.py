@@ -11,11 +11,34 @@ from pathlib import Path
 
 from exchange import TAG, decode, encode, import_revision, pack, publish
 from project import ChapterSource, digest, require
+from translation import approve, confirm_manual_translation, prepare, receive
 
 
 def inspect_dart(dart, repo, *arguments):
     output = subprocess.check_output([dart, str(repo / 'tool/comic_subtitles/inspect.dart'), *map(str, arguments)], cwd=repo)
     return json.loads(output)
+
+
+def check_translation_revisions(dart, repo, root, images, project):
+    def propose(content):
+        batch, = prepare(project, 'zh-Hans', number=1, dialogue_ids=['foot'], redo=True)
+        receive(project, dict(batch=batch['batch'], target='zh-Hans', items=[dict(batch['items'][0], text=content)]))
+        return batch['batch']
+
+    approve(project, 1, 'foot', propose('山下'))
+    confirm_manual_translation(project, 1, 'foot', 'zh-hans', '山脚下')
+    pending = propose('未确认候选')
+    directory = root / 'revised'
+    publish(project, directory)
+    read, = inspect_dart(dart, repo, directory / 'book.acbf', directory / 'book.pages.json', root / 'reopened', 'ridge.png')
+    require([row for row in read['dialogues'] if row['language'] == 'zh-Hans'] ==
+            [dict(id='foot', language='zh-Hans', text='山脚下')], 'Dart did not display the last confirmed revision')
+    with ChapterSource(images) as source:
+        restored = import_revision(source, root / 'reopened')
+    item, = restored['pages'][0]['dialogues']
+    require([record['text'] for record in item['translations']['zh-Hans']] == ['山下', '山脚下'] and
+            pending not in (root / 'reopened/book.pages.json').read_text(encoding='utf-8'),
+            'Translated history or pending candidate isolation differs')
 
 
 def check_separate_cover(dart, repo, root, original, manifest, images):
@@ -85,8 +108,10 @@ def main():
         for name in ('annotated.cbz', 'plain.cbz'):
             with zipfile.ZipFile(root / name) as archive:
                 require(archive.read('0001.png') == data, 'Original image bytes differ')
+        check_translation_revisions(dart, repo, root, images, project)
         check_separate_cover(dart, repo, root, original, manifest, fixture_images)
     print('Python → Dart → Python: editorial fields, four regions, three editions and both CBZ forms passed.')
+    print('Translation revisions: latest approved text, retained history and exclusion of pending candidates passed.')
     print('Dart → Python → Dart: page order, per-image hashes, subtitle binding and separate cover passed.')
 
 

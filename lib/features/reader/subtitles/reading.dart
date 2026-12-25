@@ -31,12 +31,13 @@ class ChapterSubtitleIndex {
         ), () => (area, StringBuffer()));
         group.$2.write(area.text);
       }
+      final entries = _entries[binding.page] = [];
       for (final (area, content) in grouped.values) {
         final joined = content.toString();
         final hitArea = joined == area.text
             ? area
             : SubtitleArea(area.dialogue, area.language, joined, area.bounds);
-        _entries.add((
+        entries.add((
           SubtitleHit(chapter, file, binding.page, hitArea),
           subtitleSearchText(joined),
         ));
@@ -47,28 +48,30 @@ class ChapterSubtitleIndex {
   final byFile = <String, SubtitlePage>{};
   final languages = <String>{};
   final _languagesByPage = <SubtitlePage, Set<String>>{};
-  final _entries = <(SubtitleHit, String)>[];
+  final _entries = <SubtitlePage, List<(SubtitleHit, String)>>{};
+
+  Iterable<SubtitleHit> dialoguesFor(String file, String? language) sync* {
+    final page = byFile[file];
+    if (page == null) return;
+    final visible = subtitleLanguage(page, language, _languagesByPage[page]);
+    for (final (hit, _) in _entries[page]!) {
+      if (hit.area.language == visible) yield hit;
+    }
+  }
 
   Iterable<SubtitleHit> search(String query, String? language) sync* {
     final needle = subtitleSearchText(query);
     if (needle.isEmpty) return;
     final seen = <String>{};
-    SubtitlePage? previous;
-    String? visible;
-    for (final (hit, text) in _entries) {
-      if (!identical(previous, hit.page)) {
-        previous = hit.page;
-        visible = subtitleLanguage(
-          hit.page,
-          language,
-          _languagesByPage[hit.page],
-        );
+    for (final page in _entries.keys) {
+      final visible = subtitleLanguage(page, language, _languagesByPage[page]);
+      for (final (hit, text) in _entries[page]!) {
+        if (hit.area.language != page.sourceLanguage &&
+            hit.area.language != visible) {
+          continue;
+        }
+        if (text.contains(needle) && seen.add(hit.area.dialogue)) yield hit;
       }
-      if (hit.area.language != hit.page.sourceLanguage &&
-          hit.area.language != visible) {
-        continue;
-      }
-      if (text.contains(needle) && seen.add(hit.area.dialogue)) yield hit;
     }
   }
 }

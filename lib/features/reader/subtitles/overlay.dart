@@ -1,6 +1,8 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:venera_next/components/tv_navigation.dart';
 
 import '../image_dimensions.dart';
 import '../image_position.dart';
@@ -13,6 +15,7 @@ class SubtitleDisplay extends ChangeNotifier {
   final indexes = <String, ChapterSubtitleIndex>{};
   final _loads = <String, Future<void>>{};
   bool visible = true;
+  bool markersOnly = false;
   String? language;
   SubtitleHit? focus;
   bool _disposed = false;
@@ -51,6 +54,11 @@ class SubtitleDisplay extends ChangeNotifier {
     notifyListeners();
   }
 
+  void toggleMarkers() {
+    markersOnly = !markersOnly;
+    notifyListeners();
+  }
+
   void highlight(SubtitleHit? hit) {
     _timer?.cancel();
     focus = hit;
@@ -84,6 +92,35 @@ class SubtitleScope extends InheritedNotifier<SubtitleDisplay> {
   static SubtitleDisplay? of(BuildContext context) =>
       context.dependOnInheritedWidgetOfExactType<SubtitleScope>()?.notifier;
 }
+
+Future<void> showSubtitleDialogue(BuildContext context, String text) =>
+    showDialog<void>(
+      context: context,
+      builder: (context) => AlertDialog(
+        scrollable: true,
+        content: TvNavigation.enabledOf(context)
+            ? Shortcuts(
+                shortcuts: const {
+                  SingleActivator(LogicalKeyboardKey.arrowUp): ScrollIntent(
+                    direction: AxisDirection.up,
+                    type: ScrollIncrementType.page,
+                  ),
+                  SingleActivator(LogicalKeyboardKey.arrowDown): ScrollIntent(
+                    direction: AxisDirection.down,
+                    type: ScrollIncrementType.page,
+                  ),
+                },
+                child: Focus(
+                  autofocus: true,
+                  child: Text(
+                    text,
+                    style: Theme.of(context).textTheme.titleLarge,
+                  ),
+                ),
+              )
+            : SelectableText(text),
+      ),
+    );
 
 List<Rect> projectSubtitleArea({
   required SubtitleBounds area,
@@ -161,8 +198,10 @@ class PageSubtitleLayer extends StatelessWidget {
       return const SizedBox.shrink();
     }
     unawaited(display.ensure(chapter));
-    final page = display.indexes[chapter]?.byFile[imageKey.substring(7)];
-    if (page == null) {
+    final file = imageKey.substring(7);
+    final index = display.indexes[chapter];
+    final page = index?.byFile[file];
+    if (index == null || page == null) {
       return const SizedBox.shrink();
     }
     final focus = display.focus;
@@ -170,16 +209,13 @@ class PageSubtitleLayer extends StatelessWidget {
         ? focus
         : null;
     if (!display.visible && pageHit == null) return const SizedBox.shrink();
-    final language = subtitleLanguage(page, display.language);
-    final focusedDialogue = pageHit?.area.dialogue;
-    final focusLanguage =
-        pageHit != null &&
-            !page.areas.any(
-              (area) =>
-                  area.dialogue == focusedDialogue && area.language == language,
-            )
-        ? pageHit.area.language
-        : language;
+    final dialogues = {
+      for (final hit in index.dialoguesFor(file, display.language))
+        hit.area.dialogue: hit.area,
+    };
+    if (pageHit != null) {
+      dialogues.putIfAbsent(pageHit.area.dialogue, () => pageHit.area);
+    }
     return LayoutBuilder(
       builder: (context, constraints) {
         final size = constraints.biggest;
@@ -192,11 +228,15 @@ class PageSubtitleLayer extends StatelessWidget {
             ? crop
             : alignment.inscribe(fitted.source * scale, crop);
         final pieces = <Widget>[];
+        final described = <String>{};
         var anchorHit = pageHit;
         for (final area in page.areas) {
-          final matching = area.dialogue == focusedDialogue;
-          if (area.language != (matching ? focusLanguage : language)) continue;
+          final dialogue = dialogues[area.dialogue];
+          if (dialogue == null || dialogue.language != area.language) continue;
+          final matching = area.dialogue == pageHit?.area.dialogue;
           if (!display.visible && !matching) continue;
+          void open() => showSubtitleDialogue(context, dialogue.text);
+
           final rects = projectSubtitleArea(
             area: area.bounds,
             original: original,
@@ -209,6 +249,8 @@ class PageSubtitleLayer extends StatelessWidget {
           for (final rect in rects) {
             final revealHit = matching ? anchorHit : null;
             if (revealHit != null) anchorHit = null;
+            final marker = display.markersOnly || rects.length > 1;
+            final first = described.add(area.dialogue);
             pieces.add(
               Positioned.fromRect(
                 rect: rect,
@@ -219,65 +261,169 @@ class PageSubtitleLayer extends StatelessWidget {
                         (_) => display.reveal(context, revealHit),
                       );
                     }
-                    final marker =
-                        rect.width < 22 || rect.height < 12 || rects.length > 1;
-                    return Material(
-                      color: display.visible
-                          ? Colors.white
-                          : Colors.transparent,
+                    final bubble = Material(
+                      type: MaterialType.transparency,
                       child: InkWell(
-                        onTap: () => showDialog<void>(
-                          context: context,
-                          builder: (_) => AlertDialog(
-                            content: SelectableText(
-                              page.areas
-                                  .where(
-                                    (part) =>
-                                        part.dialogue == area.dialogue &&
-                                        part.language == area.language,
-                                  )
-                                  .map((part) => part.text)
-                                  .join(),
-                            ),
-                          ),
-                        ),
-                        child: Container(
-                          decoration: matching
-                              ? BoxDecoration(
-                                  border: Border.all(
-                                    color: Colors.orange,
-                                    width: 2,
-                                  ),
-                                )
-                              : null,
-                          alignment: Alignment.center,
-                          child: display.visible
-                              ? FittedBox(
-                                  fit: BoxFit.scaleDown,
-                                  child: marker
-                                      ? const Icon(
-                                          Icons.chat_bubble_outline,
-                                          size: 16,
-                                          color: Colors.black,
-                                        )
-                                      : Text(
-                                          area.text,
-                                          style: const TextStyle(
-                                            color: Colors.black,
-                                          ),
-                                        ),
-                                )
-                              : null,
-                        ),
+                        onTap: open,
+                        canRequestFocus: first,
+                        child: display.visible && !marker
+                            ? Align(
+                                alignment: Alignment.topLeft,
+                                child: _BubbleText(text: area.text),
+                              )
+                            : null,
                       ),
+                    );
+                    if (!first) return ExcludeSemantics(child: bubble);
+                    return Semantics(
+                      container: true,
+                      button: true,
+                      label: dialogue.text,
+                      onTap: open,
+                      excludeSemantics: true,
+                      child: bubble,
                     );
                   },
                 ),
               ),
             );
+            if (display.visible && marker) {
+              final diameter = size.shortestSide.clamp(0.0, 21.0);
+              final radius = diameter / 2;
+              pieces.add(
+                Positioned(
+                  left: (rect.left - radius).clamp(0.0, size.width - diameter),
+                  top: (rect.top - radius).clamp(0.0, size.height - diameter),
+                  width: diameter,
+                  height: diameter,
+                  child: ClipOval(
+                    child: GestureDetector(
+                      excludeFromSemantics: true,
+                      behavior: HitTestBehavior.opaque,
+                      onTap: open,
+                      child: _BubbleText.marker,
+                    ),
+                  ),
+                ),
+              );
+            }
+            if (matching) {
+              pieces.add(
+                Positioned.fromRect(
+                  rect: rect,
+                  child: IgnorePointer(
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        border: Border.all(color: Colors.orange, width: 2),
+                      ),
+                    ),
+                  ),
+                ),
+              );
+            }
           }
         }
         return Stack(children: pieces);
+      },
+    );
+  }
+}
+
+class _BubbleText extends StatelessWidget {
+  const _BubbleText({required this.text});
+
+  final String text;
+
+  static const marker = FittedBox(
+    fit: BoxFit.scaleDown,
+    child: DecoratedBox(
+      decoration: BoxDecoration(
+        color: Color(0xDB20272B),
+        shape: BoxShape.circle,
+      ),
+      child: Padding(
+        padding: EdgeInsets.all(4),
+        child: Icon(Icons.chat_bubble_outline, size: 13, color: Colors.white),
+      ),
+    ),
+  );
+
+  static final _closingMarks = RegExp(r'^[，。！？、：；…」』）》”’!?.,]+$');
+
+  bool _orphanedEnding(TextPainter painter) {
+    final line = painter.getLineBoundary(
+      TextPosition(offset: text.length, affinity: TextAffinity.upstream),
+    );
+    return line.start > 0 &&
+        text[line.start - 1] != '\n' &&
+        _closingMarks.hasMatch(line.textInside(text));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (text.isEmpty || text.length > 2048) return marker;
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final size = constraints.biggest;
+        if (size.width < 16 || size.height < 14) return marker;
+        final style = DefaultTextStyle.of(
+          context,
+        ).style.copyWith(color: Colors.black, height: 1.15, letterSpacing: 0);
+        final painter = TextPainter(
+          textDirection: Directionality.of(context),
+          locale: Localizations.maybeLocaleOf(context),
+          textAlign: TextAlign.center,
+        );
+        const minimum = 8;
+        var low = minimum;
+        var high = MediaQuery.textScalerOf(
+          context,
+        ).scale(16).round().clamp(minimum, 24);
+        var best = 0;
+        bool fits(int fontSize) {
+          painter.text = TextSpan(
+            text: text,
+            style: style.copyWith(fontSize: fontSize.toDouble()),
+          );
+          painter.layout(maxWidth: size.width);
+          return painter.height <= size.height &&
+              painter.minIntrinsicWidth <= size.width;
+        }
+
+        try {
+          while (low <= high) {
+            final fontSize = (low + high) ~/ 2;
+            if (fits(fontSize)) {
+              best = fontSize;
+              low = fontSize + 1;
+            } else {
+              high = fontSize - 1;
+            }
+          }
+          if (best == 0) return marker;
+          if (_closingMarks.hasMatch(text[text.length - 1])) {
+            final smallest = (best * 0.75).ceil().clamp(minimum, best);
+            for (var size = best; size >= smallest; size--) {
+              if (fits(size) && !_orphanedEnding(painter)) {
+                best = size;
+                break;
+              }
+            }
+          }
+        } finally {
+          painter.dispose();
+        }
+        return ColoredBox(
+          color: Colors.white,
+          child: Center(
+            child: Text(
+              text,
+              style: style.copyWith(fontSize: best.toDouble()),
+              textAlign: TextAlign.center,
+              textScaler: TextScaler.noScaling,
+            ),
+          ),
+        );
       },
     );
   }

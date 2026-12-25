@@ -3,6 +3,7 @@ import 'dart:isolate';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/foundation.dart' show mapEquals;
+import 'package:venera_next/components/tv_navigation.dart';
 import 'package:venera_next/features/local_comics/local.dart';
 import 'package:venera_next/foundation/app.dart';
 import 'package:venera_next/foundation/comic_type.dart';
@@ -66,6 +67,13 @@ class ReaderSubtitleControls extends StatelessWidget {
     final book = reader.cid, chapter = reader.eid, path = App.dataPath;
     final messenger = ScaffoldMessenger.maybeOf(context);
     final images = List<String>.of(reader.images ?? const []);
+    final (start, end) =
+        reader.imageViewController?.currentImageRange ?? (0, 0);
+    final pageFiles = [
+      if (TvNavigation.enabledOf(context) && start >= 0 && end <= images.length)
+        for (var index = start; index < end; index++)
+          if (images[index].startsWith('file://')) images[index].substring(7),
+    ];
     bool current() =>
         reader.mounted &&
         reader.type == ComicType.local &&
@@ -80,6 +88,7 @@ class ReaderSubtitleControls extends StatelessWidget {
         builder: (_) => _SubtitlePanel(
           display: display,
           currentChapter: chapter,
+          pageFiles: pageFiles,
           chapters: store.chapters(owner.key),
           title: (id) => reader.widget.chapters?[id] ?? reader.widget.name,
           mount: (panelContext) async {
@@ -151,12 +160,14 @@ class _SubtitlePanel extends StatefulWidget {
     required this.display,
     required this.chapters,
     required this.currentChapter,
+    required this.pageFiles,
     required this.mount,
     required this.title,
   });
   final SubtitleDisplay display;
   final List<String> chapters;
   final String currentChapter;
+  final List<String> pageFiles;
   final String Function(String) title;
   final Future<List<String>> Function(BuildContext) mount;
   @override
@@ -203,6 +214,13 @@ class _SubtitlePanelState extends State<_SubtitlePanel> {
       final languages = {
         for (final index in display.indexes.values) ...index.languages,
       };
+      final current = display.indexes[widget.currentChapter];
+      final dialogues = [
+        if (current != null)
+          for (final file in widget.pageFiles)
+            for (final hit in current.dialoguesFor(file, display.language))
+              if (hit.area.text.trim().isNotEmpty) hit.area.text,
+      ];
       final hits = [
         for (final chapter in _chapters)
           ...?display.indexes[chapter]?.search(_query, display.language),
@@ -214,11 +232,31 @@ class _SubtitlePanelState extends State<_SubtitlePanel> {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              SwitchListTile(
-                title: Text('Show subtitles'.tl),
-                value: display.visible,
-                onChanged: (value) =>
-                    display.configure(value, display.language),
+              if (dialogues.isNotEmpty)
+                TextButton(
+                  autofocus: true,
+                  onPressed: () =>
+                      showSubtitleDialogue(context, dialogues.join('\n\n')),
+                  child: Text('Page dialogue'.tl),
+                ),
+              Row(
+                children: [
+                  Expanded(
+                    child: SwitchListTile(
+                      title: Text('Show subtitles'.tl),
+                      value: display.visible,
+                      onChanged: (value) =>
+                          display.configure(value, display.language),
+                    ),
+                  ),
+                  IconButton(
+                    tooltip: 'Show subtitle markers only'.tl,
+                    isSelected: display.markersOnly,
+                    onPressed: display.visible ? display.toggleMarkers : null,
+                    icon: const Icon(Icons.chat_bubble_outline),
+                    selectedIcon: const Icon(Icons.chat_bubble),
+                  ),
+                ],
               ),
               if (languages.isNotEmpty)
                 DropdownButton<String>(

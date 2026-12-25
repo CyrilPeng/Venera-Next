@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:ui' show SemanticsAction, SemanticsActionEvent;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -39,6 +40,205 @@ ChapterSubtitleIndex _index() => ChapterSubtitleIndex('one', [
 ]);
 
 void main() {
+  testWidgets('adjacent markers only capture their bubble and visible icon', (
+    tester,
+  ) async {
+    const page = SubtitlePage(
+      'neighbours',
+      'dawn.png',
+      null,
+      'en',
+      [
+        SubtitleArea('upper', 'en', 'Upper', (
+          left: 50,
+          top: 100,
+          right: 110,
+          bottom: 118,
+        )),
+        SubtitleArea('lower', 'en', 'Lower', (
+          left: 50,
+          top: 118,
+          right: 110,
+          bottom: 136,
+        )),
+      ],
+      192,
+      768,
+    );
+    final index = ChapterSubtitleIndex('one', [
+      const SubtitleBinding(page, [_file], _file),
+    ]);
+    final display = SubtitleDisplay((_) async => index);
+    await display.ensure('one');
+    var pageTaps = 0;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: () => pageTaps++,
+          child: SubtitleScope(notifier: display, child: _layer),
+        ),
+      ),
+    );
+    final upper = tester.getRect(find.byType(InkWell).first);
+    final lower = tester.getRect(find.byType(InkWell).last);
+    display.toggleMarkers();
+    await tester.pump();
+    await tester.tapAt(upper.topCenter - const Offset(0, 5));
+    await tester.pumpAndSettle();
+    expect(pageTaps, 1);
+    expect(find.byType(AlertDialog), findsNothing);
+    for (final (point, expected) in [
+      (upper.center, 'Upper'),
+      (lower.center, 'Lower'),
+      (upper.topLeft - const Offset(5, 5), 'Upper'),
+    ]) {
+      await tester.tapAt(point);
+      await tester.pumpAndSettle();
+      expect(
+        tester.widget<SelectableText>(find.byType(SelectableText)).data,
+        expected,
+      );
+      Navigator.pop(tester.element(find.byType(AlertDialog)));
+      await tester.pumpAndSettle();
+    }
+    expect(pageTaps, 1);
+    await tester.pumpWidget(const SizedBox());
+    display.dispose();
+  });
+
+  testWidgets('markers leave artwork visible and keep translation search', (
+    tester,
+  ) async {
+    final index = _index();
+    final display = SubtitleDisplay((_) async => index)..configure(true, 'zh');
+    await display.ensure('one');
+    await tester.pumpWidget(
+      MaterialApp(
+        home: SubtitleScope(notifier: display, child: _layer),
+      ),
+    );
+    expect(find.text('入口日出'), findsOneWidget);
+    final bubble = tester.getRect(find.byType(InkWell));
+    display.toggleMarkers();
+    display.highlight(index.search('日出', 'zh').single);
+    await tester.pump();
+    expect(find.text('入口日出'), findsNothing);
+    final marker = find.byIcon(Icons.chat_bubble_outline);
+    expect(marker, findsOneWidget);
+    expect(find.bySemanticsLabel('入口日出'), findsOneWidget);
+    expect((tester.getCenter(marker) - bubble.topLeft).distance, lessThan(1));
+    expect(tester.getRect(find.byType(DecoratedBox).last), bubble);
+    expect(
+      find.descendant(
+        of: find.byType(PageSubtitleLayer),
+        matching: find.byWidgetPredicate(
+          (widget) => widget is ColoredBox && widget.color == Colors.white,
+        ),
+      ),
+      findsNothing,
+    );
+    await tester.tap(marker);
+    await tester.pumpAndSettle();
+    expect(
+      tester.widget<SelectableText>(find.byType(SelectableText)).data,
+      '入口日出',
+    );
+    Navigator.pop(tester.element(find.byType(AlertDialog)));
+    await tester.pumpAndSettle();
+    await tester.tapAt(bubble.center);
+    await tester.pumpAndSettle();
+    expect(find.byType(AlertDialog), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+    display.dispose();
+  });
+
+  testWidgets('tall bubbles wrap without shrinking to a single line', (
+    tester,
+  ) async {
+    const content = '山の下の駅で待っていてね。';
+    const page = SubtitlePage(
+      'tall',
+      'dawn.png',
+      null,
+      'ja',
+      [
+        SubtitleArea('entry', 'ja', content, (
+          left: 50,
+          top: 20,
+          right: 94,
+          bottom: 170,
+        )),
+      ],
+      192,
+      768,
+    );
+    final index = ChapterSubtitleIndex('one', [
+      const SubtitleBinding(page, [_file], _file),
+    ]);
+    final display = SubtitleDisplay((_) async => index);
+    await display.ensure('one');
+    await tester.pumpWidget(
+      MaterialApp(
+        home: MediaQuery(
+          data: const MediaQueryData(textScaler: TextScaler.linear(2)),
+          child: SubtitleScope(notifier: display, child: _layer),
+        ),
+      ),
+    );
+    final label = find.text(content);
+    final fontSize = tester.widget<Text>(label).style!.fontSize!;
+    final size = tester.getSize(label);
+    expect(fontSize, greaterThanOrEqualTo(8));
+    expect(size.height, greaterThan(2 * fontSize));
+    expect(size.height, lessThanOrEqualTo(150 * 600 / 768));
+    expect(size.width, lessThanOrEqualTo(44 * 600 / 768));
+    expect(
+      find.ancestor(of: label, matching: find.byType(FittedBox)),
+      findsNothing,
+    );
+    await tester.pumpWidget(const SizedBox());
+    display.dispose();
+  });
+
+  testWidgets(
+    'oversize translations open as scrollable text without truncation',
+    (tester) async {
+      final content = '山の下で待っています。' * 80;
+      final page = SubtitlePage(
+        'tall',
+        'dawn.png',
+        null,
+        'ja',
+        [SubtitleArea('entry', 'ja', content, _region)],
+        192,
+        768,
+      );
+      final index = ChapterSubtitleIndex('one', [
+        SubtitleBinding(page, [_file], _file),
+      ]);
+      final display = SubtitleDisplay((_) async => index);
+      await display.ensure('one');
+      await tester.pumpWidget(
+        MaterialApp(
+          home: SubtitleScope(notifier: display, child: _layer),
+        ),
+      );
+      await tester.tap(find.byIcon(Icons.chat_bubble_outline));
+      await tester.pumpAndSettle();
+      expect(
+        tester.widget<AlertDialog>(find.byType(AlertDialog)).scrollable,
+        isTrue,
+      );
+      expect(
+        tester.widget<SelectableText>(find.byType(SelectableText)).data,
+        content,
+      );
+      await tester.pumpWidget(const SizedBox());
+      display.dispose();
+    },
+  );
+
   testWidgets(
     'a narrow marker opens the entire selected translation in reading order',
     (tester) async {
@@ -79,6 +279,11 @@ void main() {
       final index = ChapterSubtitleIndex('one', [
         const SubtitleBinding(sample, [_file], _file),
       ]);
+      expect(
+        index.dialoguesFor(_file.path, 'en').single.area.text,
+        'Mountain foot',
+      );
+      expect(index.search('tain f', 'en').single.area.text, 'Mountain foot');
       final display = SubtitleDisplay((_) async => index)
         ..configure(true, 'en');
       await display.ensure('one');
@@ -97,6 +302,25 @@ void main() {
       );
       final markers = find.byIcon(Icons.chat_bubble_outline);
       expect(markers, findsNWidgets(2));
+      final label = find.bySemanticsLabel('Mountain foot');
+      expect(label, findsOneWidget);
+      final node = tester.getSemantics(label);
+      expect(node.flagsCollection.isButton, isTrue);
+      expect(node.getSemanticsData().hasAction(SemanticsAction.tap), isTrue);
+      tester.binding.performSemanticsAction(
+        SemanticsActionEvent(
+          type: SemanticsAction.tap,
+          viewId: tester.view.viewId,
+          nodeId: node.id,
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(
+        tester.widget<SelectableText>(find.byType(SelectableText)).data,
+        'Mountain foot',
+      );
+      Navigator.pop(tester.element(find.byType(AlertDialog)));
+      await tester.pumpAndSettle();
       await tester.tap(markers.last);
       await tester.pumpAndSettle();
       expect(

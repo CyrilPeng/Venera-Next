@@ -14,6 +14,8 @@ from pathlib import Path, PurePosixPath
 
 from PIL import Image, ImageOps
 
+from grouping import group_dialogues, group_vertical_dialogues
+
 
 MAX_BYTES = 64 << 20
 MAX_PIXELS = 64_000_000
@@ -184,30 +186,60 @@ def region(box, size):
 
 
 def new_dialogue(content, box, observations, direction='horizontal-tb', reviewed=False):
-    return dict(id=identifier(), text=text(content), area=box, observations=observations, direction=direction,
+    return dict(id=identifier(), text=text(content), area=box, observations=list(observations), direction=direction,
                 reviewed=reviewed, revision=1)
 
 
-def recognize(page, source, engine, engine_name):
+def checked_note(value):
+    require(len(text(value)) <= 256, 'Scene notes are limited to 256 characters')
+    return value
+
+
+def scene_note(item):
+    note = item.get('sceneNote')
+    if (item['reviewed'] and isinstance(note, dict) and type(note.get('revision')) is int and note['revision'] == item['revision'] and
+            note.get('area') == item['area'] and isinstance(note.get('text'), str)):
+        return checked_note(note['text'])
+    return None
+
+
+def recognize(page, source, engine, engine_name, detector=None, *, vertical_groups=False):
     started = time.perf_counter()
     try:
         with verified_image(source, page) as image:
             image.thumbnail((2048, 2048))
-            rows = engine(image)[0]
+            rows = engine(image)
             width, height = page['size']
+
+            def point(horizontal, vertical):
+                return [max(0, min(width, round(horizontal * width / image.width))),
+                        max(0, min(height, round(vertical * height / image.height)))]
+
             observations, dialogues = [], []
             for quad, content, score in rows or []:
                 require(len(quad) == 4 and len(observations) < 8192 and 0 <= float(score) <= 1, 'Invalid OCR output')
-                points = [[max(0, min(width, round(horizontal * width / image.width))),
-                           max(0, min(height, round(vertical * height / image.height)))] for horizontal, vertical in quad]
+                points = [point(*corner) for corner in quad]
                 xs, ys = zip(*points)
                 box = region([min(xs), min(ys), max(xs), max(ys)], page['size'])
                 direction = 'vertical-rl' if box[3] - box[1] > box[2] - box[0] else 'horizontal-tb'
                 observation = dict(id=identifier(), text=text(content), quad=points, confidence=float(score), direction=direction)
                 observations.append(observation)
                 dialogues.append(new_dialogue(content, box, [observation['id']], direction))
+            if vertical_groups:
+                dialogues = group_vertical_dialogues(dialogues)
+            elif detector and dialogues:
+                regions = []
+                for left, top, right, bottom in detector(image):
+                    box = point(left, top) + point(right, bottom)
+                    if box[0] < box[2] and box[1] < box[3]:
+                        regions.append(box)
+                dialogues = group_dialogues(dialogues, regions)
+                for item in dialogues:
+                    text(item['text'])
             page.update(status='recognized' if dialogues else 'empty', observations=observations, dialogues=dialogues,
                         ocr=dict(engine=engine_name, inputSize=list(image.size), uprightSize=page['size']))
+            if vertical_groups:
+                page['ocr']['grouping'] = 'vertical-rl'
             page.pop('error', None)
     except Exception as error:
         page.update(status='failed', error=str(error)[:500])
@@ -220,11 +252,15 @@ def find_dialogue(page, key):
     return matches[0]
 
 
-def recognize_candidate(page, source, engine, engine_name):
+def recognize_candidate(page, source, engine, engine_name, detector=None, *, vertical_groups=False):
     require(page['status'] in ('empty', 'recognized', 'edited'), 'Run the initial OCR first')
     candidate = {field: page[field] for field in ('image', 'size', 'sha256')}
-    recognize(candidate, source, engine, engine_name)
-    page['ocrCandidate'] = candidate
+    recognize(candidate, source, engine, engine_name, detector, vertical_groups=vertical_groups)
+    if candidate['status'] == 'failed' and page.get('ocrCandidate', {}).get('status') in ('recognized', 'empty'):
+        page['ocrCandidateError'] = dict(engine=engine_name, elapsedMs=candidate['elapsedMs'], error=candidate['error'])
+    else:
+        page.pop('ocrCandidateError', None)
+        page['ocrCandidate'] = candidate
     return candidate
 
 
@@ -245,16 +281,79 @@ def accept_candidate(page, op):
     result['dialogues'].remove(suggested)
 
 
+def can_ungroup(page, item):
+    return (page.get('ocr', {}).get('grouping') == 'vertical-rl' and len(item['observations']) > 1 and
+            not item['reviewed'] and item['revision'] == 1 and not item.get('translations') and
+            not any(item['id'] in event['new'] for event in page['lineage']))
+
+
+def ungroup_columns(page, item):
+    require(can_ungroup(page, item), 'Only untouched vertical OCR drafts can be restored to separate columns')
+    raw = {row['id']: row for row in page['observations']}
+    refs = item['observations']
+    require(len(set(refs)) == len(refs) and all(key in raw for key in refs) and
+            ''.join(raw[key]['text'] for key in refs) == item['text'], 'Original OCR columns changed')
+    columns = []
+    for key in refs:
+        line = raw[key]
+        horizontal, vertical = zip(*line['quad'])
+        box = region([min(horizontal), min(vertical), max(horizontal), max(vertical)], page['size'])
+        columns.append(new_dialogue(line['text'], box, [key], line['direction']))
+    position = page['dialogues'].index(item)
+    page['dialogues'][position:position + 1] = columns
+    page['lineage'].append(dict(operation='split', old=[item], new=[column['id'] for column in columns]))
+
+
 def apply_edit(page, op):
     items, action = page['dialogues'], op['op']
     require(page['status'] in ('empty', 'recognized', 'edited'), 'Recognize this page before editing')
     if action == 'accept-ocr':
         accept_candidate(page, op)
+    elif action == 'ungroup':
+        ungroup_columns(page, find_dialogue(page, op['id']))
+    elif action == 'note':
+        item = find_dialogue(page, op['id'])
+        require(type(op.get('revision')) is int and op['revision'] == item['revision'], 'Recheck the original before adding a note')
+        if op.get('text') == '':
+            item.pop('sceneNote', None)
+        else:
+            require(item['reviewed'], 'Review the original before adding a scene note')
+            item['sceneNote'] = dict(revision=item['revision'], area=item['area'][:], text=checked_note(op.get('text')))
     elif action == 'language':
         require(not any(item.get('translations') for item in items), 'Change the language before translation')
         page['sourceLanguage'] = language(op['language'])
     elif action == 'add':
         items.append(new_dialogue(op['text'], region(op['area'], page['size']), [], reviewed=True))
+    elif action == 'ignore':
+        keys = op['ids']
+        require(isinstance(keys, list) and keys and all(isinstance(key, str) for key in keys),
+                'Select unreviewed OCR proposals to ignore')
+        selected = set(keys)
+        removed = [[index, item] for index, item in enumerate(items) if item['id'] in selected]
+        protected = {key for event in page['lineage'] for key in event['new']}
+        require(len(removed) == len(keys) == len(selected) and selected.isdisjoint(protected) and
+                all(item['observations'] and not item['reviewed'] and item['revision'] == 1 and
+                    not item.get('translations') for _, item in removed), 'Only untouched OCR proposals can be ignored')
+        anchors = page.setdefault('ignoredAfter', {})
+        anchors.update({item['id']: items[index - 1]['id'] for index, item in removed if index})
+        page.setdefault('ignored', []).append(removed)
+        items[:] = [item for item in items if item['id'] not in selected]
+    elif action == 'restore':
+        require(page.get('ignored'), 'No ignored proposals on this page')
+        successors = {}
+        for event in reversed(page['lineage']):
+            last = event['new'][-1]
+            for old in event['old']:
+                successors[old['id']] = successors.get(last, last)
+        anchors = page.get('ignoredAfter', {})
+        for index, item in page['ignored'].pop():
+            after = anchors.pop(item['id'], None)
+            if after is not None:
+                anchor = successors.get(after, after)
+                index = next((pos for pos, row in enumerate(items, 1) if row['id'] == anchor), index)
+            items.insert(index, item)
+        if not anchors:
+            page.pop('ignoredAfter', None)
     elif action == 'order':
         keys = op['ids']
         require(len(keys) == len(items) and set(keys) == {item['id'] for item in items}, 'Order must cover the page once')
@@ -262,12 +361,15 @@ def apply_edit(page, op):
     elif action == 'edit':
         item = find_dialogue(page, op['id'])
         content = text(op.get('text', item['text']))
+        area = region(op.get('area', item['area']), page['size'])
+        direction = op.get('direction', item['direction'])
+        require(direction in ('horizontal-tb', 'vertical-rl', 'vertical-lr'), 'Invalid writing direction')
+        if area != item['area'] or content != item['text']:
+            item.pop('sceneNote', None)
         if content != item['text']:
             item.setdefault('sourceHistory', []).append(dict(revision=item['revision'], text=item['text'], reviewed=item['reviewed']))
             item['revision'] += 1
-        direction = op.get('direction', item['direction'])
-        require(direction in ('horizontal-tb', 'vertical-rl', 'vertical-lr'), 'Invalid writing direction')
-        item.update(text=content, reviewed=True, direction=direction, area=region(op.get('area', item['area']), page['size']))
+        item.update(text=content, reviewed=True, direction=direction, area=area)
     elif action in ('split', 'merge'):
         keys = [op['id']] if action == 'split' else op['ids']
         require(isinstance(keys, list) and len(set(keys)) == len(keys) and
