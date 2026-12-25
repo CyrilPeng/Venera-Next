@@ -148,6 +148,8 @@ class ApplicationUpdateService {
     ApplicationRelease? available;
     Timer? deadline;
     var timedOut = false;
+    var cancelled = false;
+    final failures = <({Object error, StackTrace stack})>[];
     final includePrerelease = allowsPrereleaseUpdates(version);
     final githubUrl = includePrerelease
         ? 'https://api.github.com/repos/$applicationReleaseRepository/releases?per_page=20'
@@ -264,18 +266,9 @@ class ApplicationUpdateService {
             )
           : error;
       causeStack = stack;
-      if (scope.isCancelled && !timedOut) throw const RequestCancelled();
-      Error.throwWithStackTrace(
-        ApplicationUpdateFailure(
-          error: cause,
-          stack: stack,
-          requestUrl: requestUrl,
-        ),
-        stack,
-      );
+      cancelled = scope.isCancelled && !timedOut;
     } finally {
       deadline?.cancel();
-      final failures = <({Object error, StackTrace stack})>[];
       Future<void> release(FutureOr<void> Function() action) async {
         try {
           await action();
@@ -286,15 +279,26 @@ class ApplicationUpdateService {
 
       await release(() => dio.close(force: true));
       if (adapter is RHttpAdapter) await release(adapter.waitForIdle);
-      if (failures.isNotEmpty) {
-        final failure = ApplicationUpdateCleanupFailure(
-          failures,
-          cause: cause,
-          stackTrace: causeStack,
-        );
-        _cleanupFailures.add(failure);
-        throw failure;
-      }
+    }
+    if (failures.isNotEmpty) {
+      final failure = ApplicationUpdateCleanupFailure(
+        failures,
+        cause: cause,
+        stackTrace: causeStack,
+      );
+      _cleanupFailures.add(failure);
+      throw failure;
+    }
+    if (cancelled) throw const RequestCancelled();
+    if (cause != null) {
+      Error.throwWithStackTrace(
+        ApplicationUpdateFailure(
+          error: cause,
+          stack: causeStack!,
+          requestUrl: requestUrl,
+        ),
+        causeStack,
+      );
     }
     scope.check();
     return available;

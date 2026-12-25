@@ -4,7 +4,8 @@ import 'package:archive/archive_io.dart';
 import 'package:dio/dio.dart';
 
 void main() async {
-  const harmonySansLink = "https://developer.huawei.com/images/download/general/HarmonyOS-Sans.zip";
+  const harmonySansLink =
+      "https://developer.huawei.com/images/download/general/HarmonyOS-Sans.zip";
 
   var dio = Dio();
   try {
@@ -13,8 +14,7 @@ void main() async {
     File("HarmonyOS-Sans.zip").deleteSync();
 
     var pubspec = await File("pubspec.yaml").readAsString();
-    pubspec = pubspec.replaceFirst("# fonts:",
-"""  fonts:
+    pubspec = pubspec.replaceFirst("# fonts:", """  fonts:
   - family: HarmonyOS Sans
     fonts:
       - asset: assets/HarmonyOS Sans/HarmonyOS_Sans_SC/HarmonyOS_Sans_SC_Regular.ttf
@@ -25,8 +25,8 @@ void main() async {
     mainDart = mainDart.replaceFirst("Noto Sans CJK", "HarmonyOS Sans");
     await File("lib/main.dart").writeAsString(mainDart);
 
-    print("Successfully patched font.");
+    stdout.writeln("Successfully patched font.");
   } catch (e) {
-    print("Font patch skipped: $e");
+    stdout.writeln("Font patch skipped: $e");
   }
 }
