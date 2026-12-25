@@ -106,6 +106,7 @@ class ApplicationUpdateDownloader {
       Timer? deadline;
       Object? transferError;
       StackTrace? transferStack;
+      final cleanupFailures = <({Object error, StackTrace stack})>[];
       var received = await partial.exists() ? await partial.length() : 0;
       void armDeadline(Duration duration) {
         deadline?.cancel();
@@ -214,12 +215,11 @@ class ApplicationUpdateDownloader {
         transferStack = stack;
       } finally {
         deadline?.cancel();
-        final failures = <({Object error, StackTrace stack})>[];
         Future<void> release(FutureOr<void> Function() action) async {
           try {
             await action();
           } catch (error, stack) {
-            failures.add((error: error, stack: stack));
+            cleanupFailures.add((error: error, stack: stack));
           }
         }
 
@@ -229,9 +229,13 @@ class ApplicationUpdateDownloader {
         await release(() => dio.close(force: true));
         if (adapter is RHttpAdapter) await release(adapter.waitForIdle);
         attempt.dispose();
-        if (failures.isNotEmpty) {
-          throw ApplicationUpdateDownloadCleanupFailure(failures);
-        }
+      }
+      if (cleanupFailures.isNotEmpty) {
+        throw ApplicationUpdateDownloadCleanupFailure(
+          cleanupFailures,
+          cause: transferError,
+          stackTrace: transferStack,
+        );
       }
       scope.check();
       if (transferError == null) return partial.rename(complete.path);
@@ -309,7 +313,10 @@ class ApplicationUpdateDownloadFailure extends OperationFailure {
 }
 
 class ApplicationUpdateDownloadCleanupFailure extends OperationFailure {
-  ApplicationUpdateDownloadCleanupFailure(this.failures)
-    : super(message: 'Update download cleanup failed: $failures');
+  ApplicationUpdateDownloadCleanupFailure(
+    this.failures, {
+    super.cause,
+    super.stackTrace,
+  }) : super(message: 'Update download cleanup failed: $failures');
   final List<({Object error, StackTrace stack})> failures;
 }
