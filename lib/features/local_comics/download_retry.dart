@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:dio/dio.dart';
 import 'package:rhttp/rhttp.dart';
 import 'package:venera_next/foundation/operation_failure.dart';
+import 'package:venera_next/network/cloudflare.dart';
 
 /// One run owns its retry timers. Connectivity events shorten a wait, but never
 /// reset the attempt budget or restart a paused/cancelled run.
@@ -82,7 +83,8 @@ class DownloadRetry {
 
 enum _Failure { connection, terminal, unknown }
 
-/// Skipping never hides cancellation, authentication, TLS or local write errors.
+/// Only used for explicit continuation. A missing page is not a successful
+/// download, and does not grant permission to retry or ignore TLS validation.
 bool canSkipUnavailableDownloadImage(Object error, [int depth = 0]) {
   if (depth > 8) return false;
   if (error is FailureDetails) {
@@ -92,8 +94,21 @@ bool canSkipUnavailableDownloadImage(Object error, [int depth = 0]) {
         cause != null &&
         canSkipUnavailableDownloadImage(cause, depth + 1);
   }
-  if (error is DioException && error.type == DioExceptionType.badResponse) {
-    return const [404, 410].contains(error.response?.statusCode);
+  if (error is CloudflareException ||
+      error is RhttpInvalidCertificateException) {
+    return true;
+  }
+  if (error is DioException) {
+    if (error.type == DioExceptionType.badResponse) {
+      return const [404, 410].contains(error.response?.statusCode);
+    }
+    // Dio wraps native adapter failures as unknown. Never unwrap cancellation
+    // or HTTP errors even if they carry an earlier certificate error.
+    if (error.type == DioExceptionType.badCertificate ||
+        (error.type == DioExceptionType.unknown &&
+            error.error is RhttpInvalidCertificateException)) {
+      return true;
+    }
   }
   return _classify(error) == _Failure.connection;
 }

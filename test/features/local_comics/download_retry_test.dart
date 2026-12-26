@@ -6,10 +6,11 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:rhttp/rhttp.dart' as rhttp;
 import 'package:venera_next/features/local_comics/download_retry.dart';
 import 'package:venera_next/foundation/operation_failure.dart';
+import 'package:venera_next/network/cloudflare.dart';
 
 void main() {
   test(
-    'skip policy excludes authentication, TLS, cancellation and local storage',
+    'skip policy excludes authentication, cancellation and local storage',
     () {
       for (final status in [401, 403, 404, 410, 429, 500]) {
         final request = RequestOptions(path: '/page');
@@ -32,6 +33,34 @@ void main() {
       ]) {
         expect(canSkipUnavailableDownloadImage(error), isFalse);
       }
+      final request = RequestOptions(path: '/page');
+      expect(
+        canSkipUnavailableDownloadImage(CloudflareException('https://example')),
+        isTrue,
+      );
+      final certificate = rhttp.RhttpInvalidCertificateException(
+        request: rhttp.HttpRequest(url: request.path),
+        message: 'invalid',
+      );
+      expect(canSkipUnavailableDownloadImage(certificate), isTrue);
+      expect(
+        canSkipUnavailableDownloadImage(
+          DioException.requestCancelled(
+            requestOptions: request,
+            reason: certificate,
+          ),
+        ),
+        isFalse,
+      );
+      expect(
+        canSkipUnavailableDownloadImage(
+          DioException(
+            requestOptions: request,
+            type: DioExceptionType.badCertificate,
+          ),
+        ),
+        isTrue,
+      );
       expect(
         canSkipUnavailableDownloadImage(const SocketException('offline')),
         isTrue,
