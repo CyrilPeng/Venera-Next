@@ -34,6 +34,9 @@ abstract class BaseImageProvider<T extends BaseImageProvider<T>>
 
   ReaderDiagnostics? get diagnostics => null;
 
+  /// Reader pages can also opt out of retries for empty processing results.
+  ValueListenable<bool>? get automaticImageRetry => null;
+
   static final _lifecycle = ImageProviderLifecycle();
 
   static Future<VoidCallback> prepareForExit() => _lifecycle.prepareForExit();
@@ -244,6 +247,41 @@ abstract class BaseImageProvider<T extends BaseImageProvider<T>>
     }
   }
 
+  Future<void> _waitForEmptyRetry(
+    int attempts,
+    ImageProviderLoadAttempt attempt,
+  ) async {
+    final automatic = automaticImageRetry;
+    if (attempts >= 3 || automatic?.value == false) {
+      throw _EmptyImageDataException(attempts);
+    }
+    final delay = Duration(milliseconds: 150 * attempts);
+    if (automatic == null) {
+      return _waitForRetryDelay(delay, attempt.whenCancelled);
+    }
+
+    // Remember a disable even if the user turns retries back on during the wait.
+    final ready = Completer<bool>();
+    final timer = Timer(delay, () => ready.complete(true));
+    void stop() {
+      timer.cancel();
+      if (!ready.isCompleted) ready.complete(false);
+    }
+
+    automatic.addListener(stop);
+    try {
+      final retry = await Future.any([
+        ready.future,
+        attempt.whenCancelled.then((_) => false),
+      ]);
+      attempt.check();
+      if (!retry || !automatic.value) throw _EmptyImageDataException(attempts);
+    } finally {
+      timer.cancel();
+      automatic.removeListener(stop);
+    }
+  }
+
   Future<ui.Codec> _loadAttempt(
     StreamController<ImageChunkEvent> chunkEvents,
     ImageDecoderCallback decode,
@@ -261,11 +299,7 @@ abstract class BaseImageProvider<T extends BaseImageProvider<T>>
         final loaded = await load(chunkEvents, checkStop);
         attempt.check();
         if (loaded.isEmpty) {
-          if (emptyRetries++ >= 2) throw const _EmptyImageDataException();
-          await _waitForRetryDelay(
-            Duration(milliseconds: 150 * emptyRetries),
-            attempt.whenCancelled,
-          );
+          await _waitForEmptyRetry(++emptyRetries, attempt);
           continue;
         }
         data = loaded;
@@ -365,10 +399,13 @@ abstract class BaseImageProvider<T extends BaseImageProvider<T>>
 }
 
 class _EmptyImageDataException implements Exception {
-  const _EmptyImageDataException();
+  const _EmptyImageDataException(this.attempts);
+  final int attempts;
 
   @override
-  String toString() => 'Empty image data after 3 attempts';
+  String toString() => attempts == 1
+      ? 'Empty image data'
+      : 'Empty image data after $attempts attempts';
 }
 
 typedef _ImageLoadRequest = ({

@@ -1092,6 +1092,7 @@ class ContinuousModeState extends State<ReaderContinuousView>
       imageRef.position.imageNumber,
       enableResize: true,
       retryLoadErrors: false,
+      automaticImageRetry: widget.imageWork.automaticImageRetry,
       diagnostics: widget.imageWork.diagnostics,
       decodePixelBudget: data.decodePixelBudget,
     );

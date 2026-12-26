@@ -134,7 +134,9 @@ class ReaderScaffoldState extends State<ReaderScaffold> {
   bool _isMenuLocked = false;
 
   final _menuLockKey = GlobalKey<ReaderMenuLockControlState>();
-  final _imageRetries = ReaderImageRetries();
+  late var _imageRetries = ReaderImageRetries(
+    automatic: widget.imageWork.automaticImageRetry,
+  );
 
   bool _brightnessPanelOpen = false;
 
@@ -217,6 +219,10 @@ class ReaderScaffoldState extends State<ReaderScaffold> {
       addDragListener();
     }
     if (!identical(oldWidget.imageWork, widget.imageWork)) {
+      _imageRetries.dispose();
+      _imageRetries = ReaderImageRetries(
+        automatic: widget.imageWork.automaticImageRetry,
+      );
       unawaited(_favorites.dispose());
       _favorites = _createFavorites();
       unawaited(_exporter?.dispose());
