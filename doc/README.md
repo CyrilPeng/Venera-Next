@@ -54,6 +54,7 @@ English index: [README.en.md](README.en.md)
 - [条漫左右边距](user/reader_width.zh.md) / [Reader side margins](user/reader_width.en.md)
 - [漫画源与源仓库](user/source_repositories.zh.md) / [Source repositories](user/source_repositories.en.md)
 - [本地漫画导入](user/import_comic.zh.md) / [Import Comic](user/import_comic.en.md)
+- [本地漫画外挂字幕](user/comic_subtitles.zh.md) / [Local Comic Subtitles](user/comic_subtitles.en.md)
 - [无头命令模式](user/headless.zh.md) / [Headless Mode](user/headless.en.md)
 
 ## 实验和任务跟踪

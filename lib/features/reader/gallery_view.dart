@@ -22,6 +22,7 @@ import 'image_read.dart';
 import 'reader_controller.dart';
 import 'reader_tap_scope.dart';
 import 'reader_viewport.dart';
+import 'subtitles/overlay.dart';
 
 class ReaderGalleryView extends StatefulWidget {
   const ReaderGalleryView({
@@ -220,7 +221,7 @@ class GalleryModeState extends State<ReaderGalleryView>
       return result(AutoReadingImageState.blocked);
     }
     final (start, end) = getPageImagesRange(page);
-    if (end - start == 1) {
+    if (end - start == 1 && !imageStates.containsValue(start)) {
       final observed = data.showImageDimensions || data.observeImageReadiness;
       return result(
         observed
@@ -542,7 +543,18 @@ class GalleryModeState extends State<ReaderGalleryView>
       },
       builder: (context, photoPage) {
         final controller = photoPage.controller;
-        if (data.layout.imagesPerPage == 1 || images.length == 1) {
+        final subtitleDisplay = SubtitleScope.of(context);
+        if (subtitleDisplay != null) {
+          unawaited(subtitleDisplay.ensure(data.chapterId));
+        }
+        final hasSubtitles =
+            subtitleDisplay?.hasDialogues(
+              data.chapterId,
+              data.images[images.first],
+            ) ==
+            true;
+        if (!hasSubtitles &&
+            (data.layout.imagesPerPage == 1 || images.length == 1)) {
           final image = _displayImage(data.images[images[0]]);
           final photo = PhotoView(
             backgroundDecoration: decoration,
@@ -645,6 +657,10 @@ class GalleryModeState extends State<ReaderGalleryView>
       imageWidgets = [
         Expanded(
           child: ComicImage(
+            subtitleImage: (
+              chapter: data.chapterId,
+              imageKey: data.images[images[0]],
+            ),
             width: double.infinity,
             height: double.infinity,
             image: _displayImage(data.images[images[0]]),
@@ -659,6 +675,10 @@ class GalleryModeState extends State<ReaderGalleryView>
         ),
         Expanded(
           child: ComicImage(
+            subtitleImage: (
+              chapter: data.chapterId,
+              imageKey: data.images[images[1]],
+            ),
             width: double.infinity,
             height: double.infinity,
             image: _displayImage(data.images[images[1]]),
@@ -677,6 +697,10 @@ class GalleryModeState extends State<ReaderGalleryView>
         ImageProvider imageProvider = _displayImage(data.images[imageIndex]);
         return Expanded(
           child: ComicImage(
+            subtitleImage: (
+              chapter: data.chapterId,
+              imageKey: data.images[imageIndex],
+            ),
             image: imageProvider,
             showImageDimensions: data.showImageDimensions,
             fit: BoxFit.contain,
