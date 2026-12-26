@@ -204,6 +204,19 @@ abstract final class KeywordPreferences {
   static const ruleOptions = [comicRules, commentRules];
 }
 
+abstract final class HistoryPreferences {
+  static const displayMode = ChoicePreference('historyDisplayMode', 'default', [
+    'default',
+    'gallery',
+  ]);
+  static const galleryColumns = AutoCountPreference(
+    'historyGalleryColumns',
+    min: 2,
+    max: 6,
+  );
+  static const all = <Preference<Object>>[displayMode, galleryColumns];
+}
+
 abstract final class FavoritePreferences {
   static const displayMode = ChoicePreference('favoritesDisplayMode', 'list', [
     'list',
@@ -298,6 +311,7 @@ Map<String, Object?> get applicationPreferenceDefaults => {
     ...KeywordPreferences.all,
     ...KeywordPreferences.ruleOptions,
     KeywordPreferences.filterPersonalLists,
+    ...HistoryPreferences.all,
     ...FavoritePreferences.all,
     ...ImageProcessingPreferences.all,
     ...ImageSavePreferences.all,

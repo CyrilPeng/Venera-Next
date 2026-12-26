@@ -18,6 +18,7 @@ class DiscoveryFixture {
   final sources = <ComicSource>[];
   final loads = <String, int>{};
   final searches = <(String, String)>[];
+  final searchOptions = <List<String>>[];
   Future<void> Function(String source, String keyword)? beforeSearch;
   final covers = <Uint8List>[];
   late Directory root;
@@ -126,6 +127,7 @@ class DiscoveryFixture {
             ],
             (keyword, page, options) async {
               searches.add((key, keyword));
+              searchOptions.add(List.of(options));
               await beforeSearch?.call(key, keyword);
               return Res(comics);
             },

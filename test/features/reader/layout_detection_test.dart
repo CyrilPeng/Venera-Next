@@ -63,6 +63,15 @@ void main() {
     return expectLater(probe.done, throwsA(matcher));
   }
 
+  // Close these only after each probe has joined its cancellation callbacks.
+  final openStreams = <StreamController<ImageDownloadProgress>>[];
+  tearDown(() {
+    for (final stream in openStreams) {
+      unawaited(stream.close());
+    }
+    openStreams.clear();
+  });
+
   setUp(() => loader = (_, _, _, _) => bytes(page));
 
   test(
@@ -229,6 +238,7 @@ void main() {
           stream.addError(failure, stack);
         },
       );
+      openStreams.add(stream);
       return stream.stream;
     };
     final probe = createProbe();
@@ -467,6 +477,7 @@ void main() {
           onListen: () => stream.add(event(strip)),
           onCancel: () => Future<void>.error(failure, stack),
         );
+        openStreams.add(stream);
         return stream.stream;
       };
       final probe = createProbe();
@@ -496,6 +507,7 @@ void main() {
         onListen: () => stream.addError(StateError('offline')),
         onCancel: () => Future<void>.error(failure, stack),
       );
+      openStreams.add(stream);
       return stream.stream;
     };
     final probe = createProbe();
@@ -627,6 +639,7 @@ void main() {
           onListen: () => stream.add(event(page)),
           onCancel: () => cancellations++,
         );
+        openStreams.add(stream);
         return stream.stream;
       };
       final probe = createProbe(

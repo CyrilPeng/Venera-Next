@@ -1,7 +1,40 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'auto_reading.dart';
+import 'image_position.dart';
 import 'package:venera_next/foundation/image_provider/base_image_provider.dart';
 import 'package:venera_next/foundation/translations.dart';
+
+Size stackedImageSize(Rect source, double center) => Size(
+  math.max(center - source.left, source.right - center),
+  source.height * 2,
+);
+
+extension StackedImageSlice on ReaderImageSlice {
+  ({Rect source, Rect target}) paintedRegion({
+    required Rect crop,
+    required double center,
+    required Rect destination,
+  }) {
+    final rightHalf = sourceLeft > 0;
+    final source = Rect.fromLTRB(
+      rightHalf ? center : crop.left,
+      crop.top,
+      rightHalf ? crop.right : center,
+      crop.bottom,
+    );
+    final width =
+        destination.width * source.width / stackedImageSize(crop, center).width;
+    final target = Rect.fromLTWH(
+      destination.center.dx - width / 2,
+      destination.top + destination.height * displayTop,
+      width,
+      destination.height * displayHeight,
+    );
+    return (source: source, target: target);
+  }
+}
 
 Size decodedOriginalSize(ImageStream? stream, ImageInfo info) =>
     (stream?.completer is OriginalImageSize

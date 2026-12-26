@@ -141,6 +141,7 @@ void main() {
       final root = Directory('build/reader-processing-probe')
         ..createSync(recursive: true);
       final runtime = root.createTempSync('runtime-');
+      addTearDown(() => _removeRuntime(root, runtime));
       final manifest = loadYaml(await File('pubspec.yaml').readAsString());
       final lock = loadYaml(await File('pubspec.lock').readAsString());
       App.dataPath = runtime.path;
@@ -282,16 +283,17 @@ void main() {
         );
       } finally {
         await engine.closeAndWait();
-        final resolvedRoot = root.resolveSymbolicLinksSync();
-        final resolvedRuntime = runtime.resolveSymbolicLinksSync();
-        if (!path.isWithin(resolvedRoot, resolvedRuntime)) {
-          throw StateError(
-            'Refusing to remove a runtime outside the probe root',
-          );
-        }
-        runtime.deleteSync(recursive: true);
       }
     },
     timeout: const Timeout(Duration(minutes: 10)),
   );
+}
+
+void _removeRuntime(Directory root, Directory runtime) {
+  final resolvedRoot = root.resolveSymbolicLinksSync();
+  final resolvedRuntime = runtime.resolveSymbolicLinksSync();
+  if (!path.isWithin(resolvedRoot, resolvedRuntime)) {
+    throw StateError('Refusing to remove a runtime outside the probe root');
+  }
+  runtime.deleteSync(recursive: true);
 }

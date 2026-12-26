@@ -20,6 +20,12 @@ Run commands from the repository root with Flutter 3.41.4 from `pubspec.yaml`, t
 | `harmonyos-host` | Linux host regressions executed in the prepared HarmonyOS project with its fixed SDK |
 | `external` inventory | Direct or indirect Python, Swift, Rust, Kotlin, C++, Provider, packaged smoke, and manual probe entries |
 
+### WebDAV integration across two processes
+
+Prepare the Linux native libraries below or point `VENERA_NATIVE_TEST_DIRECTORY` at an existing Windows test bundle. Run `python .github/scripts/run_sync_pair.py`. The two Flutter test hosts use separate temporary stores, a test source and a loopback WebDAV service. No personal account is needed. Keep the `external / sync-pair` entry points together, outside the normal shards.
+
+The first run covers initial restore, retry after a rejected write (507), and simultaneous edits. Fresh processes then check each device's folders, reading progress and pending edits, and import both divergent archives. Missing native libraries or a skipped participant fail the runner. On PRs and main, the separate `sync-pair` job reuses the `flutter-native` bundle and reports this pilot without blocking the ordinary suite. It does not cover device permissions or UI behavior.
+
 ## Routine Checks and Early Feedback
 
 ```bash
@@ -43,6 +49,12 @@ python .github/scripts/run_flutter_tests.py --output build/test-audit/reader-men
 ```
 
 The report records the actual selection. Complete CI compares the partition union with the manifest and rejects targeted reports as complete partitions. Complete profiles prohibit name, tag, and Flutter's built-in shard filters. Coverage mode also rejects arguments that reduce its coverage scope.
+
+### Async lint delta
+
+After resolving dependencies, run `python .github/scripts/report_async_lints.py --base origin/main --output build/test-audit/async-lints/added.txt` to compare the base with the committed HEAD, excluding working changes. Both temporary copies use the current package resolution to check `avoid_void_async`, `unawaited_futures` and `discarded_futures` in lib/ and test/. If dependencies differ enough to prevent analysis, inspect the job log.
+
+The PR report is advisory. Unchanged lines follow line shifts; edited lines and renamed files may count as new. Check who awaits the work and handles errors or cancellation before making concurrency explicit. The normal Flutter analysis gate stays strict.
 
 ## Linux Full Suite and Native Libraries
 

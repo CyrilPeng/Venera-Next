@@ -11,8 +11,6 @@ import 'package:enough_convert/enough_convert.dart';
 import 'package:flutter/foundation.dart'
     show FlutterError, FlutterErrorDetails, protected, visibleForTesting;
 import 'package:flutter/services.dart';
-import 'package:html/parser.dart' as html;
-import 'package:html/dom.dart' as dom;
 import 'package:flutter_qjs/flutter_qjs.dart';
 import 'package:pointycastle/api.dart';
 import 'package:pointycastle/asn1/asn1_parser.dart';
@@ -39,7 +37,10 @@ import 'package:venera_next/network/request_scope.dart';
 import 'package:venera_next/foundation/init.dart';
 
 import 'consts.dart';
+import 'js_html_documents.dart';
 import 'log.dart';
+
+export 'js_html_documents.dart' show DocumentWrapper;
 
 class JavaScriptRuntimeException implements Exception {
   final String message;
@@ -385,6 +386,7 @@ class JsEngine with _JSEngineApi, Init {
   final _ownedReferences = Set<_OwnedJsReference>.identity();
   final _ownedByRawReference = Expando<_OwnedJsReference>();
   final _callbackInvocations = <_JsCallbackInvocation>{};
+  final _htmlDocuments = JsHtmlDocuments(logWarning: Log.warning);
 
   @visibleForTesting
   int get debugOwnedReferenceCount => _ownedReferences.length;
@@ -769,6 +771,11 @@ class JsEngine with _JSEngineApi, Init {
       Log.error("Failed to handle message: $message\n$e\n$s", "JsEngine");
       rethrow;
     }
+  }
+
+  Object? handleHtmlCallback(Map<String, dynamic> data) {
+    _checkActive();
+    return _htmlDocuments.handleMessage(data);
   }
 
   Future<void> _delay(Duration duration) {
@@ -1354,6 +1361,7 @@ class JsEngine with _JSEngineApi, Init {
       scope.cancel();
     }
     _failPendingResults(_pendingResults, 'JS engine is disposed');
+    _htmlDocuments.clear();
     final scopes = _callbackScopes.toList();
     final ownedReferences = _ownedReferences.toList();
     _closed = true;
@@ -1778,77 +1786,6 @@ bool _isRetryableReadError(Object error) {
 }
 
 mixin class _JSEngineApi {
-  final _documents = <int, DocumentWrapper>{};
-
-  Object? handleHtmlCallback(Map<String, dynamic> data) {
-    switch (data["function"]) {
-      case "parse":
-        if (_documents.length > 8) {
-          var shouldDelete = _documents.keys.first;
-          Log.warning(
-            "JS Engine",
-            "Too many documents, deleting the oldest: $shouldDelete\n"
-                "Current documents: ${_documents.keys}",
-          );
-          _documents.remove(shouldDelete);
-        }
-        _documents[data["key"]] = DocumentWrapper.parse(data["data"]);
-        return null;
-      case "querySelector":
-        var key = data["key"];
-        return _documents[key]!.querySelector(data["query"]);
-      case "querySelectorAll":
-        var key = data["key"];
-        return _documents[key]!.querySelectorAll(data["query"]);
-      case "getText":
-        return _documents[data["doc"]]!.elementGetText(data["key"]);
-      case "getAttributes":
-        var res = _documents[data["doc"]]!.elementGetAttributes(data["key"]);
-        return res;
-      case "dom_querySelector":
-        var doc = _documents[data["doc"]]!;
-        return doc.elementQuerySelector(data["key"], data["query"]);
-      case "dom_querySelectorAll":
-        var doc = _documents[data["doc"]]!;
-        return doc.elementQuerySelectorAll(data["key"], data["query"]);
-      case "getChildren":
-        var doc = _documents[data["doc"]]!;
-        return doc.elementGetChildren(data["key"]);
-      case "getNodes":
-        var doc = _documents[data["doc"]]!;
-        return doc.elementGetNodes(data["key"]);
-      case "getInnerHTML":
-        var doc = _documents[data["doc"]]!;
-        return doc.elementGetInnerHTML(data["key"]);
-      case "getParent":
-        var doc = _documents[data["doc"]]!;
-        return doc.elementGetParent(data["key"]);
-      case "node_text":
-        return _documents[data["doc"]]!.nodeGetText(data["key"]);
-      case "node_type":
-        return _documents[data["doc"]]!.nodeType(data["key"]);
-      case "node_to_element":
-        return _documents[data["doc"]]!.nodeToElement(data["key"]);
-      case "dispose":
-        var docKey = data["key"];
-        _documents.remove(docKey);
-        return null;
-      case "getClassNames":
-        return _documents[data["doc"]]!.getClassNames(data["key"]);
-      case "getId":
-        return _documents[data["doc"]]!.getId(data["key"]);
-      case "getLocalName":
-        return _documents[data["doc"]]!.getLocalName(data["key"]);
-      case "getElementById":
-        return _documents[data["key"]]!.getElementById(data["id"]);
-      case "getPreviousSibling":
-        return _documents[data["doc"]]!.getPreviousSibling(data["key"]);
-      case "getNextSibling":
-        return _documents[data["doc"]]!.getNextSibling(data["key"]);
-    }
-    return null;
-  }
-
   dynamic handleCookieCallback(Map<String, dynamic> data) =>
       AppDataOperations.instance.accessSync(() {
         final cookieJar =
@@ -2053,146 +1990,6 @@ mixin class _JSEngineApi {
       return min + (max - min) * math.Random().nextDouble();
     }
     return (min + (max - min) * math.Random().nextDouble()).toInt();
-  }
-}
-
-class DocumentWrapper {
-  final dom.Document doc;
-
-  DocumentWrapper.parse(String doc) : doc = html.parse(doc);
-
-  var elements = <dom.Element>[];
-
-  var nodes = <dom.Node>[];
-
-  int? querySelector(String query) {
-    var element = doc.querySelector(query);
-    if (element == null) return null;
-    elements.add(element);
-    return elements.length - 1;
-  }
-
-  List<int> querySelectorAll(String query) {
-    var res = doc.querySelectorAll(query);
-    var keys = <int>[];
-    for (var element in res) {
-      elements.add(element);
-      keys.add(elements.length - 1);
-    }
-    return keys;
-  }
-
-  String? elementGetText(int key) {
-    return elements[key].text;
-  }
-
-  Map<String, String> elementGetAttributes(int key) {
-    return elements[key].attributes.map(
-      (key, value) => MapEntry(key.toString(), value),
-    );
-  }
-
-  String? elementGetInnerHTML(int key) {
-    return elements[key].innerHtml;
-  }
-
-  int? elementGetParent(int key) {
-    var res = elements[key].parent;
-    if (res == null) return null;
-    elements.add(res);
-    return elements.length - 1;
-  }
-
-  int? elementQuerySelector(int key, String query) {
-    var res = elements[key].querySelector(query);
-    if (res == null) return null;
-    elements.add(res);
-    return elements.length - 1;
-  }
-
-  List<int> elementQuerySelectorAll(int key, String query) {
-    var res = elements[key].querySelectorAll(query);
-    var keys = <int>[];
-    for (var element in res) {
-      elements.add(element);
-      keys.add(elements.length - 1);
-    }
-    return keys;
-  }
-
-  List<int> elementGetChildren(int key) {
-    var res = elements[key].children;
-    var keys = <int>[];
-    for (var element in res) {
-      elements.add(element);
-      keys.add(elements.length - 1);
-    }
-    return keys;
-  }
-
-  List<int> elementGetNodes(int key) {
-    var res = elements[key].nodes;
-    var keys = <int>[];
-    for (var node in res) {
-      nodes.add(node);
-      keys.add(nodes.length - 1);
-    }
-    return keys;
-  }
-
-  String? nodeGetText(int key) {
-    return nodes[key].text;
-  }
-
-  String nodeType(int key) {
-    return switch (nodes[key].nodeType) {
-      dom.Node.ELEMENT_NODE => "element",
-      dom.Node.TEXT_NODE => "text",
-      dom.Node.COMMENT_NODE => "comment",
-      dom.Node.DOCUMENT_NODE => "document",
-      _ => "unknown",
-    };
-  }
-
-  int? nodeToElement(int key) {
-    if (nodes[key] is dom.Element) {
-      elements.add(nodes[key] as dom.Element);
-      return elements.length - 1;
-    }
-    return null;
-  }
-
-  List<String> getClassNames(int key) {
-    return (elements[key]).classes.toList();
-  }
-
-  String? getId(int key) {
-    return (elements[key]).id;
-  }
-
-  String? getLocalName(int key) {
-    return (elements[key]).localName;
-  }
-
-  int? getElementById(String id) {
-    var element = doc.getElementById(id);
-    if (element == null) return null;
-    elements.add(element);
-    return elements.length - 1;
-  }
-
-  int? getPreviousSibling(int key) {
-    var res = elements[key].previousElementSibling;
-    if (res == null) return null;
-    elements.add(res);
-    return elements.length - 1;
-  }
-
-  int? getNextSibling(int key) {
-    var res = elements[key].nextElementSibling;
-    if (res == null) return null;
-    elements.add(res);
-    return elements.length - 1;
   }
 }
 
