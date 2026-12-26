@@ -400,6 +400,7 @@ class _LocalFavoritesPageState extends State<LocalFavoritesPage> {
           reading.then<void>(
             (value) {
               if (!acceptResult()) return;
+              _store.rememberFolder(folder, _observedDataPath, value);
               if (_canRefresh) {
                 setState(() => _replaceComics(value));
               } else {
@@ -632,7 +633,13 @@ class _LocalFavoritesPageState extends State<LocalFavoritesPage> {
       return;
     }
     _queryOwner = WindowSelectionTask(context);
-    updateComics();
+    final cached = _store.cachedFolder(widget.folder, _observedDataPath);
+    if (cached == null || !_canReadObservedFolder) {
+      updateComics();
+    } else {
+      _comicsDirty = false;
+      _replaceComics(cached);
+    }
   }
 
   void _onParentTransition(AnimationStatus status) {
@@ -903,7 +910,15 @@ class _LocalFavoritesPageState extends State<LocalFavoritesPage> {
         _observedManager.folderTree.named(target.folder)?.id ==
             currentFolder.id;
 
+    // An empty loading sliver would clamp the saved offset to zero before
+    // the async query (or reading-status filter) can populate the grid.
+    final awaitingGrid =
+        displayedComics.isEmpty &&
+        (isLoading || _isFiltering || _hasListError || _comicsDirty);
     Widget body = SmoothCustomScrollView(
+      key: awaitingGrid
+          ? const ValueKey('loading-favorites')
+          : PageStorageKey('local-favorites-scroll-${widget.folder}'),
       controller: scrollController,
       slivers: [
         if (!searchMode && !multiSelectMode)
