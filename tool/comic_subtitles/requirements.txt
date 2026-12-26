@@ -1,0 +1,3 @@
+Pillow==13.0.0
+rapidocr==3.10.1
+onnxruntime==1.32.0
