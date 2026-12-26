@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:collection';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:ui' show SemanticsAction;
@@ -506,6 +507,104 @@ void main() {
       expect(tester.takeException(), isNull);
     },
   );
+
+  testWidgets('result filters commit together once and survive reopening', (
+    tester,
+  ) async {
+    final fixture = DiscoveryFixture();
+    await fixture.prepare(tester, count: 1);
+    _size(tester, const Size(390, 850));
+    fixture.sources.first.searchPageData!.searchOptions!.addAll([
+      SearchOptions(
+        LinkedHashMap.of({'a': 'Art', 'b': 'Travel'}),
+        'Topics',
+        'multi-select',
+        '[]',
+      ),
+      SearchOptions(
+        LinkedHashMap.of({'all': 'Any', 'ja': 'Japanese'}),
+        'Language',
+        'dropdown',
+        'all',
+      ),
+    ]);
+    await tester.pumpWidget(
+      _host(
+        fixture,
+        page: const SearchResultPage(text: 'test', sourceKey: 'preview-0'),
+      ),
+    );
+    await _flush(tester, appdata.saveData(false));
+    await tester.tap(find.byIcon(Icons.tune));
+    await _settle(tester);
+    for (final label in ['已完结', 'Art', 'Travel', 'Any', 'Japanese']) {
+      await tester.tap(find.text(label));
+      await tester.pumpAndSettle();
+    }
+    const initial = ['all', '[]', 'all'];
+    const selected = ['finished', '["a","b"]', 'ja'];
+    expect(fixture.searchOptions, [initial]);
+    await tester.tap(find.text('Confirm'));
+    await _settle(tester);
+    expect(fixture.searchOptions, [initial, selected]);
+    await tester.tap(find.byIcon(Icons.tune));
+    await _settle(tester);
+    expect(
+      tester
+          .widgetList<SearchOptionWidget>(find.byType(SearchOptionWidget))
+          .map((w) => w.value),
+      selected,
+    );
+    await tester.tap(find.text('Confirm'));
+    await _settle(tester);
+    expect(fixture.searchOptions, [initial, selected]);
+  });
+
+  testWidgets('dismissing a source change discards its filters', (
+    tester,
+  ) async {
+    final fixture = DiscoveryFixture();
+    await fixture.prepare(tester, count: 2);
+    _size(tester, const Size(375, 812));
+    await tester.pumpWidget(
+      _host(
+        fixture,
+        page: const SearchResultPage(text: 'test', sourceKey: 'preview-0'),
+      ),
+    );
+    await _flush(tester, appdata.saveData(false));
+    for (final dismiss in ['back', 'outside', 'confirm']) {
+      await tester.tap(find.byIcon(Icons.tune));
+      await _settle(tester);
+      expect(
+        tester
+            .widget<SearchOptionWidget>(find.byType(SearchOptionWidget))
+            .sourceKey,
+        'preview-0',
+      );
+      await tester.tap(find.text('示例源 02'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('已完结'));
+      await tester.pumpAndSettle();
+      switch (dismiss) {
+        case 'back':
+          await tester.binding.handlePopRoute();
+        case 'outside':
+          await tester.tapAt(const Offset(4, 4));
+        case 'confirm':
+          await tester.tap(find.text('Confirm'));
+      }
+      await _settle(tester);
+      if (dismiss != 'confirm') {
+        expect(fixture.searches, [('preview-0', 'test')]);
+      }
+    }
+    expect(fixture.searches, [('preview-0', 'test'), ('preview-1', 'test')]);
+    expect(fixture.searchOptions, [
+      ['all'],
+      ['finished'],
+    ]);
+  });
 
   testWidgets(
     'search range retains aggregate behavior and resets source-specific options',
