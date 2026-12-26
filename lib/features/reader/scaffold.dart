@@ -72,6 +72,7 @@ class ReaderScaffold extends StatefulWidget {
     this.readBrightnessSettings,
     this.brightnessChanges,
     this.onDiagnostics,
+    this.subtitleControls,
     this.onRemoteKey,
     this.onCancelRemoteKeys,
     this.readMenuLockPreferences,
@@ -102,6 +103,7 @@ class ReaderScaffold extends StatefulWidget {
   final ReaderChapterNavigationAction? chapterNavigation;
   final Widget child;
   final VoidCallback? onDiagnostics;
+  final Widget? subtitleControls;
   final ValueChanged<KeyEvent>? onRemoteKey;
   final VoidCallback? onCancelRemoteKeys;
   final ReaderMenuLockPreferences Function()? readMenuLockPreferences;
@@ -475,6 +477,7 @@ class ReaderScaffoldState extends State<ReaderScaffold> {
       showComments,
       widget.imageWork,
       widget.onDiagnostics != null,
+      widget.subtitleControls?.key,
       appLocale,
     );
     if (_topBar != null && _topBarInputs == inputs) return _topBar!;
@@ -485,6 +488,7 @@ class ReaderScaffoldState extends State<ReaderScaffold> {
       onBack: () => unawaited(widget.onExit()),
       actions: [
         ReaderRetryImagesButton(retries: _imageRetries),
+        ?widget.subtitleControls,
         if (widget.onDiagnostics != null &&
             widget.imageWork.diagnostics != null)
           ListenableBuilder(

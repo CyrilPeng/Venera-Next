@@ -60,6 +60,35 @@ Widget _host(Widget child, {ImageWork? work}) => MaterialApp(
 
 void main() {
   testWidgets(
+    'local comic subtitles persist across books without appearing in online settings',
+    (tester) async {
+      _prepare();
+      await tester.binding.setSurfaceSize(const Size(420, 9000));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      final toggle = find.descendant(
+        of: find.widgetWithText(
+          SwitchSetting,
+          'External comic subtitles (experimental)',
+        ),
+        matching: find.byType(Switch),
+      );
+      await tester.pumpWidget(_host(const ReaderSettings()));
+      expect(tester.widget<Switch>(toggle).value, isFalse);
+      await tester.tap(toggle);
+      await _flush(tester, appdata.saveData(false));
+      await tester.pumpWidget(
+        _host(const ReaderSettings(comicId: '1', comicSource: 'source')),
+      );
+      expect(toggle, findsNothing);
+      await tester.pumpWidget(
+        _host(const ReaderSettings(comicId: '2', comicSource: 'local')),
+      );
+      expect(tester.widget<Switch>(toggle).value, isTrue);
+      await tester.pumpWidget(const SizedBox.shrink());
+    },
+  );
+
+  testWidgets(
     'source preload edits persist by key, survive renaming and never change global settings',
     (tester) async {
       final root = _prepare();

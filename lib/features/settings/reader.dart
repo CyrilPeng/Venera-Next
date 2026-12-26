@@ -914,6 +914,18 @@ class _ReaderSettingsState extends SettingsSaveState<ReaderSettings> {
               useDeviceSettings: useDeviceSpecificSettings,
             ),
           ),
+          if (comicId == null || sourceKey == 'local')
+            SwitchSetting.reader(
+              title: 'External comic subtitles (experimental)'.tl,
+              subtitle:
+                  'Load ACBF subtitles for local comics from the reader toolbar.'
+                      .tl,
+              preference: ReaderPreferences.externalSubtitles,
+              onChanged: () => widget.onChanged?.call('externalSubtitles'),
+              comicId: isEnabledSpecificSettings ? comicId : null,
+              comicSource: isEnabledSpecificSettings ? sourceKey : null,
+              useDeviceSettings: useDeviceSpecificSettings,
+            ).toSliver(),
           const ReaderImageSaveSetting().toSliver(),
         ],
       ),

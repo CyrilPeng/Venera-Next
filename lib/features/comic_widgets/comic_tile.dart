@@ -203,6 +203,7 @@ class ComicTile extends StatelessWidget {
     this.onBlocked,
     this.heroID,
     this.displayMode,
+    this.galleryProgress,
   });
 
   final Comic comic;
@@ -224,6 +225,13 @@ class ComicTile extends StatelessWidget {
   final int? heroID;
 
   final ComicTileDisplayMode? displayMode;
+
+  final String? galleryProgress;
+
+  // Allow two lines of progress, matching the badge padding. Compact columns
+  // can shrink the badge to their width without taking space from the cover.
+  static double galleryProgressHeight(BuildContext context) =>
+      MediaQuery.textScalerOf(context).scale(12).clamp(10, 20) * 2.8 + 6;
 
   void _onTap() {
     if (onTap != null) {
@@ -305,13 +313,14 @@ class ComicTile extends StatelessWidget {
 
     Widget child = switch (type) {
       'detailed' => _buildDetailedMode(context, state),
-      'gallery' => _buildGalleryMode(context),
+      'gallery' => _buildGalleryMode(context, state),
       _ => _buildBriefMode(context, state),
     };
 
     final isFavorite = state.isFavorite;
-    final progressInDescription =
-        type != 'gallery' && state.descriptionOverride != null;
+    final progressInDescription = type == 'gallery'
+        ? galleryProgress != null
+        : state.descriptionOverride != null;
     final historyPage = progressInDescription
         ? null
         : state.historyPage == 0
@@ -660,10 +669,16 @@ class ComicTile extends StatelessWidget {
     );
   }
 
-  Widget _buildGalleryMode(BuildContext context) {
+  Widget _buildGalleryMode(BuildContext context, ComicTileState state) {
     return LayoutBuilder(
       builder: (context, constraints) {
         final compact = constraints.maxWidth < 88;
+        final titleScaler = galleryProgress == null
+            ? null
+            : MediaQuery.textScalerOf(context).clamp(maxScaleFactor: 1.5);
+        final titleHeight = titleScaler == null
+            ? (compact ? 24.0 : 36.0)
+            : titleScaler.scale(13) * 2.9 + 4;
         Widget image = Container(
           decoration: BoxDecoration(
             color: context.colorScheme.secondaryContainer,
@@ -701,9 +716,10 @@ class ComicTile extends StatelessWidget {
                 Expanded(child: image),
                 SizedBox(height: compact ? 3 : 5),
                 SizedBox(
-                  height: compact ? 24 : 36,
+                  height: titleHeight,
                   child: Text(
                     comic.title.replaceAll('\n', ''),
+                    textScaler: titleScaler,
                     maxLines: compact ? 1 : 2,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
@@ -712,6 +728,21 @@ class ComicTile extends StatelessWidget {
                     ),
                   ),
                 ),
+                if (galleryProgress case final progress?
+                    when progress.isNotEmpty)
+                  SizedBox(
+                    height: galleryProgressHeight(context),
+                    child: FittedBox(
+                      alignment: AlignmentDirectional.topStart,
+                      fit: BoxFit.scaleDown,
+                      child: _ReadingProgressBadge(
+                        state.descriptionOverride ?? comic.description,
+                        compactDescription:
+                            state.historyCompactDescription ?? progress,
+                        tooltip: state.historyTooltipDescription,
+                      ),
+                    ),
+                  ),
               ],
             ),
           ),

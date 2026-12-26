@@ -208,28 +208,32 @@ class _SearchResultPageState extends State<SearchResultPage> {
             suggestionsController.remove();
           }
 
-          var previousOptions = List<String>.from(options);
-          var previousSourceKey = sourceKey;
-          await showDialog(
+          final result = await showDialog<_SearchSelection>(
             context: context,
             useRootNavigator: true,
-            builder: (context) {
-              return _SearchSettingsDialog(state: this);
-            },
+            builder: (_) => _SearchSettingsDialog(
+              initial: (sourceKey: sourceKey, options: options),
+            ),
           );
-          if (!mounted) return;
-          if (!previousOptions.isEqualTo(options) ||
-              previousSourceKey != sourceKey) {
-            if (previousSourceKey != sourceKey) {
+          if (!mounted || result == null) return;
+          final sourceChanged = result.sourceKey != sourceKey;
+          if (!sourceChanged && options.isEqualTo(result.options)) return;
+          if (sourceChanged &&
+              !enabledSearchSources().any((s) => s.key == result.sourceKey)) {
+            return;
+          }
+          setState(() {
+            if (sourceChanged) {
+              sourceKey = result.sourceKey;
               suggestionsController = _SuggestionsController(
                 controller,
                 sourceKey,
               );
             }
+            options = result.options;
             text = _applyConfiguredLanguageFilter(controller.text);
             controller.currentText = text;
-            setState(() {});
-          }
+          });
         },
       ),
     );
@@ -445,10 +449,12 @@ class _SuggestionsState extends State<_Suggestions> {
   }
 }
 
-class _SearchSettingsDialog extends StatefulWidget {
-  const _SearchSettingsDialog({required this.state});
+typedef _SearchSelection = ({String sourceKey, List<String> options});
 
-  final _SearchResultPageState state;
+class _SearchSettingsDialog extends StatefulWidget {
+  const _SearchSettingsDialog({required this.initial});
+
+  final _SearchSelection initial;
 
   @override
   State<_SearchSettingsDialog> createState() => _SearchSettingsDialogState();
@@ -461,14 +467,9 @@ class _SearchSettingsDialogState extends State<_SearchSettingsDialog> {
 
   @override
   void initState() {
-    searchTarget = widget.state.sourceKey;
-    options = List.of(widget.state.options);
     super.initState();
-  }
-
-  void onChanged() {
-    widget.state.sourceKey = searchTarget;
-    widget.state.options = options;
+    searchTarget = widget.initial.sourceKey;
+    options = List.of(widget.initial.options);
   }
 
   @override
@@ -490,14 +491,16 @@ class _SearchSettingsDialogState extends State<_SearchSettingsDialog> {
                 text: e.name,
                 isSelected: searchTarget == e.key,
                 onTap: () {
-                  if (!enabledSearchSources().contains(e)) return;
+                  if (searchTarget == e.key ||
+                      !enabledSearchSources().contains(e)) {
+                    return;
+                  }
                   setState(() {
                     searchTarget = e.key;
                     final searchOptions =
                         e.searchPageData!.searchOptions ??
                         const <SearchOptions>[];
                     options = searchOptions.map((e) => e.defaultValue).toList();
-                    onChanged();
                   });
                 },
               );
@@ -508,7 +511,10 @@ class _SearchSettingsDialogState extends State<_SearchSettingsDialog> {
           FilledButton(
             child: Text("Confirm".tl),
             onPressed: () {
-              context.pop();
+              context.pop<_SearchSelection>((
+                sourceKey: searchTarget,
+                options: List.unmodifiable(options),
+              ));
             },
           ),
         ],

@@ -16,6 +16,7 @@ import 'package:venera_next/components/message.dart';
 import 'package:venera_next/components/pop_up_widget.dart';
 import 'package:venera_next/components/window_selection_task.dart';
 import 'package:venera_next/features/comic_source/comic_source_api.dart';
+import 'package:venera_next/features/history/history_model.dart';
 import 'package:venera_next/network/request_scope.dart';
 import 'package:venera_next/foundation/app_data_operations.dart';
 import 'package:venera_next/foundation/app.dart';
@@ -217,8 +218,11 @@ Future<void> _addFavorite(
   final generation = manager.connectionGeneration;
   final dataPath = App.dataPath;
   final folders = List<String>.unmodifiable(manager.folderNames);
+  if (folders.isEmpty) {
+    context.showMessage(message: 'No folders found'.tl);
+    return;
+  }
   final tree = manager.folderTree;
-  if (folders.isEmpty) return;
   final items = comics
       .map(
         (comic) => FavoriteItem(
@@ -226,9 +230,10 @@ Future<void> _addFavorite(
           name: comic.title,
           coverPath: comic.cover,
           author: comic.subtitle ?? '',
-          type: ComicType(
-            comic.sourceKey == 'local' ? 0 : comic.sourceKey.hashCode,
-          ),
+          // An uninstalled history source has only an "Unknown:<type>" label.
+          type: comic is History
+              ? comic.type
+              : ComicType.fromKey(comic.sourceKey),
           tags: List.of(comic.tags ?? []),
         ),
       )
@@ -290,7 +295,7 @@ Future<void> _addFavorite(
       });
     },
   );
-  if (added && context.mounted) onAdded?.call();
+  if (added && owner.canPresent && currentDatabase()) onAdded?.call();
 }
 
 Future<void> importNetworkFolder(
