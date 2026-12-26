@@ -1,6 +1,5 @@
 import 'package:flutter/foundation.dart';
 import 'package:venera_next/foundation/file_system.dart';
-import 'package:venera_next/foundation/extensions.dart';
 import 'log_file_writer.dart';
 import 'log_redaction.dart';
 
@@ -8,12 +7,13 @@ class LogItem {
   final LogLevel level;
   final String title;
   final String content;
+  final bool retain;
   final DateTime time = DateTime.now();
 
   @override
   toString() => "${level.name} $title $time \n$content\n\n";
 
-  LogItem(this.level, this.title, this.content);
+  LogItem(this.level, this.title, this.content, {this.retain = false});
 }
 
 enum LogLevel { error, warning, info }
@@ -67,7 +67,12 @@ class Log {
 
   static Future<void> flush() => _file?.flush() ?? Future<void>.value();
 
-  static void addLog(LogLevel level, String title, String content) {
+  static void addLog(
+    LogLevel level,
+    String title,
+    String content, {
+    bool retain = false,
+  }) {
     if (isMuted) return;
 
     title = redactLogText(title);
@@ -88,7 +93,7 @@ class Log {
         }
     }
 
-    var newLog = LogItem(level, title, content);
+    var newLog = LogItem(level, title, content, retain: retain);
 
     if (newLog == _logs.lastOrNull) {
       return;
@@ -103,17 +108,17 @@ class Log {
       if (_beforeFile.length > maxLogNumber) _beforeFile.removeAt(0);
     }
     if (_logs.length > maxLogNumber) {
-      var res = _logs.remove(
-        _logs.firstWhereOrNull((element) => element.level == LogLevel.info),
+      // Keep diagnostic events alongside the failures they explain. If no
+      // ordinary info remains, evict the oldest entry, whatever its level.
+      final firstInfo = _logs.indexWhere(
+        (item) => item.level == LogLevel.info && !item.retain,
       );
-      if (!res) {
-        _logs.removeAt(0);
-      }
+      _logs.removeAt(firstInfo < 0 ? 0 : firstInfo);
     }
   }
 
-  static void info(String title, String content) {
-    addLog(LogLevel.info, title, content);
+  static void info(String title, String content, {bool retain = false}) {
+    addLog(LogLevel.info, title, content, retain: retain);
   }
 
   static void warning(String title, String content) {

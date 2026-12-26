@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:typed_data';
 
+import 'package:flutter/foundation.dart' show ValueNotifier;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:venera_next/features/reader/image_downloads.dart';
 import 'package:venera_next/foundation/image_work.dart';
@@ -82,6 +83,51 @@ void main() {
       await owner.dispose();
       await pumpEventQueue();
       expect(requested, hasLength(5));
+    },
+  );
+
+  test(
+    'preload retry cancellation survives waiting for a busy slot and re-enabling',
+    () async {
+      final automatic = ValueNotifier(true);
+      addTearDown(automatic.dispose);
+      final session = ImageWork(automaticImageRetry: automatic);
+      addTearDown(session.dispose);
+      final requested = <String>[];
+      final busy = StreamController<ImageDownloadProgress>();
+      final owner = ReaderImageDownloads(
+        work: session,
+        maximumConcurrent: 1,
+        loader: (image, _, _, _) {
+          requested.add(image);
+          if (image == 'busy') return busy.stream;
+          return Stream.error(TimeoutException('offline'));
+        },
+      );
+      addTearDown(owner.dispose);
+      final keys = [page('failed'), page('busy'), page('next')];
+      owner.replace(keys);
+      await pumpEventQueue();
+      expect(requested, ['failed', 'busy']);
+      await Future<void>.delayed(const Duration(seconds: 2));
+      automatic.value = false;
+      expect(busy.hasListener, isTrue);
+      busy.addError(TimeoutException('offline'));
+      await pumpEventQueue();
+      expect(requested, ['failed', 'busy', 'next']);
+      automatic.value = true;
+      owner.replace(keys);
+      await pumpEventQueue();
+      expect(requested, ['failed', 'busy', 'next']);
+
+      owner.replace([page('new')]);
+      await pumpEventQueue();
+      automatic.value = false;
+      automatic.value = true;
+      await Future<void>.delayed(const Duration(seconds: 2));
+      await pumpEventQueue();
+      expect(requested, ['failed', 'busy', 'next', 'new']);
+      await busy.close();
     },
   );
 

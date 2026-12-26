@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
+import 'package:flutter/foundation.dart' show ValueNotifier;
 import 'package:flutter/painting.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -11,6 +12,7 @@ import 'package:venera_next/foundation/image_work.dart';
 import 'package:venera_next/foundation/image_provider/base_image_provider.dart';
 import 'package:venera_next/foundation/image_provider/image_provider_lifecycle.dart';
 import 'package:venera_next/foundation/image_provider/reader_image.dart';
+import 'package:venera_next/foundation/log.dart';
 import 'package:venera_next/network/image_stream.dart';
 import '../../support/image_provider_fixture.dart';
 
@@ -235,6 +237,76 @@ void main() {
       expect(ready.loads, 1);
     },
   );
+
+  test(
+    'a persistent preload failure stops after one retry even on reorder',
+    () async {
+      Log.clear();
+      addTearDown(Log.clear);
+      final precache = owner(work());
+      final failed = _Provider('offline-neighbour', (_) async {
+        throw TimeoutException('offline');
+      }, retryLoadErrors: false);
+      final ready = provider((_) async => _png);
+      final decisions = Log.logs.where(
+        (entry) => entry.title == 'Reader image retry',
+      );
+      precache.replace([failed, ready], ImageConfiguration.empty);
+      await waitFor(() => decisions.length == 2);
+      expect(decisions.first.content, contains('preload scheduled'));
+      expect(decisions.last.content, contains('reason=limit'));
+      precache.replace([ready, failed], ImageConfiguration.empty);
+      await frame();
+      expect(failed.loads, 2);
+      expect(ready.loads, 1);
+    },
+  );
+
+  test('disable cancels a decoded retry behind a running first load', () async {
+    final automatic = ValueNotifier(true);
+    addTearDown(automatic.dispose);
+    final session = ImageWork(automaticImageRetry: automatic);
+    sessions.add(session);
+    final precache = owner(session);
+    final gate = Completer<void>();
+    releasePending.add(() {
+      if (!gate.isCompleted) gate.complete();
+    });
+    _Provider failingPage(String name) => _Provider(name, (_) async {
+      if (name == 'busy') await gate.future;
+      throw TimeoutException('offline');
+    }, retryLoadErrors: false);
+    final pages = [
+      failingPage('failed'),
+      failingPage('busy'),
+      failingPage('next'),
+    ];
+    precache.replace(pages, ImageConfiguration.empty);
+    await waitFor(() => pages[1].loads == 1);
+    expect(pages.map((page) => page.loads), [1, 1, 0]);
+    await Future<void>.delayed(const Duration(seconds: 2));
+    automatic.value = false;
+    gate.complete();
+    await waitFor(() => pages[2].loads == 1);
+    await waitFor(() => BaseImageProvider.debugActiveLoadCount == 0);
+    await frame();
+    expect(pages.map((page) => page.loads), [1, 1, 1]);
+    automatic.value = true;
+    precache.replace(pages.reversed, ImageConfiguration.empty);
+    await frame();
+    expect(pages.map((page) => page.loads), [1, 1, 1]);
+
+    final fresh = failingPage('fresh');
+    precache.replace([fresh], ImageConfiguration.empty);
+    await waitFor(() => BaseImageProvider.debugActiveLoadCount == 0);
+    await frame();
+    automatic.value = false;
+    automatic.value = true;
+    await Future<void>.delayed(const Duration(seconds: 2));
+    await frame();
+    expect(fresh.loads, 1);
+    await precache.dispose();
+  });
 
   test('held sessions reject precache without resolving an image', () async {
     final session = work();

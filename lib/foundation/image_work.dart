@@ -1,12 +1,19 @@
 import 'dart:async';
+
+import 'package:flutter/foundation.dart' show ValueListenable;
+
 import 'reader_diagnostics.dart';
 
 /// Owns image reads and platform deliveries, including work whose
 /// originating widget has gone away. A cancellation stops the next stage;
 /// completion is acknowledged only after the current stage actually returns.
 class ImageWork {
-  ImageWork({this.diagnostics});
+  ImageWork({this.diagnostics, this.automaticImageRetry});
   final ReaderDiagnostics? diagnostics;
+
+  /// Shared by display and speculative work for this reader only.
+  final ValueListenable<bool>? automaticImageRetry;
+
   final _tasks = <ImageWorkTask>{};
   final _holds = <Object>{};
   final _resumeListeners = <({Object token, void Function() callback})>{};

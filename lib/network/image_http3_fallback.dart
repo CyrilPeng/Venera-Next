@@ -24,6 +24,16 @@ bool isImageTlsConnectionInterruption(Object error) {
               message.contains('terminated')));
 }
 
+Duration imageResponseHeaderTimeout(RequestOptions options) {
+  const timeout = Duration(seconds: 15);
+  final configured = options.receiveTimeout;
+  return configured != null &&
+          configured > Duration.zero &&
+          configured < timeout
+      ? configured
+      : timeout;
+}
+
 Duration imageHttp3HeaderTimeout(
   RequestOptions options,
   rhttp.ClientSettings settings,
