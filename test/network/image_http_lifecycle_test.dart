@@ -116,7 +116,7 @@ void main() {
         await server.close();
       }
       for (final upload in uploads) {
-        unawaited(upload.input.close());
+        upload.dispose();
       }
       uploads.clear();
       servers.clear();
@@ -335,6 +335,9 @@ class _Upload {
   final cancelling = Completer<void>();
   final release = Completer<void>();
   late final StreamController<Uint8List> input;
+  void dispose() {
+    unawaited(input.close());
+  }
 }
 
 class _ImagePeer {

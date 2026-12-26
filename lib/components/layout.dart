@@ -84,10 +84,14 @@ class SliverGridDelegateWithFixedHeight extends SliverGridDelegate {
 class SliverGridDelegateWithComics extends SliverGridDelegate {
   SliverGridDelegateWithComics({
     this.galleryColumns,
+    this.galleryMinWidth = 0,
+    this.galleryExtraHeight = 0,
     this.forceDetailed = false,
   });
 
   final int? galleryColumns;
+  final double galleryMinWidth;
+  final double galleryExtraHeight;
 
   final bool forceDetailed;
 
@@ -123,8 +127,13 @@ class SliverGridDelegateWithComics extends SliverGridDelegate {
     if (crossAxisCount <= 0) {
       crossAxisCount = math.max(1, (width / maxItemWidth).ceil());
     }
+    if (galleryMinWidth > 0) {
+      final capacity = math.max(1, width ~/ galleryMinWidth);
+      crossAxisCount = math.min(crossAxisCount, capacity);
+    }
     final childCrossAxisExtent = width / crossAxisCount;
-    final childMainAxisExtent = childCrossAxisExtent / childAspectRatio;
+    final childMainAxisExtent =
+        childCrossAxisExtent / childAspectRatio + galleryExtraHeight;
     return SliverGridRegularTileLayout(
       crossAxisCount: crossAxisCount,
       mainAxisStride: childMainAxisExtent,
@@ -187,6 +196,8 @@ class SliverGridDelegateWithComics extends SliverGridDelegate {
   bool shouldRelayout(covariant SliverGridDelegate oldDelegate) {
     if (oldDelegate is! SliverGridDelegateWithComics) return true;
     if (oldDelegate.galleryColumns != galleryColumns ||
+        oldDelegate.galleryMinWidth != galleryMinWidth ||
+        oldDelegate.galleryExtraHeight != galleryExtraHeight ||
         oldDelegate.forceDetailed != forceDetailed ||
         oldDelegate.scale != scale ||
         oldDelegate.useBriefMode != useBriefMode) {

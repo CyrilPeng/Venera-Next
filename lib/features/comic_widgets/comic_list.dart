@@ -43,7 +43,10 @@ class SliverGridComics extends StatefulWidget {
     this.onLongPressed,
     this.selections,
     this.showSelectionIndicator = false,
+    this.selectionIndicatorEndInset,
     this.useFavoriteDisplaySettings = false,
+    this.galleryColumns,
+    this.galleryProgressBuilder,
     this.showHiddenCount = true,
     this.keywordScope = ComicKeywordScope.discovery,
   });
@@ -57,6 +60,9 @@ class SliverGridComics extends StatefulWidget {
   final Map<Comic, bool>? selections;
   final bool showSelectionIndicator;
 
+  /// Places the check at the trailing edge instead of over the status badges.
+  final double? selectionIndicatorEndInset;
+
   final void Function()? onLastItemBuild;
 
   final String? Function(Comic)? badgeBuilder;
@@ -68,6 +74,11 @@ class SliverGridComics extends StatefulWidget {
   final void Function(Comic, int heroID)? onLongPressed;
 
   final bool useFavoriteDisplaySettings;
+
+  /// A page-specific gallery. Zero chooses automatic columns, null follows
+  /// the usual comic display mode.
+  final int? galleryColumns;
+  final String Function(Comic)? galleryProgressBuilder;
   final bool showHiddenCount;
   final ComicKeywordScope keywordScope;
 
@@ -218,27 +229,32 @@ class _SliverGridComicsState extends State<SliverGridComics> {
 
   @override
   Widget build(BuildContext context) {
-    final favoriteDisplayState = comicFavoriteDisplayState();
-    final favoriteDisplayMode = widget.useFavoriteDisplaySettings
-        ? (favoriteDisplayState.isGallery
-              ? ComicTileDisplayMode.gallery
-              : ComicTileDisplayMode.detailed)
-        : null;
+    var galleryColumns = widget.galleryColumns;
+    var displayMode = galleryColumns == null
+        ? null
+        : ComicTileDisplayMode.gallery;
+    if (widget.useFavoriteDisplaySettings) {
+      final favorite = comicFavoriteDisplayState();
+      displayMode = favorite.isGallery
+          ? ComicTileDisplayMode.gallery
+          : ComicTileDisplayMode.detailed;
+      galleryColumns = favorite.isGallery ? favorite.galleryColumns : null;
+    }
     final grid = _SliverGridComics(
       comics: comics,
       heroIDs: heroIDs,
       selection: widget.selections,
       showSelectionIndicator: widget.showSelectionIndicator,
+      selectionIndicatorEndInset: widget.selectionIndicatorEndInset,
       onLastItemBuild: widget.onLastItemBuild,
       badgeBuilder: widget.badgeBuilder,
       menuBuilder: widget.menuBuilder,
       onTap: widget.onTap,
       onLongPressed: widget.onLongPressed,
       onBlocked: update,
-      favoriteDisplayMode: favoriteDisplayMode,
-      galleryColumns: favoriteDisplayMode == ComicTileDisplayMode.gallery
-          ? favoriteDisplayState.galleryColumns
-          : null,
+      displayMode: displayMode,
+      galleryColumns: galleryColumns,
+      galleryProgressBuilder: widget.galleryProgressBuilder,
     );
     final hidden = widget.comics.length - comics.length;
     if (!widget.showHiddenCount || hidden == 0) return grid;
@@ -268,8 +284,10 @@ class _SliverGridComics extends StatelessWidget {
     this.onBlocked,
     this.selection,
     required this.showSelectionIndicator,
-    this.favoriteDisplayMode,
+    required this.selectionIndicatorEndInset,
+    this.displayMode,
     this.galleryColumns,
+    this.galleryProgressBuilder,
   });
 
   final List<Comic> comics;
@@ -278,6 +296,7 @@ class _SliverGridComics extends StatelessWidget {
 
   final Map<Comic, bool>? selection;
   final bool showSelectionIndicator;
+  final double? selectionIndicatorEndInset;
 
   final void Function()? onLastItemBuild;
 
@@ -291,9 +310,10 @@ class _SliverGridComics extends StatelessWidget {
 
   final VoidCallback? onBlocked;
 
-  final ComicTileDisplayMode? favoriteDisplayMode;
+  final ComicTileDisplayMode? displayMode;
 
   final int? galleryColumns;
+  final String Function(Comic)? galleryProgressBuilder;
 
   @override
   Widget build(BuildContext context) {
@@ -320,7 +340,8 @@ class _SliverGridComics extends StatelessWidget {
               : null,
           onBlocked: onBlocked,
           heroID: heroIDs[index],
-          displayMode: favoriteDisplayMode,
+          displayMode: displayMode,
+          galleryProgress: galleryProgressBuilder?.call(comics[index]),
         );
         if (selection == null) {
           return comic;
@@ -347,7 +368,8 @@ class _SliverGridComics extends StatelessWidget {
                     children: [
                       comic,
                       PositionedDirectional(
-                        start: 8,
+                        start: selectionIndicatorEndInset == null ? 8 : null,
+                        end: selectionIndicatorEndInset,
                         top: 8,
                         child: IgnorePointer(
                           child: ExcludeSemantics(
@@ -376,7 +398,18 @@ class _SliverGridComics extends StatelessWidget {
       }, childCount: comics.length),
       gridDelegate: SliverGridDelegateWithComics(
         galleryColumns: galleryColumns,
-        forceDetailed: favoriteDisplayMode == ComicTileDisplayMode.detailed,
+        // Leave room for the progress text and for two status icons beside
+        // the selection circle. The stored column preference stays intact.
+        galleryMinWidth: galleryProgressBuilder == null
+            ? 0
+            : (MediaQuery.textScalerOf(context).scale(12) * 8).clamp(
+                96.0,
+                120.0,
+              ),
+        galleryExtraHeight: galleryProgressBuilder == null
+            ? 0
+            : ComicTile.galleryProgressHeight(context),
+        forceDetailed: displayMode == ComicTileDisplayMode.detailed,
       ),
     );
   }

@@ -13,6 +13,9 @@ class SharedRequestStream<T> {
   final void Function(SharedRequestStream<T>) onClosed;
   final _scope = RequestScope();
   final _controllers = <StreamController<T>>{};
+  // cancel() detaches the subscription before _cancelSource awaits it, so
+  // reentrant listeners cannot cancel the source twice.
+  // ignore: cancel_subscriptions
   StreamSubscription<T>? _subscription;
   final _done = Completer<void>();
   bool _started = false;

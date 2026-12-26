@@ -113,6 +113,8 @@ Cat's Eye.cbz
 If there is no `cover.[ext]` in the root folder, the first image from the first
 chapter is used as the cover.
 
+If a single-chapter CBZ includes `book.acbf`, you can [load its subtitles](comic_subtitles.en.md) in the reader after import. This leaves the original images intact.
+
 ### Reimport a Multiple-CBZ Export ZIP
 
 The development branch accepts the application's `comics_export.zip` through

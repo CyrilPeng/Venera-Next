@@ -229,6 +229,7 @@ abstract final class ReaderPreferences {
     false,
   );
   static const splitDualPage = BoolPreference('splitDualPage', false);
+  static const externalSubtitles = BoolPreference('externalSubtitles', false);
   static const splitDualPageInvert = BoolPreference(
     'splitDualPageInvert',
     false,
@@ -277,6 +278,7 @@ abstract final class ReaderPreferences {
     showChapterComments,
     showChapterCommentsAtEnd,
     splitDualPage,
+    externalSubtitles,
     splitDualPageInvert,
   ];
   static Map<String, Object?> get storageDefaults => {

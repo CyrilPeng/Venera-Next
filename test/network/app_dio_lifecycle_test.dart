@@ -624,7 +624,9 @@ class _Adapter extends RHttpAdapter {
 }
 
 class _HeldCall {
-  _HeldCall({this.cancelError});
+  _HeldCall({this.cancelError}) {
+    addTearDown(dispose);
+  }
   final Object? cancelError;
   final started = Completer<void>();
   final cancelled = Completer<void>();
@@ -633,6 +635,10 @@ class _HeldCall {
       Completer<({int statusCode, Map<String, List<String>> headers})>();
   final body = StreamController<Uint8List>();
   int cancels = 0;
+
+  void dispose() {
+    unawaited(body.close());
+  }
 
   void respond() =>
       headers.complete((statusCode: 200, headers: <String, List<String>>{}));

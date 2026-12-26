@@ -227,14 +227,14 @@ class SourceUpdateService {
     final adapter = dio.httpClientAdapter;
     Object? cause;
     StackTrace? causeStack;
+    late T result;
+    final failures = <({Object error, StackTrace stack})>[];
     try {
-      return await action(dio);
+      result = await action(dio);
     } catch (error, stack) {
       cause = error;
       causeStack = stack;
-      rethrow;
     } finally {
-      final failures = <({Object error, StackTrace stack})>[];
       Future<void> release(FutureOr<void> Function() close) async {
         try {
           await close();
@@ -247,16 +247,18 @@ class SourceUpdateService {
       if (adapter is RHttpAdapter) {
         await release(adapter.waitForIdle);
       }
-      if (failures.isNotEmpty) {
-        final failure = SourceUpdateCloseFailure(
-          failures,
-          cause: cause,
-          causeStack: causeStack,
-        );
-        _cleanupFailures.add((error: failure, stack: StackTrace.current));
-        throw failure;
-      }
     }
+    if (failures.isNotEmpty) {
+      final failure = SourceUpdateCloseFailure(
+        failures,
+        cause: cause,
+        causeStack: causeStack,
+      );
+      _cleanupFailures.add((error: failure, stack: StackTrace.current));
+      throw failure;
+    }
+    if (cause != null) Error.throwWithStackTrace(cause, causeStack!);
+    return result;
   }
 
   Future<void> closeAndWait() {
