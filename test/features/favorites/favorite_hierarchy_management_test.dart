@@ -472,10 +472,7 @@ void main() {
         matching: find.byIcon(Icons.arrow_downward),
       ),
     );
-    await tester.sendKeyEvent(
-      LogicalKeyboardKey.goBack,
-      physicalKey: PhysicalKeyboardKey.escape,
-    );
+    await tester.binding.handlePopRoute();
     await settleSidebarWork(tester, () => showing);
     final tree = host.manager.folderTree;
     expect(tree.childrenOf(parent.id).map((folder) => folder.name), [

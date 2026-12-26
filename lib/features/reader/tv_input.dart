@@ -93,11 +93,7 @@ class _TvReaderInputState extends State<TvReaderInput>
 
   KeyEventResult _onKey(FocusNode _, KeyEvent event) {
     final key = event.logicalKey;
-    final back = const [
-      LogicalKeyboardKey.escape,
-      LogicalKeyboardKey.goBack,
-      LogicalKeyboardKey.gameButtonB,
-    ].contains(key);
+    final back = TvNavigation.backShortcuts.contains(key);
     final activate = const [
       LogicalKeyboardKey.select,
       LogicalKeyboardKey.enter,
