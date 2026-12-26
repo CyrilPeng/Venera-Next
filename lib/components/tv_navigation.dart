@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart' show defaultTargetPlatform;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:venera_next/foundation/app_profile.dart';
@@ -17,6 +18,17 @@ class TvNavigation extends StatelessWidget {
   final Widget child;
   final bool? enabled;
   final VoidCallback? onBack;
+
+  // Android TV can deliver KEYCODE_BACK to Flutter as both goBack and a
+  // system pop. Leave it to Android so one press only closes one layer.
+  static const _backShortcuts = [
+    LogicalKeyboardKey.escape,
+    LogicalKeyboardKey.gameButtonB,
+  ];
+  static List<LogicalKeyboardKey> get backShortcuts =>
+      defaultTargetPlatform == TargetPlatform.android
+      ? _backShortcuts
+      : const [..._backShortcuts, LogicalKeyboardKey.goBack];
 
   static bool enabledOf(BuildContext context) =>
       context.dependOnInheritedWidgetOfExactType<_TvMode>()?.enabled ??
@@ -63,11 +75,7 @@ class TvNavigation extends StatelessWidget {
           child: CallbackShortcuts(
             bindings: {
               if (onBack != null)
-                for (final key in [
-                  LogicalKeyboardKey.escape,
-                  LogicalKeyboardKey.goBack,
-                  LogicalKeyboardKey.gameButtonB,
-                ])
+                for (final key in backShortcuts)
                   SingleActivator(key, includeRepeats: false): onBack!,
             },
             child: FocusTraversalGroup(
