@@ -28,6 +28,7 @@ class SearchResultPage extends StatefulWidget {
     required this.text,
     required this.sourceKey,
     this.options,
+    this.recordHistory = true,
   });
 
   final String text;
@@ -35,6 +36,10 @@ class SearchResultPage extends StatefulWidget {
   final String sourceKey;
 
   final List<String>? options;
+
+  /// Source changes keep the same query and should not add a duplicate entry
+  /// to the search history.
+  final bool recordHistory;
 
   @override
   State<SearchResultPage> createState() => _SearchResultPageState();
@@ -130,7 +135,9 @@ class _SearchResultPageState extends State<SearchResultPage> {
     controller = SearchBarController(currentText: text, onSearch: search);
     options = widget.options ?? const [];
     validateOptions();
-    unawaited(_recordSearchHistory(text));
+    if (widget.recordHistory) {
+      unawaited(_recordSearchHistory(text));
+    }
     suggestionsController = _SuggestionsController(controller, sourceKey);
     super.initState();
   }
@@ -222,14 +229,24 @@ class _SearchResultPageState extends State<SearchResultPage> {
               !enabledSearchSources().any((s) => s.key == result.sourceKey)) {
             return;
           }
+          if (sourceChanged) {
+            // Keep the previous source result on the navigation stack.  A
+            // source switch is a new search context, so the system back
+            // button should return to the result that was visible before the
+            // switch instead of jumping all the way back to the search form.
+            unawaited(
+              context.to(
+                () => SearchResultPage(
+                  text: text,
+                  sourceKey: result.sourceKey,
+                  options: result.options,
+                  recordHistory: false,
+                ),
+              ),
+            );
+            return;
+          }
           setState(() {
-            if (sourceChanged) {
-              sourceKey = result.sourceKey;
-              suggestionsController = _SuggestionsController(
-                controller,
-                sourceKey,
-              );
-            }
             options = result.options;
             text = _applyConfiguredLanguageFilter(controller.text);
             controller.currentText = text;
