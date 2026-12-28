@@ -46,6 +46,8 @@ class CommentBody {
           case CommentSpoilerBlock():
             if (block.inlineText case final text?) {
               buffer.write(text);
+            } else if (block.maskedImage != null) {
+              buffer.writeln();
             } else {
               buffer.writeln();
               append(block.children);
@@ -87,6 +89,7 @@ final class CommentSpoilerBlock extends CommentBlock {
   CommentSpoilerBlock(
     List<CommentBlock> children, {
     this.inline = false,
+    this.mask = false,
     this.label,
     this.expandedLabel,
   }) : children = List.unmodifiable(children);
@@ -98,12 +101,13 @@ final class CommentSpoilerBlock extends CommentBlock {
 
   final List<CommentBlock> children;
   final bool inline;
+  final bool mask;
   final String? label, expandedLabel;
 
   /// Eligible single-line plain text for inline masking; null falls back to
   /// the block-level spoiler.
   String? get inlineText {
-    if (!inline || children.isEmpty) return null;
+    if (!inline || mask || children.isEmpty) return null;
     final buffer = StringBuffer();
     for (final child in children) {
       if (child is! CommentTextBlock || child.link != null) return null;
@@ -112,6 +116,26 @@ final class CommentSpoilerBlock extends CommentBlock {
     }
     final text = buffer.toString();
     return _blankOnly.hasMatch(text) ? null : text;
+  }
+
+  /// Eligible single image for in-place masking; null falls back to the
+  /// block-level spoiler when the content is not exactly one image plus
+  /// optional blank text.
+  CommentImageBlock? get maskedImage {
+    if (!mask || inline || children.isEmpty) return null;
+    CommentImageBlock? image;
+    for (final child in children) {
+      switch (child) {
+        case CommentImageBlock():
+          if (image != null) return null;
+          image = child;
+        case CommentTextBlock(:final text, :final link):
+          if (link != null || !_blankOnly.hasMatch(text)) return null;
+        case CommentBreakBlock() || CommentSpoilerBlock():
+          return null;
+      }
+    }
+    return image;
   }
 }
 
@@ -224,6 +248,7 @@ class _CommentBodyParser {
               CommentSpoilerBlock(
                 read(children, depth + 1),
                 inline: _optionalBool(raw, 'inline'),
+                mask: _optionalBool(raw, 'mask'),
                 label: commentOptionalLabel(_optionalString(raw, 'label')),
                 expandedLabel: commentOptionalLabel(
                   _optionalString(raw, 'expandedLabel'),

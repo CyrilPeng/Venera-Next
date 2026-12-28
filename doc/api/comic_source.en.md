@@ -301,7 +301,7 @@ new Comment({
 | `text` | Required string `text`, optional `link`. Text is literal; adjacent text fragments join without automatic HTML or URL parsing. |
 | `image` | Required `url`, optional `alt` and `link`. Images appear as blocks at their original positions. A link opens its target; otherwise tapping opens a closable, zoomable image preview. |
 | `break` | Inserts a newline; no other fields required. |
-| `spoiler` | Required block array `children`; optional boolean `inline` (default `false`). Collapsed initially; text and images are rendered only after the user expands it. With `inline: true` and a single line of non-blank plain-text children, it renders as an inline mask in the paragraph flow (see below). |
+| `spoiler` | Required block array `children`; optional booleans `inline` and `mask` (both default `false`). Collapsed initially; text and images are rendered only after the user expands it. With `inline: true` and a single line of non-blank plain-text children, it renders as an inline mask in the paragraph flow; with `mask: true` and a single image (plus optional unlinked blank text), it renders as an in-place masked placeholder (see below). |
 
 Sources define content, order, and link targets. The App controls typography, themes, spacing, image dimensions, and interaction. Compact details previews continue omitting images and keep spoilers collapsed. User keyword filters inspect text, including spoiler text, without treating image URLs as comment text.
 
@@ -358,6 +358,23 @@ To hide part of a sentence, set `inline: true` on the corresponding `spoiler` bl
 - Adjacent plain-text children may form one non-blank paragraph. Soft wrapping is fine. Links, images, hard line breaks or nested spoilers fall back to a collapsed block. Older clients ignore `inline` and collapse the block.
 - Each mask can be revealed independently. Copied text replaces hidden characters with `█`. Screen readers receive the reveal prompt: the block's `label`, the source's `collapsedLabel` or the app default, in that order. `expandedLabel` applies only to block folding. Keyword filtering still checks the original text.
 - Omitting `inline` or setting it to `null` means `false`. Any other non-boolean value fails the read.
+
+When a comment image or GIF is itself a spoiler, set `mask: true` on a `spoiler` block that contains a single image. For example:
+
+```js
+[
+  {type: "text", text: "The foreshadowing is pictured below"},
+  {type: "spoiler", mask: true, children: [
+    {type: "image", url: "https://example.invalid/secret.gif"}
+  ]}
+]
+```
+
+- The in-place placeholder matches the existing image frame size, so surrounding content does not move before or after revealing. Tapping the placeholder reveals the image in place without opening a preview or link. Once revealed, the image behaves normally: a later tap opens a closable, zoomable preview, or the target link when `link` is set, and never hides the image again.
+- The image is not requested while masked. Screen readers receive only the reveal prompt and never the image's `alt`; normal image semantics and preview return after revealing. The prompt comes from the block's `label`, the source's `collapsedLabel` or the app default, in that order. `expandedLabel` applies only to block folding.
+- Compact previews that omit images, such as the details preview, omit an in-place eligible masked image entirely, leaving neither a placeholder nor a collapsed bar.
+- In-place masking applies only when the children are exactly one image plus optional unlinked blank text. These cases fall back to block folding without error: `inline: true` together with `mask: true`; no image; two or more images; visible text or linked text besides the image; a `break` block; a nested spoiler.
+- Omitting `mask` or setting it to `null` means `false`. Any other non-boolean value fails the read. Older clients ignore `mask` and show the block collapsed.
 
 Each comment accepts at most eight `actions`. IDs must be unique within the list and match `^[a-zA-Z][a-zA-Z0-9_-]{0,39}$`. Each `label` is nonempty plain text of at most 120 JavaScript characters; an optional `confirmation` is nonempty text of at most 512 characters. All folding labels are limited to 120 characters; block labels count toward the comment text budget. Throw on unknown actions, permission failures or site rejection. The App does not infer permissions or destructive behavior from labels.
 
