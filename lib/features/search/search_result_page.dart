@@ -145,7 +145,7 @@ class _SearchResultPageState extends State<SearchResultPage> {
       return;
     }
     if (options.length != searchOptions.length) {
-      options = searchOptions.map((e) => e.defaultValue).toList();
+      options = sourceSearchDefaults(sourceKey, searchOptions);
     }
   }
 
@@ -222,6 +222,7 @@ class _SearchResultPageState extends State<SearchResultPage> {
               !enabledSearchSources().any((s) => s.key == result.sourceKey)) {
             return;
           }
+          unawaited(rememberSearchTags(result.sourceKey, result.options));
           setState(() {
             if (sourceChanged) {
               sourceKey = result.sourceKey;
@@ -500,7 +501,7 @@ class _SearchSettingsDialogState extends State<_SearchSettingsDialog> {
                     final searchOptions =
                         e.searchPageData!.searchOptions ??
                         const <SearchOptions>[];
-                    options = searchOptions.map((e) => e.defaultValue).toList();
+                    options = sourceSearchDefaults(searchTarget, searchOptions);
                   });
                 },
               );
@@ -529,7 +530,7 @@ class _SearchSettingsDialogState extends State<_SearchSettingsDialog> {
         ComicSource.find(searchTarget)?.searchPageData?.searchOptions ??
         <SearchOptions>[];
     if (searchOptions.length != options.length) {
-      options = searchOptions.map((e) => e.defaultValue).toList();
+      options = sourceSearchDefaults(searchTarget, searchOptions);
     }
     if (searchOptions.isEmpty) {
       return const SizedBox();
@@ -538,6 +539,7 @@ class _SearchSettingsDialogState extends State<_SearchSettingsDialog> {
       final option = searchOptions[i];
       children.add(
         SearchOptionWidget(
+          key: ValueKey((searchTarget, option.field, i)),
           option: option,
           value: options[i],
           onChanged: (value) {

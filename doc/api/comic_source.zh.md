@@ -158,7 +158,17 @@ chapters: [
 
 页码从 1 开始；游标首次为 `null`，没有下一页时也返回 `next: null`。不要把游标接口写成返回 `maxPage`。搜索、分页探索与排行同时实现两种方式时，页码回调优先；一般只实现一种。
 
-`search.optionList` 中每项使用 `{label, type, options, default}`，选项文本为 `"值-显示名称"`。类型为 `select`、`multi-select` 或 `dropdown`；多选传入 JSON 数组字符串，未选中的下拉项可为 `null`。可通过 `search.enableTagsSuggestions` 与同步回调 `onTagSuggestionSelected(namespace, tag)` 控制标签建议插入的字符串。
+`search.optionList` 中每项使用 `{label, type, options, default}`，选项文本为 `"值-显示名称"`。类型为 `select`、`multi-select` 或 `dropdown`；多选传入 JSON 数组字符串，未选中的下拉项可为 `null`。
+
+源需要按自己的接口筛选标签时，可以显式声明一个自由输入项：
+
+```javascript
+{ label: "标签", type: "tag-input", field: "tags", default: "" }
+```
+
+`field` 是该漫画源内部稳定且唯一的非空字段名。输入值默认为空，或使用源声明的字符串 `default`。提交单源搜索或确认筛选后，应用在本机按源编号和字段名记住输入（包括主动清空）。取消不保存。聚合搜索及其展开页只用源的默认值。缺少标签名、字段名或字段名重复的输入项不显示，对应参数保留为空字符串，其他选项的位置不变。
+
+应用只把用户输入的原字符串按该项位置传给 `search.load`／`search.loadNext`，不会内置标签、翻译标签或根据已加载结果做本地假过滤；没有 `tag-input` 和 `field` 声明的源不会显示标签输入框。多个标签的分隔符、命名空间和匹配规则均由源定义。标签建议功能仍可通过 `search.enableTagsSuggestions` 与同步回调 `onTagSuggestionSelected(namespace, tag)` 单独提供。
 
 ### 探索页
 
