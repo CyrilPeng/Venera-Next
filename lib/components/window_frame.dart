@@ -912,18 +912,30 @@ class _VirtualWindowFrameState extends State<VirtualWindowFrame>
   }
 
   Widget _buildVirtualWindowFrame(BuildContext context) {
+    // GTK's transparent surface is not consistently composited by Linux
+    // Wayland/X11 window managers. Keeping a transparent 4px ring around the
+    // content can therefore turn the shadow area into an opaque black border.
+    // Linux uses an opaque content surface as a safe fallback; other desktop
+    // platforms keep the rounded custom frame and shadow.
+    final linuxFallback = App.isLinux;
     return Container(
       decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(_isMaximized ? 0 : 8),
-        color: Colors.transparent,
-        boxShadow: <BoxShadow>[
-          BoxShadow(
-            color: Colors.black.toOpacity(_isFocused ? 0.4 : 0.2),
-            blurRadius: 4,
-          ),
-        ],
+        borderRadius: BorderRadius.circular(
+          linuxFallback || _isMaximized ? 0 : 8,
+        ),
+        color: linuxFallback
+            ? Theme.of(context).scaffoldBackgroundColor
+            : Colors.transparent,
+        boxShadow: linuxFallback
+            ? null
+            : <BoxShadow>[
+                BoxShadow(
+                  color: Colors.black.toOpacity(_isFocused ? 0.4 : 0.2),
+                  blurRadius: 4,
+                ),
+              ],
       ),
-      clipBehavior: Clip.antiAlias,
+      clipBehavior: linuxFallback ? Clip.none : Clip.antiAlias,
       child: widget.child,
     );
   }
@@ -932,10 +944,14 @@ class _VirtualWindowFrameState extends State<VirtualWindowFrame>
   Widget build(BuildContext context) {
     return DragToResizeArea(
       enableResizeEdges: (_isMaximized || _isFullScreen) ? [] : null,
-      child: Padding(
-        padding: EdgeInsets.all(_isMaximized ? 0 : 4),
-        child: _buildVirtualWindowFrame(context),
-      ),
+      // Do not expose a transparent outer ring on Linux. Some compositors
+      // paint that ring black instead of preserving the GTK alpha channel.
+      child: App.isLinux
+          ? _buildVirtualWindowFrame(context)
+          : Padding(
+              padding: EdgeInsets.all(_isMaximized ? 0 : 4),
+              child: _buildVirtualWindowFrame(context),
+            ),
     );
   }
 
