@@ -47,6 +47,13 @@ class _NetworkSettingsState extends State<NetworkSettings> {
                   .tl,
           preference: NetworkPreferences.skipUnavailableDownloadImages,
         ).toSliver(),
+        SwitchSetting.preference(
+          title: 'Continue with the next comic after a download failure'.tl,
+          subtitle:
+              'Keep failed comics for retry when a network request fails. Storage errors still stop the queue.'
+                  .tl,
+          preference: NetworkPreferences.skipFailedDownloads,
+        ).toSliver(),
       ],
     );
   }

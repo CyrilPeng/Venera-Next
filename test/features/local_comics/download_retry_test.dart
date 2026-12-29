@@ -6,10 +6,59 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:rhttp/rhttp.dart' as rhttp;
 import 'package:venera_next/features/local_comics/download_retry.dart';
 import 'package:venera_next/foundation/operation_failure.dart';
+import 'package:venera_next/network/cloudflare.dart';
 
 void main() {
+  test('whole comic continuation is limited to typed remote failures', () {
+    final request = RequestOptions(path: '/cover');
+    for (final status in [401, 403, 404, 407, 408, 410, 429, 503]) {
+      expect(
+        downloadQueueFailure(
+          DioException.badResponse(
+            statusCode: status,
+            requestOptions: request,
+            response: Response(requestOptions: request, statusCode: status),
+          ),
+        ),
+        status == 401
+            ? DownloadQueueFailure.login
+            : status == 407
+            ? isNull
+            : DownloadQueueFailure.network,
+      );
+    }
+    for (final error in <Object>[
+      const SocketException('offline'),
+      const HandshakeException('invalid certificate'),
+      CloudflareException('https://example.org'),
+      TimeoutException('remote'),
+    ]) {
+      expect(
+        downloadQueueFailure(
+          DioException(requestOptions: request, error: error),
+        ),
+        DownloadQueueFailure.network,
+      );
+      expect(
+        downloadQueueFailure(
+          DioException.requestCancelled(requestOptions: request, reason: error),
+        ),
+        isNull,
+      );
+    }
+    for (final error in <Object>[
+      const FileSystemException('permission denied'),
+      StateError('internal'),
+      OperationFailure.message('cancel', kind: FailureKind.cancelled),
+      OperationFailure.message('unsupported', kind: FailureKind.unsupported),
+      'Cloudflare',
+    ]) {
+      expect(downloadQueueFailure(error), isNull);
+    }
+  });
+
   test(
-    'skip policy excludes authentication, TLS, cancellation and local storage',
+    'skip policy excludes authentication, cancellation and local storage',
     () {
       for (final status in [401, 403, 404, 410, 429, 500]) {
         final request = RequestOptions(path: '/page');
@@ -32,6 +81,34 @@ void main() {
       ]) {
         expect(canSkipUnavailableDownloadImage(error), isFalse);
       }
+      final request = RequestOptions(path: '/page');
+      expect(
+        canSkipUnavailableDownloadImage(CloudflareException('https://example')),
+        isTrue,
+      );
+      final certificate = rhttp.RhttpInvalidCertificateException(
+        request: rhttp.HttpRequest(url: request.path),
+        message: 'invalid',
+      );
+      expect(canSkipUnavailableDownloadImage(certificate), isTrue);
+      expect(
+        canSkipUnavailableDownloadImage(
+          DioException.requestCancelled(
+            requestOptions: request,
+            reason: certificate,
+          ),
+        ),
+        isFalse,
+      );
+      expect(
+        canSkipUnavailableDownloadImage(
+          DioException(
+            requestOptions: request,
+            type: DioExceptionType.badCertificate,
+          ),
+        ),
+        isTrue,
+      );
       expect(
         canSkipUnavailableDownloadImage(const SocketException('offline')),
         isTrue,

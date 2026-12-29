@@ -12,8 +12,19 @@ import 'package:venera_next/foundation/app.dart';
 import 'package:venera_next/foundation/appdata.dart';
 import 'package:venera_next/features/comic_source/comic_source.dart';
 import 'package:venera_next/features/local_comics/local_comics.dart';
+import 'package:venera_next/network/app_dio.dart' show AppDio, RHttpAdapter;
+import 'package:venera_next/network/cloudflare.dart';
 import 'package:venera_next/network/images.dart';
 import 'support/download_task_fixture.dart';
+
+class _FailedImageAdapter extends RHttpAdapter {
+  _FailedImageAdapter(Object error)
+    : super(startStreamCall: (_, _, _) async => throw error);
+
+  @override
+  Future<rhttp.ClientSettings> get settings async =>
+      const rhttp.ClientSettings();
+}
 
 void main() {
   const sourceKey = 'download_task_test_source';
@@ -23,6 +34,7 @@ void main() {
     ComicSourceManager().add(downloadFixtureSource(sourceKey));
     appdata.settings['downloadThreads'] = 1;
     appdata.settings['skipUnavailableDownloadImages'] = false;
+    appdata.settings['skipFailedDownloads'] = false;
   });
 
   tearDown(() {
@@ -61,6 +73,147 @@ void main() {
       restored.dispose();
     },
   );
+
+  test(
+    'an expired source login advances once, preserving a sign-in hint after restore',
+    () async {
+      final root = Directory.systemTemp.createTempSync('download-account-');
+      App.dataPath = root.path;
+      App.cachePath = root.path;
+      final manager = LocalManager(initializeSources: () async {});
+      await manager.init();
+      appdata.settings['skipFailedDownloads'] = true;
+      var calls = 0;
+      final task = ImagesDownloadTask(
+        storage: manager,
+        comicId: 'new',
+        comicTitle: 'Not loaded',
+        source: downloadFixtureSource(
+          sourceKey,
+          loadComicInfo: (_) async {
+            calls++;
+            return const Res.error('Login expired');
+          },
+        ),
+      );
+      final next = CompletionQueueTask('other');
+      try {
+        manager.restorePausedDownloads([task, next]);
+        manager.resumeDownload(task);
+        await task.debugResumeFuture;
+        await pumpEventQueue();
+        expect(calls, 1);
+        expect(task.requiresLogin, isTrue);
+        expect(next.resumes, 1);
+        await manager.pendingDownloadTaskWrites;
+        manager.restoreDownloadingTasks();
+        final restored = manager.downloadingTasks.single;
+        expect(restored.isSkipped, isTrue);
+        expect(restored.requiresLogin, isTrue);
+        expect(restored.title, 'Not loaded');
+        restored.dispose();
+      } finally {
+        await manager.pendingDownloadTaskWrites;
+        manager.dispose();
+        task.dispose();
+        next.dispose();
+        root.deleteSync(recursive: true);
+      }
+    },
+  );
+
+  for (final auto in [true, false]) {
+    test(
+      'blocked first comic keeps its cursor and advances only by policy or menu: auto=$auto',
+      () async {
+        final root = Directory.systemTemp.createTempSync('download-skipped-');
+        App.dataPath = root.path;
+        App.cachePath = root.path;
+        final manager = LocalManager(initializeSources: () async {});
+        await manager.init();
+        final output = Directory('${manager.path}/blocked')..createSync();
+        final attempts = <String>[];
+        var recovered = false;
+        Stream<ImageDownloadProgress> load(
+          String image,
+          String? _,
+          String _,
+          String _,
+        ) async* {
+          attempts.add(image);
+          if (!recovered) throw CloudflareException('https://example.invalid');
+          final bytes = base64Decode(
+            'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9Wl6uwAAAABJRU5ErkJggg==',
+          );
+          yield ImageDownloadProgress(
+            currentBytes: bytes.length,
+            totalBytes: bytes.length,
+            imageBytes: bytes,
+          );
+        }
+
+        final task = ImagesDownloadTask.fromJson(manager, {
+          'type': 'ImagesDownloadTask',
+          'source': sourceKey,
+          'comicId': 'blocked',
+          'comic': archiveDownloadComic(sourceKey, id: 'blocked').toJson(),
+          'path': output.path,
+          'cover': 'cover.png',
+          'images': {
+            '': ['done', 'blocked'],
+          },
+          'downloadedCount': 1,
+          'totalCount': 2,
+          'index': 1,
+          'chapter': 0,
+        }, loadImage: load)!;
+        final next = CompletionQueueTask('next');
+        try {
+          manager.restorePausedDownloads([task, next]);
+          appdata.settings['skipFailedDownloads'] = auto;
+          manager.resumeDownload(task);
+          await task.debugResumeFuture;
+          await pumpEventQueue();
+          expect(task.isSkipped, auto);
+          expect(next.resumes, auto ? 1 : 0);
+          if (!auto) manager.skipFailedDownload(task);
+          await pumpEventQueue();
+          expect(next.resumes, 1);
+          expect(manager.find(task.id, task.comicType), isNull);
+          expect(task.isAwaitingMissingPages, isFalse);
+          expect(task.progress, 0.5);
+          await manager.pendingDownloadTaskWrites;
+          manager.restoreDownloadingTasks();
+          final restored = manager.downloadingTasks.single;
+          expect(restored.isSkipped, isTrue);
+          expect(restored.isPaused, isTrue);
+          expect(manager.currentDownloadingTask, isNull);
+          expect(restored.progress, 0.5);
+          final retry = ImagesDownloadTask.fromJson(
+            manager,
+            restored.toJson(),
+            loadImage: load,
+          )!;
+          manager.restorePausedDownloads([retry]);
+          restored.dispose();
+          recovered = true;
+          await manager.retrySkippedDownload(retry);
+          await pumpEventQueue();
+          await retry.debugResumeFuture;
+          expect(attempts, ['blocked', 'blocked']);
+          expect(manager.downloadingTasks, isEmpty);
+          expect(manager.isDownloaded(task.id, task.comicType), isTrue);
+          retry.dispose();
+        } finally {
+          await manager.pendingDownloadTaskWrites;
+          manager.dispose();
+          task.dispose();
+          next.dispose();
+          root.deleteSync(recursive: true);
+        }
+      },
+    );
+  }
 
   test(
     'incomplete library pages retain positions across restart and repair without redownloading',
@@ -274,6 +427,95 @@ void main() {
         },
       );
     }
+  }
+
+  for (final failure in <({String name, Object error})>[
+    (
+      name: 'Cloudflare challenge',
+      error: CloudflareException('https://example'),
+    ),
+    (
+      name: 'invalid certificate',
+      error: rhttp.RhttpInvalidCertificateException(
+        request: rhttp.HttpRequest(url: 'https://example.invalid/image'),
+        message: 'invalid',
+      ),
+    ),
+  ]) {
+    test(
+      'explicit continuation records ${failure.name} and continues the queue',
+      () async {
+        final root = Directory.systemTemp.createTempSync('download-continue-');
+        final storage = DownloadStorageFixture(root.path);
+        final bytes = base64Decode(
+          'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9Wl6uwAAAABJRU5ErkJggg==',
+        );
+        final attempts = <String, int>{};
+        Stream<ImageDownloadProgress> load(
+          String key,
+          String? _,
+          String _,
+          String _,
+        ) async* {
+          attempts[key] = (attempts[key] ?? 0) + 1;
+          if (key == 'missing.png') {
+            // Exercise Dio's wrapping of failures from the native transport.
+            final client = AppDio.forImages(
+              BaseOptions(responseType: ResponseType.stream),
+            )..httpClientAdapter = _FailedImageAdapter(failure.error);
+            try {
+              await client.request<ResponseBody>(
+                'https://example.invalid/image',
+              );
+            } finally {
+              client.close(force: true);
+            }
+          }
+          yield ImageDownloadProgress(
+            currentBytes: bytes.length,
+            totalBytes: bytes.length,
+            imageBytes: bytes,
+          );
+        }
+
+        final task = ImagesDownloadTask(
+          storage: storage,
+          source: downloadFixtureSource(
+            sourceKey,
+            loadComicPages: (_, _) async =>
+                Res(['first.png', 'missing.png', 'last.png']),
+          ),
+          comicId: 'continue-${failure.name}',
+          comic: archiveDownloadComic(
+            sourceKey,
+            id: 'continue-${failure.name}',
+          ),
+          skipUnavailableImages: true,
+          loadThumbnail: (_, _) => Stream.value(
+            ImageDownloadProgress(
+              currentBytes: bytes.length,
+              totalBytes: bytes.length,
+              imageBytes: bytes,
+            ),
+          ),
+          loadImage: load,
+        );
+        try {
+          task.resume();
+          await task.debugResumeFuture;
+          expect(task.isError, isFalse);
+          expect(task.isAwaitingMissingPages, isTrue);
+          expect(task.missingImageCount, 1);
+          expect(attempts, {'first.png': 1, 'missing.png': 1, 'last.png': 1});
+          expect(storage.completed, isEmpty);
+        } finally {
+          task.pause();
+          await task.pendingCleanup;
+          task.dispose();
+          root.deleteSync(recursive: true);
+        }
+      },
+    );
   }
 
   for (final recovery in ['network', 'resume', 'exhausted']) {
