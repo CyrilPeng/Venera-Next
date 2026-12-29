@@ -555,6 +555,35 @@ void main() {
     },
   );
 
+  for (final query in ['test', 'test language:english']) {
+    testWidgets('switching sources carries only the entered query: $query', (
+      tester,
+    ) async {
+      final fixture = DiscoveryFixture();
+      await fixture.prepare(tester, count: 2, firstKey: 'nhentai');
+      _size(tester, const Size(375, 812));
+      appdata.settings['autoAddLanguageFilter'] = 'chinese';
+      await tester.pumpWidget(
+        _host(
+          fixture,
+          page: SearchResultPage(text: query, sourceKey: 'nhentai'),
+        ),
+      );
+      await _flush(tester, appdata.saveData(false));
+      expect(
+        fixture.searches.single.$2,
+        query == 'test' ? 'test language:chinese' : query,
+      );
+      await tester.tap(find.byIcon(Icons.tune));
+      await _settle(tester);
+      await tester.tap(find.text('示例源 02'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Confirm'));
+      await _settle(tester);
+      expect(fixture.searches.last, ('preview-1', query));
+    });
+  }
+
   testWidgets('result filters commit together once and survive reopening', (
     tester,
   ) async {
