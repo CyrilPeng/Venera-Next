@@ -176,6 +176,46 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  for (final multi in [false, true]) {
+    testWidgets('read-only favorites omit removal; multi=$multi', (
+      tester,
+    ) async {
+      final source = FavoriteData(
+        key: 'test',
+        title: 'Remote',
+        multiFolder: multi,
+        loadComic: (page, [folder]) async => const Res(<Comic>[]),
+        loadNext: null,
+        loadFolders: multi
+            ? ([id]) async => const Res({'folder-id': 'Target folder'})
+            : null,
+      );
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(body: NetworkFavoritePage(source, showFolders: () {})),
+        ),
+      );
+      await tester.pumpAndSettle();
+      if (multi) {
+        await tester.tap(find.text('Target folder'));
+        await tester.pumpAndSettle();
+      }
+      final list = tester.widget<ComicList>(find.byType(ComicList));
+      const book = Comic(
+        'Book',
+        '',
+        'book',
+        null,
+        null,
+        '',
+        'test',
+        null,
+        null,
+      );
+      expect(list.menuBuilder?.call(book) ?? [], isEmpty);
+    });
+  }
+
   testWidgets('folder removal sends the selected folder identity', (
     tester,
   ) async {
