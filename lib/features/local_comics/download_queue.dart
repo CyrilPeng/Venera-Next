@@ -21,6 +21,7 @@ class DownloadQueue {
   Future<void>? _pendingStop;
   int? _scheduledResumeRevision;
   DownloadTask? _scheduledRetry;
+  bool _pausedByUser = false;
   Completer<void>? _suspension;
 
   bool get isSuspended => _suspension != null;
@@ -53,6 +54,7 @@ class DownloadQueue {
     _tasks
       ..clear()
       ..addAll(snapshot);
+    _pausedByUser = false;
     _scheduledRetry = null;
     _revision++;
   }
@@ -71,11 +73,14 @@ class DownloadQueue {
   void add(DownloadTask task) {
     if (_suspension != null) throw StateError('Download queue is suspended');
     if (contains(task.id, task.comicType)) return;
+    // A newly published head is still paused until its listeners return.
+    // Only an explicit pause should prevent additions from starting it.
+    if (currentTask == null) _pausedByUser = false;
     final retry = isResumePending ? _scheduledRetry : null;
     _tasks.add(task);
     final revision = ++_revision;
     _publish();
-    _resumeIfUnchanged(revision, retry: retry);
+    if (!_pausedByUser) _resumeIfUnchanged(revision, retry: retry);
   }
 
   void complete(DownloadTask task) {
@@ -116,8 +121,8 @@ class DownloadQueue {
     }
   }
 
-  /// Retain the failed head without committing it to the library. Drain
-  /// canceled image transfers before starting work from another source.
+  /// Only a previous library entry can be updated by a failed repair. A
+  /// failed first run never creates a comic. Drain transfers before advancing.
   void skipFailed(DownloadTask task) {
     if (_suspension != null ||
         !identical(currentTask, task) ||
@@ -126,6 +131,15 @@ class DownloadQueue {
         isResumePending ||
         _canceling.contains(task) ||
         _completing.contains(task)) {
+      return;
+    }
+    if (task.restoreFailedPageRepair()) {
+      try {
+        retainIncomplete(task);
+      } catch (error, stack) {
+        task.prepareMissingPageRetry();
+        reportError(error, stack);
+      }
       return;
     }
     _stopBeforeScheduling(task, () {});
@@ -172,6 +186,7 @@ class DownloadQueue {
     final task = currentTask;
     _scheduledRetry = null;
     if (task == null || (task.isError && !identical(retry, task))) return;
+    _pausedByUser = false;
     final stop = _pendingStop;
     if (stop == null) {
       _scheduledResumeRevision = null;
@@ -210,6 +225,7 @@ class DownloadQueue {
   Future<void> pause(DownloadTask task) {
     if (_suspension != null) return _suspension!.future;
     if (!identical(currentTask, task)) return Future.value();
+    _pausedByUser = true;
     _revision++;
     _scheduledResumeRevision = null;
     _scheduledRetry = null;

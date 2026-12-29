@@ -119,8 +119,10 @@ void main() {
       await pumpEventQueue();
       expect(next.isPaused, isTrue);
       expect(failed.isSkipped, isTrue);
-      next.error = true;
       queue.add(_Task('c', events));
+      expect(events.where((e) => e.startsWith('resume:')), isEmpty);
+      next.error = true;
+      queue.add(_Task('d', events));
       expect(events.where((e) => e.startsWith('resume:')), isEmpty);
       queue.resume(next);
       expect(next.isPaused, isFalse);
