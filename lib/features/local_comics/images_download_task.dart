@@ -129,7 +129,7 @@ class ImagesDownloadTask extends DownloadTask with _TransferSpeedMixin {
       tasks.remove(index);
       if (task.error != null) {
         if (!skipUnavailableImages || !task.canSkip) {
-          _setError('Error: ${task.error}');
+          _setError('Error: ${task.error}', remote: task.remoteFailure);
           return false;
         }
       } else {
@@ -366,7 +366,8 @@ class ImagesDownloadTask extends DownloadTask with _TransferSpeedMixin {
 
   @override
   void resume() {
-    if (_isRunning) return;
+    if (_isRunning || isSkipped) return;
+    requiresLogin = false;
     _awaitingMissingPages = false;
     final generation = ++_runGeneration;
     _retry = DownloadRetry(
@@ -411,7 +412,10 @@ class ImagesDownloadTask extends DownloadTask with _TransferSpeedMixin {
         return;
       }
       if (res.error) {
-        _setError("Error: ${res.errorMessage}");
+        _setError(
+          "Error: ${res.errorMessage}",
+          remote: downloadQueueFailure(res.failure),
+        );
         return;
       } else {
         comic = res.data;
@@ -475,7 +479,10 @@ class ImagesDownloadTask extends DownloadTask with _TransferSpeedMixin {
       }
       if (res.error) {
         Log.error("Download", res.errorMessage!);
-        _setError("Error: ${res.errorMessage}");
+        _setError(
+          "Error: ${res.errorMessage}",
+          remote: downloadQueueFailure(res.failure),
+        );
         return;
       } else {
         _cover = res.data;
@@ -498,7 +505,10 @@ class ImagesDownloadTask extends DownloadTask with _TransferSpeedMixin {
         }
         if (res.error) {
           Log.error("Download", res.errorMessage!);
-          _setError("Error: ${res.errorMessage}");
+          _setError(
+            "Error: ${res.errorMessage}",
+            remote: downloadQueueFailure(res.failure),
+          );
           return;
         } else {
           _images = {'': res.data};
@@ -528,7 +538,10 @@ class ImagesDownloadTask extends DownloadTask with _TransferSpeedMixin {
           }
           if (res.error) {
             Log.error("Download", res.errorMessage!);
-            _setError("Error: ${res.errorMessage}");
+            _setError(
+              "Error: ${res.errorMessage}",
+              remote: downloadQueueFailure(res.failure),
+            );
             return;
           } else {
             fetchedImages[i] = res.data;
@@ -562,7 +575,7 @@ class ImagesDownloadTask extends DownloadTask with _TransferSpeedMixin {
         if (task.error != null) {
           Log.error("Download", task.error.toString());
           if (!skipUnavailableImages || !task.canSkip) {
-            _setError("Error: ${task.error}");
+            _setError("Error: ${task.error}", remote: task.remoteFailure);
             return;
           }
           (_missingImages[_images!.keys.elementAt(_chapter)] ??= {}).add(
@@ -608,10 +621,12 @@ class ImagesDownloadTask extends DownloadTask with _TransferSpeedMixin {
     super.onNextSecond(t);
   }
 
-  void _setError(String message) {
+  void _setError(String message, {DownloadQueueFailure? remote}) {
     _stopRun();
     _isError = true;
     _message = message;
+    requiresLogin = remote == DownloadQueueFailure.login;
+    if (remote != null) _storage.onRemoteDownloadFailure(this);
     notifyListeners();
   }
 
@@ -627,6 +642,9 @@ class ImagesDownloadTask extends DownloadTask with _TransferSpeedMixin {
       "type": "ImagesDownloadTask",
       "source": source.key,
       "comicId": comicId,
+      if (comicTitle != null) 'comicTitle': comicTitle,
+      if (isSkipped) 'skipped': true,
+      if (isSkipped && requiresLogin) 'requiresLogin': true,
       "comic": comic?.toJson(),
       "chapters": chapters,
       "path": path,
@@ -668,6 +686,7 @@ class ImagesDownloadTask extends DownloadTask with _TransferSpeedMixin {
             loadImage: loadImage,
             source: ComicSource.find(json["source"])!,
             comicId: json["comicId"],
+            comicTitle: json['comicTitle'] as String?,
             skipUnavailableImages: json['skipUnavailableImages'] == true,
             comic: json["comic"] == null
                 ? null
@@ -700,6 +719,8 @@ class ImagesDownloadTask extends DownloadTask with _TransferSpeedMixin {
         task.missingImageCount > 0 &&
         images != null &&
         task._chapter >= images.length;
+    task.isSkipped = !task.isAwaitingMissingPages && json['skipped'] == true;
+    task.requiresLogin = task.isSkipped && json['requiresLogin'] == true;
     return task;
   }
 
@@ -777,6 +798,7 @@ class _ImageDownloadWrapper {
 
   String? error;
   bool canSkip = false;
+  DownloadQueueFailure? remoteFailure;
 
   bool isCancelled = false;
 
@@ -817,6 +839,7 @@ class _ImageDownloadWrapper {
       Log.error('Download', e, s);
       error = e.toString();
       canSkip = canSkipUnavailableDownloadImage(e);
+      remoteFailure = downloadQueueFailure(e);
       _completeWaiters();
     }
   }

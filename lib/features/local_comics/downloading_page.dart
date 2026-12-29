@@ -99,7 +99,12 @@ class _DownloadingPageState extends State<DownloadingPage> {
         runSpacing: 8,
         children: [
           if (first == null && manager.downloadingTasks.isNotEmpty)
-            Text('Waiting for missing pages'.tl, style: ts.s18.bold)
+            Text(
+              manager.downloadingTasks.any((task) => task.isSkipped)
+                  ? 'Downloads awaiting retry'.tl
+                  : 'Waiting for missing pages'.tl,
+              style: ts.s18.bold,
+            )
           else if (first?.isError == true)
             Text("Error".tl, style: ts.s18.bold)
           else if (first?.isPaused == true && !resumePending)
@@ -255,6 +260,26 @@ class _DownloadTaskTileState extends State<_DownloadTaskTile> {
                     ),
                     MenuButton(
                       entries: [
+                        if (widget.task.isSkipped)
+                          MenuEntry(
+                            icon: Icons.refresh,
+                            text: 'Retry this comic'.tl,
+                            onClick: () => widget.manager.retrySkippedDownload(
+                              widget.task,
+                            ),
+                          )
+                        else if (widget.task.isError &&
+                            identical(
+                              widget.task,
+                              widget.manager.currentDownloadingTask,
+                            ) &&
+                            !widget.manager.isDownloadResumePending)
+                          MenuEntry(
+                            icon: Icons.skip_next_outlined,
+                            text: 'Skip this comic and continue'.tl,
+                            onClick: () =>
+                                widget.manager.skipFailedDownload(widget.task),
+                          ),
                         if (widget.task.isAwaitingMissingPages) ...[
                           MenuEntry(
                             icon: Icons.menu_book_outlined,
@@ -315,7 +340,7 @@ class _DownloadTaskTileState extends State<_DownloadTaskTile> {
                             widget.manager.cancelDownload(widget.task);
                           },
                         ),
-                        if (!widget.task.isAwaitingMissingPages)
+                        if (!widget.task.isRetained)
                           MenuEntry(
                             icon: Icons.vertical_align_top,
                             text: "Move To First".tl,
@@ -328,7 +353,19 @@ class _DownloadTaskTileState extends State<_DownloadTaskTile> {
                   ],
                 ),
                 const Spacer(),
-                if (!widget.task.isPaused ||
+                if (widget.task.requiresLogin)
+                  Text(
+                    'Log in to this source again before retrying.'.tl,
+                    style: ts.s12,
+                    maxLines: 3,
+                  )
+                else if (widget.task.isSkipped)
+                  Text(
+                    'Skipped. Retry this comic from the menu.'.tl,
+                    style: ts.s12,
+                    maxLines: 3,
+                  )
+                else if (!widget.task.isPaused ||
                     widget.task.isError ||
                     widget.task.isAwaitingMissingPages)
                   Text(widget.task.message, style: ts.s12, maxLines: 3),

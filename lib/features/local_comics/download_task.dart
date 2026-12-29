@@ -14,6 +14,13 @@ abstract class DownloadTask with ChangeNotifier {
 
   bool get isAwaitingMissingPages => false;
 
+  /// Only the queue and snapshot decoder change this flag. A failed comic
+  /// keeps its cursor, but is never published as a readable local comic.
+  bool isSkipped = false;
+  bool requiresLogin = false;
+
+  bool get isRetained => isAwaitingMissingPages || isSkipped;
+
   /// Queue-only preparation; publication and scheduling belong to the queue.
   void prepareMissingPageRetry() {}
 

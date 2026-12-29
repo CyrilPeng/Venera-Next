@@ -1,4 +1,7 @@
 import 'package:venera_next/foundation/operation_failure.dart';
+import 'package:venera_next/foundation/appdata.dart';
+import 'package:venera_next/foundation/application_preferences.dart';
+import 'package:venera_next/foundation/global_preference_store.dart';
 import 'package:venera_next/foundation/missing_download_page.dart';
 import 'local_comic_model.dart';
 import 'local_repository.dart';
@@ -704,6 +707,25 @@ class LocalManager with ChangeNotifier implements DownloadTaskStorage {
   Future<void> retryMissingPages(DownloadTask task) {
     _storageAccess.check();
     return _downloadQueue.retryIncomplete(task);
+  }
+
+  @override
+  void onRemoteDownloadFailure(DownloadTask task) {
+    if (GlobalPreferenceStore(
+      appdata.settings,
+    ).read(NetworkPreferences.skipFailedDownloads)) {
+      skipFailedDownload(task);
+    }
+  }
+
+  void skipFailedDownload(DownloadTask task) {
+    _storageAccess.check();
+    _downloadQueue.skipFailed(task);
+  }
+
+  Future<void> retrySkippedDownload(DownloadTask task) {
+    _storageAccess.check();
+    return _downloadQueue.retrySkipped(task);
   }
 
   @override

@@ -83,6 +83,49 @@ class DownloadRetry {
 
 enum _Failure { connection, terminal, unknown }
 
+enum DownloadQueueFailure { network, login }
+
+// The source API uses this marker. Never match translated messages, generic
+// permission errors or a 403, which can just mean the site blocked a request.
+final _loginMarker = RegExp(
+  r'^(?:JSException: )?(?:(?:Error|Exception): )?Login expired(?:$|[.: ,])',
+);
+
+bool _loginExpired(String message) => _loginMarker.hasMatch(message.trim());
+
+/// Only a terminal failure of a remote request may advance the whole queue.
+DownloadQueueFailure? downloadQueueFailure(Object? error, [int depth = 0]) {
+  if (error == null || depth > 8) return null;
+  // A challenge implements DioException but has no ordinary HTTP response.
+  if (error is CloudflareException) return DownloadQueueFailure.network;
+  if (error is FailureDetails) {
+    if (error.kind != FailureKind.failed) return null;
+    if (error.cause != null) {
+      return downloadQueueFailure(error.cause, depth + 1);
+    }
+    return _loginExpired(error.message) ? DownloadQueueFailure.login : null;
+  }
+  if (error is DioException) {
+    if (error.type == DioExceptionType.badResponse) {
+      final status = error.response?.statusCode;
+      if (status == 401) return DownloadQueueFailure.login;
+      return const {403, 404, 408, 410, 429}.contains(status) ||
+              (status != null && status >= 500 && status < 600)
+          ? DownloadQueueFailure.network
+          : null;
+    }
+    if (error.type == DioExceptionType.unknown) {
+      return downloadQueueFailure(error.error, depth + 1);
+    }
+  } else if ((error is String || error is Exception) &&
+      _loginExpired(error.toString())) {
+    return DownloadQueueFailure.login;
+  }
+  return error is TlsException || canSkipUnavailableDownloadImage(error)
+      ? DownloadQueueFailure.network
+      : null;
+}
+
 /// Only used for explicit continuation. A missing page is not a successful
 /// download, and does not grant permission to retry or ignore TLS validation.
 bool canSkipUnavailableDownloadImage(Object error, [int depth = 0]) {
@@ -118,8 +161,10 @@ _Failure _classify(Object error, [int depth = 0]) {
   if (error is FailureDetails) {
     if (error.kind != FailureKind.failed) return _Failure.terminal;
     final cause = error.cause;
+    if (_loginExpired(error.message)) return _Failure.terminal;
     return cause == null ? _Failure.unknown : _classify(cause, depth + 1);
   }
+  if (error is String && _loginExpired(error)) return _Failure.terminal;
   if (error is DioException) {
     switch (error.type) {
       case DioExceptionType.connectionTimeout:

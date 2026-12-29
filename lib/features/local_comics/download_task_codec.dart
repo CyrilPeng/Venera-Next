@@ -1,3 +1,4 @@
+import 'archive_download_task.dart';
 import 'download_task.dart';
 import 'download_task_storage.dart';
 import 'images_download_task.dart';
@@ -8,6 +9,8 @@ DownloadTask? downloadTaskFromJson(
   required DownloadTaskStorage storage,
 }) {
   switch (json['type']) {
+    case 'ArchiveDownloadTask':
+      return ArchiveDownloadTask.fromJson(storage, json);
     case 'ImagesDownloadTask':
       return ImagesDownloadTask.fromJson(storage, json);
     default:

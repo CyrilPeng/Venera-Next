@@ -72,6 +72,10 @@ abstract final class NetworkPreferences {
     'skipUnavailableDownloadImages',
     false,
   );
+  static const skipFailedDownloads = BoolPreference(
+    'skipFailedDownloads',
+    false,
+  );
   static const all = <Preference<Object>>[
     proxy,
     enableDnsOverrides,
@@ -80,6 +84,7 @@ abstract final class NetworkPreferences {
     ignoreBadCertificate,
     downloadThreads,
     skipUnavailableDownloadImages,
+    skipFailedDownloads,
   ];
 }
 

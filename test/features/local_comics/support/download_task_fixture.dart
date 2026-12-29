@@ -171,6 +171,10 @@ class DownloadStorageFixture implements DownloadTaskStorage {
   Future<void> Function()? afterAllocate;
   final completed = <DownloadTask>[];
   final removed = <DownloadTask>[];
+  final remoteFailures = <DownloadTask>[];
+
+  @override
+  void onRemoteDownloadFailure(DownloadTask task) => remoteFailures.add(task);
   int saves = 0;
   LocalComic? comic;
 

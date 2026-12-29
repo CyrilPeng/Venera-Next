@@ -20,6 +20,7 @@ class DownloadQueue {
   final void Function(Object, StackTrace) reportError;
   Future<void>? _pendingStop;
   int? _scheduledResumeRevision;
+  DownloadTask? _scheduledRetry;
   Completer<void>? _suspension;
 
   bool get isSuspended => _suspension != null;
@@ -27,7 +28,7 @@ class DownloadQueue {
   final List<DownloadTask> _tasks = [];
   late final List<DownloadTask> tasks = UnmodifiableListView(_tasks);
   DownloadTask? get currentTask =>
-      tasks.where((task) => !task.isAwaitingMissingPages).firstOrNull;
+      tasks.where((task) => !task.isRetained).firstOrNull;
   final _completing = Set<DownloadTask>.identity();
   final _canceling = Set<DownloadTask>.identity();
   int _revision = 0;
@@ -52,6 +53,7 @@ class DownloadQueue {
     _tasks
       ..clear()
       ..addAll(snapshot);
+    _scheduledRetry = null;
     _revision++;
   }
 
@@ -69,15 +71,16 @@ class DownloadQueue {
   void add(DownloadTask task) {
     if (_suspension != null) throw StateError('Download queue is suspended');
     if (contains(task.id, task.comicType)) return;
+    final retry = isResumePending ? _scheduledRetry : null;
     _tasks.add(task);
     final revision = ++_revision;
     _publish();
-    _resumeIfUnchanged(revision);
+    _resumeIfUnchanged(revision, retry: retry);
   }
 
   void complete(DownloadTask task) {
     if (_suspension != null) return;
-    if (_indexOf(task) < 0 || !_completing.add(task)) return;
+    if (task.isSkipped || _indexOf(task) < 0 || !_completing.add(task)) return;
     try {
       final comic = task.toLocalComic();
       if (_indexOf(task) < 0) return;
@@ -113,38 +116,73 @@ class DownloadQueue {
     }
   }
 
-  Future<void> retryIncomplete(DownloadTask task) {
+  /// Retain the failed head without committing it to the library. Drain
+  /// canceled image transfers before starting work from another source.
+  void skipFailed(DownloadTask task) {
+    if (_suspension != null ||
+        !identical(currentTask, task) ||
+        !task.isPaused ||
+        !task.isError ||
+        isResumePending ||
+        _canceling.contains(task) ||
+        _completing.contains(task)) {
+      return;
+    }
+    _stopBeforeScheduling(task, () {});
+    task.isSkipped = true;
+    final revision = ++_revision;
+    _publish();
+    _resumeIfUnchanged(revision);
+  }
+
+  Future<void> retryIncomplete(DownloadTask task) =>
+      task.isAwaitingMissingPages ? _retryRetained(task) : Future.value();
+
+  Future<void> retrySkipped(DownloadTask task) =>
+      task.isSkipped ? _retryRetained(task) : Future.value();
+
+  Future<void> _retryRetained(DownloadTask task) {
     if (_suspension != null) return _suspension!.future;
-    if (_indexOf(task) < 0 || !task.isAwaitingMissingPages) {
+    if (_indexOf(task) < 0 || !task.isPaused || _canceling.contains(task)) {
       return Future.value();
     }
     final first = currentTask;
     final beforePause = _revision;
     final stopped = _stopBeforeScheduling(task, () {});
-    if (first != null) _stopBeforeScheduling(first, first.pause);
+    if (first != null) {
+      _stopBeforeScheduling(first, first.isPaused ? () {} : first.pause);
+    }
     if (beforePause != _revision || _indexOf(task) < 0) return stopped;
-    task.prepareMissingPageRetry();
+    if (task.isSkipped) {
+      task.isSkipped = false;
+    } else {
+      task.prepareMissingPageRetry();
+    }
     _tasks.removeAt(_indexOf(task));
     _tasks.insert(0, task);
     final revision = ++_revision;
     _publish();
-    _resumeIfUnchanged(revision);
+    _resumeIfUnchanged(revision, retry: task);
     return _pendingStop ?? stopped;
   }
 
-  void _resumeIfUnchanged(int revision) {
+  void _resumeIfUnchanged(int revision, {DownloadTask? retry}) {
     // A nested queue operation owns the final scheduling decision.
     if (_suspension != null || revision != _revision) return;
+    final task = currentTask;
+    _scheduledRetry = null;
+    if (task == null || (task.isError && !identical(retry, task))) return;
     final stop = _pendingStop;
     if (stop == null) {
       _scheduledResumeRevision = null;
-      currentTask?.resume();
+      task.resume();
     } else {
       _scheduledResumeRevision = revision;
+      _scheduledRetry = retry;
       unawaited(
         stop
             .then<void>(
-              (_) => _resumeIfUnchanged(revision),
+              (_) => _resumeIfUnchanged(revision, retry: retry),
               onError: (Object error, StackTrace stack) {},
             )
             .catchError(reportError),
@@ -166,7 +204,7 @@ class DownloadQueue {
     final revision = ++_revision;
     _scheduledResumeRevision = revision;
     notifyChanged();
-    _resumeIfUnchanged(revision);
+    _resumeIfUnchanged(revision, retry: task);
   }
 
   Future<void> pause(DownloadTask task) {
@@ -174,6 +212,7 @@ class DownloadQueue {
     if (!identical(currentTask, task)) return Future.value();
     _revision++;
     _scheduledResumeRevision = null;
+    _scheduledRetry = null;
     final stopped = _stopBeforeScheduling(task, task.pause);
     notifyChanged();
     return stopped;
@@ -184,6 +223,7 @@ class DownloadQueue {
     if (_indexOf(task) < 0 || !_canceling.add(task)) return Future.value();
     final before = _revision;
     final keepPendingStart = isResumePending && !identical(currentTask, task);
+    final retry = _scheduledRetry;
     final stopped = _stopBeforeScheduling(task, () {
       try {
         task.cancel();
@@ -196,7 +236,7 @@ class DownloadQueue {
     });
     // Do not replace a newer listener action with the pre-cancel start intent.
     if (keepPendingStart && _revision == before + 1) {
-      _resumeIfUnchanged(_revision);
+      _resumeIfUnchanged(_revision, retry: retry);
     }
     return stopped;
   }
@@ -205,13 +245,14 @@ class DownloadQueue {
     final index = _indexOf(task);
     if (index < 0) return;
     _tasks.removeAt(index);
+    if (identical(_scheduledRetry, task)) _scheduledRetry = null;
     _revision++;
     _publish();
   }
 
   Future<void> moveToFirst(DownloadTask task) {
     if (_suspension != null) return _suspension!.future;
-    if (_indexOf(task) < 0 || task.isAwaitingMissingPages) {
+    if (_indexOf(task) < 0 || task.isRetained) {
       return Future.value();
     }
     final first = currentTask;
@@ -241,6 +282,7 @@ class DownloadQueue {
     completion.future.ignore();
     _revision++;
     _scheduledResumeRevision = null;
+    _scheduledRetry = null;
     for (final task in List<DownloadTask>.of(tasks)) {
       _stopBeforeScheduling(task, task.pause);
     }
@@ -287,6 +329,7 @@ class DownloadQueue {
         gate.completeError(error, stack);
         if (isLatest) {
           _scheduledResumeRevision = null;
+          _scheduledRetry = null;
           notifyChanged();
         }
         reportError(error, stack!);

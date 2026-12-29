@@ -23,5 +23,7 @@ abstract interface class DownloadTaskStorage {
 
   void retainIncompleteTask(DownloadTask task);
 
+  void onRemoteDownloadFailure(DownloadTask task);
+
   void removeTask(DownloadTask task);
 }
