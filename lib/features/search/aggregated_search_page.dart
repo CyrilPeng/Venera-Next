@@ -218,6 +218,13 @@ class _SliverSearchResultState extends State<_SliverSearchResult>
           () => SearchResultPage(
             text: widget.keyword,
             sourceKey: widget.source.key,
+            // Expanding an aggregate result must show the same unfiltered query.
+            options: [
+              for (final option
+                  in widget.source.searchPageData?.searchOptions ??
+                      const <SearchOptions>[])
+                option.defaultValue,
+            ],
           ),
         );
       },

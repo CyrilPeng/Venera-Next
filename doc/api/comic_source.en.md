@@ -158,7 +158,17 @@ These are **JavaScript callback argument orders**, which can differ from interna
 
 Page numbers start at 1. A cursor is `null` on the first call, and `next: null` ends pagination. Cursor methods return `next`, not `maxPage`. Numbered-page loaders take precedence over cursor loaders in search, paged exploration, and rankings; normally implement one approach.
 
-Each `search.optionList` item uses `{label, type, options, default}`; option strings are `"value-Display label"`. Types are `select`, `multi-select`, and `dropdown`. Multi-select values arrive as JSON array strings; an unselected dropdown can be `null`. `search.enableTagsSuggestions` and the synchronous `onTagSuggestionSelected(namespace, tag)` control inserted suggestion text.
+Each `search.optionList` item uses `{label, type, options, default}`; option strings are `"value-Display label"`. Types are `select`, `multi-select`, and `dropdown`. Multi-select values arrive as JSON array strings; an unselected dropdown can be `null`.
+
+Sources that support their own tag filter can explicitly declare a free-form input:
+
+```javascript
+{ label: "Tags", type: "tag-input", field: "tags", default: "" }
+```
+
+`field` is a non-empty, stable name unique within the source. Inputs default to the empty string or the declared string `default`. Submitting a single-source search or confirming the filters saves the exact text (including a cleared value) locally by source key and field. Dismissing the dialog does not save changes. Aggregate search and its expanded results use source defaults. Inputs with a missing label, missing field, or duplicate field are hidden and keep an empty argument slot so later options do not shift.
+
+The app passes the raw input at that option position to `search.load`/`search.loadNext`; it does not ship a built-in tag vocabulary, translate tags, or pretend-filter the currently loaded results. A source without both `tag-input` and `field` does not get a tag input. Separators, namespaces, and matching rules are owned by the source. Tag suggestions remain an independent capability controlled by `search.enableTagsSuggestions` and synchronous `onTagSuggestionSelected(namespace, tag)`.
 
 ### Exploration
 

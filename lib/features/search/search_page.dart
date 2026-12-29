@@ -1,5 +1,6 @@
 import 'package:venera_next/foundation/application_preferences.dart';
 import 'package:venera_next/foundation/global_preference_store.dart';
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
@@ -29,6 +30,7 @@ import 'package:venera_next/foundation/widget_utils.dart';
 
 import 'package:venera_next/features/comic_details/comic_details.dart';
 import 'aggregated_search_page.dart';
+import 'search_filter.dart';
 import 'search_result_page.dart';
 import 'search_shortcuts.dart';
 
@@ -69,17 +71,32 @@ class _SearchPageState extends State<SearchPage> {
     if (aggregatedSearch) {
       context
           .to(() => AggregatedSearchPage(keyword: text ?? controller.text))
-          .then((_) => update());
+          .then((_) {
+            if (mounted) update();
+          });
     } else {
+      final target = searchTarget;
+      final query = text ?? controller.text;
+      final submitted = List<String>.unmodifiable(options);
+      unawaited(rememberSearchTags(target, submitted));
       context
           .to(
             () => SearchResultPage(
-              text: text ?? controller.text,
-              sourceKey: searchTarget,
-              options: options,
+              text: query,
+              sourceKey: target,
+              options: submitted,
             ),
           )
-          .then((_) => update());
+          .then((_) {
+            if (!mounted || searchTarget != target || aggregatedSearch) return;
+            final fields = currentSearchPageData.searchOptions ?? [];
+            if (fields.length != options.length) return;
+            final saved = sourceSearchDefaults(target, fields);
+            for (var i = 0; i < fields.length; i++) {
+              if (fields[i].isTagInput) options[i] = saved[i];
+            }
+            update();
+          });
     }
   }
 
@@ -325,7 +342,7 @@ class _SearchPageState extends State<SearchPage> {
 
   void useDefaultOptions() {
     final searchOptions = currentSearchPageData.searchOptions ?? [];
-    options = searchOptions.map((e) => e.defaultValue).toList();
+    options = sourceSearchDefaults(searchTarget, searchOptions);
   }
 
   Widget buildSearchOptions() {
@@ -346,6 +363,7 @@ class _SearchPageState extends State<SearchPage> {
       final option = searchOptions[i];
       children.add(
         SearchOptionWidget(
+          key: ValueKey((searchTarget, option.field, i)),
           option: option,
           value: options[i],
           onChanged: (value) {
@@ -534,6 +552,10 @@ class SearchOptionWidget extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (option.type == 'invalid' ||
+        (option.type == 'tag-input' && !option.isTagInput)) {
+      return const SizedBox.shrink();
+    }
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -541,6 +563,7 @@ class SearchOptionWidget extends StatelessWidget {
           contentPadding: EdgeInsets.zero,
           title: Text(option.label.ts(sourceKey)),
         ),
+        if (option.isTagInput) _TagInput(value: value, onChanged: onChanged),
         if (option.type == 'select')
           Wrap(
             runSpacing: 8,
@@ -587,6 +610,48 @@ class SearchOptionWidget extends StatelessWidget {
       ],
     );
   }
+}
+
+class _TagInput extends StatefulWidget {
+  const _TagInput({required this.value, required this.onChanged});
+  final String value;
+  final ValueChanged<String> onChanged;
+
+  @override
+  State<_TagInput> createState() => _TagInputState();
+}
+
+class _TagInputState extends State<_TagInput> {
+  late final _controller = TextEditingController(text: widget.value);
+
+  @override
+  void didUpdateWidget(_TagInput oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (_controller.text != widget.value && oldWidget.value != widget.value) {
+      _controller.value = TextEditingValue(
+        text: widget.value,
+        selection: TextSelection.collapsed(offset: widget.value.length),
+      );
+    }
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => TextField(
+    controller: _controller,
+    textInputAction: TextInputAction.done,
+    autocorrect: false,
+    onChanged: widget.onChanged,
+    decoration: InputDecoration(
+      hintText: 'Enter tags'.tl,
+      border: const OutlineInputBorder(),
+    ),
+  );
 }
 
 class _SearchHistory extends StatefulWidget {

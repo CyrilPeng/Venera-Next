@@ -14,13 +14,40 @@ class SourceSearchParser {
   const SourceSearchParser(this.context);
   final SourceParserContext context;
 
-  SearchPageData? loadSearchData() {
-    if (!context.checkExists("search")) return null;
-    var options = <SearchOptions>[];
-    for (var element in context.getValue("search.optionList") ?? []) {
+  static List<SearchOptions> parseOptions(Object? raw) {
+    if (raw is! List) return [];
+    final options = <SearchOptions>[];
+    final fields = <String>{};
+    for (final element in raw) {
+      if (element is! Map) {
+        options.add(SearchOptions(LinkedHashMap(), '', 'invalid', ''));
+        continue;
+      }
+      final type = element['type'] ?? 'select';
+      if (type == 'tag-input') {
+        final rawField = element['field'];
+        final field = rawField is String ? rawField.trim() : '';
+        final label = element['label'];
+        final valid =
+            field.isNotEmpty &&
+            label is String &&
+            label.trim().isNotEmpty &&
+            fields.add(field);
+        // Even a hidden declaration occupies its original argument slot.
+        options.add(
+          SearchOptions(
+            LinkedHashMap(),
+            valid ? label : '',
+            type,
+            element['default'] is String ? element['default'] : null,
+            valid ? field : null,
+          ),
+        );
+        continue;
+      }
       LinkedHashMap<String, String> map = LinkedHashMap<String, String>();
-      for (var option in element["options"]) {
-        if (option.isEmpty || !option.contains("-")) {
+      for (var option in element["options"] ?? const []) {
+        if (option is! String || option.isEmpty || !option.contains("-")) {
           continue;
         }
         var split = option.split("-");
@@ -28,16 +55,23 @@ class SourceSearchParser {
         var value = split.join("-");
         map[key] = value;
       }
+      final rawDefault = element['default'];
       options.add(
         SearchOptions(
           map,
           element["label"],
-          element['type'] ?? 'select',
-          element['default'] == null ? null : jsonEncode(element['default']),
+          type,
+          rawDefault == null ? null : jsonEncode(rawDefault),
         ),
       );
     }
 
+    return options;
+  }
+
+  SearchPageData? loadSearchData() {
+    if (!context.checkExists("search")) return null;
+    final options = parseOptions(context.getValue("search.optionList"));
     SearchFunction? loadPage;
 
     SearchNextFunction? loadNext;
