@@ -16,6 +16,7 @@ import 'app_dio.dart';
 import 'image_connection_pool.dart';
 import 'image_http_client.dart';
 import 'image_loading_config.dart';
+import 'image_request_trace.dart';
 import 'request_scope.dart';
 import 'shared_image_requests.dart';
 
@@ -695,27 +696,37 @@ abstract class ImageDownloader {
           await for (final event in http.run<ImageDownloadProgress>((
             dio,
           ) async* {
-            var req = await dio.request<ResponseBody>(
-              configs['url'] ?? imageKey,
-              data: configs['data'],
-              cancelToken: scope?.cancelToken,
-            );
-            scope?.check();
-            var stream =
-                req.data?.stream ??
-                (throw OperationFailure.message("Error: Empty response body."));
-            int? expectedBytes = req.data!.contentLength;
-            if (expectedBytes == -1) {
-              expectedBytes = null;
-            }
             final buffer = BytesBuilder();
-            await for (var data in stream) {
-              scope?.check();
-              buffer.add(data);
-              yield ImageDownloadProgress(
-                currentBytes: buffer.length,
-                totalBytes: expectedBytes,
+            final trace = ImageRequestTrace(cacheKey);
+            try {
+              final req = await dio.request<ResponseBody>(
+                configs['url'] ?? imageKey,
+                data: configs['data'],
+                cancelToken: scope?.cancelToken,
               );
+              trace.receivedHeaders();
+              scope?.check();
+              var stream =
+                  req.data?.stream ??
+                  (throw OperationFailure.message(
+                    "Error: Empty response body.",
+                  ));
+              int? expectedBytes = req.data!.contentLength;
+              if (expectedBytes == -1) {
+                expectedBytes = null;
+              }
+              await for (var data in stream) {
+                scope?.check();
+                buffer.add(data);
+                yield ImageDownloadProgress(
+                  currentBytes: buffer.length,
+                  totalBytes: expectedBytes,
+                );
+              }
+              trace.succeeded();
+            } catch (error) {
+              if (scope?.isCancelled != true) trace.failed(error);
+              rethrow;
             }
 
             var data = buffer.takeBytes();

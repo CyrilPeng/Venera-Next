@@ -129,16 +129,27 @@ class RHttpStreamRequest {
         var retry = false;
         ({Object error, StackTrace stack})? failure;
         try {
-          final response = await (isFallback
-              ? attempt.response.timeout(
-                  imageHttp3HeaderTimeout(options, configured),
-                  onTimeout: () => throw DioException.connectionTimeout(
-                    timeout: imageHttp3HeaderTimeout(options, configured),
-                    requestOptions: options,
-                    error: 'HTTP/3 image response headers timed out',
-                  ),
-                )
-              : attempt.response);
+          final headerTimeout = isFallback
+              ? imageHttp3HeaderTimeout(options, configured)
+              : allowImageHttp3Fallback && options.method.toUpperCase() == 'GET'
+              ? imageResponseHeaderTimeout(options)
+              : null;
+          final response = await (headerTimeout == null
+              ? attempt.response
+              : attempt.response.timeout(
+                  headerTimeout,
+                  onTimeout: () => throw isFallback
+                      ? DioException.connectionTimeout(
+                          timeout: headerTimeout,
+                          requestOptions: options,
+                          error: 'HTTP/3 image response headers timed out',
+                        )
+                      : DioException.receiveTimeout(
+                          timeout: headerTimeout,
+                          requestOptions: options,
+                          error: 'Image response headers timed out',
+                        ),
+                ));
           if (_cancelled) throw _cancelError();
           _response.complete(response);
           if (isFallback) {

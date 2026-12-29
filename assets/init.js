@@ -1099,9 +1099,15 @@ function ComicDetails({title, subtitle, subTitle, cover, description, tags, chap
  * inline text mask in the paragraph flow; content with links, images, line breaks,
  * or nested spoilers falls back to block folding. Older clients ignore `inline`
  * and render the block collapsed.
+ * `spoiler.mask` (optional boolean, default `false`): with `mask: true` and
+ * `children` containing exactly one image plus optional blank text, the App
+ * renders an in-place placeholder of the same size and requests the image only
+ * after the reader reveals it. Other content, or `inline: true` together with
+ * `mask: true`, falls back to block folding without error. Older clients ignore
+ * `mask` and render the block collapsed.
  * @typedef {{id: string, title: string}} SourceChapter
  * @typedef {{title: string, chapters: SourceChapter[]}} SourceChapterGroup
- * @typedef {{type: "text", text: string, link?: string} | {type: "image", url: string, link?: string, alt?: string} | {type: "break"} | {type: "spoiler", children: SourceCommentBlock[], label?: string, expandedLabel?: string, inline?: boolean}} SourceCommentBlock
+ * @typedef {{type: "text", text: string, link?: string} | {type: "image", url: string, link?: string, alt?: string} | {type: "break"} | {type: "spoiler", children: SourceCommentBlock[], label?: string, expandedLabel?: string, inline?: boolean, mask?: boolean}} SourceCommentBlock
  * @typedef {{id: string, label: string, confirmation?: string}} SourceCommentAction
  * @typedef {{spoiler: boolean}} SourceCommentSubmissionOptions
  * @typedef {{message?: string, remove?: boolean, comment?: Comment}} SourceCommentActionResult

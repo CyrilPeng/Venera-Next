@@ -144,7 +144,12 @@ class Reader extends StatefulWidget {
 class ReaderState extends State<Reader>
     with ReaderImagePerPageHandler, WidgetsBindingObserver {
   final readerDiagnostics = ReaderDiagnostics();
-  late final imageWork = ImageWork(diagnostics: readerDiagnostics);
+  late String _imageRetrySource;
+  final _automaticImageRetry = ValueNotifier(true);
+  late final imageWork = ImageWork(
+    diagnostics: readerDiagnostics,
+    automaticImageRetry: _automaticImageRetry,
+  );
   late final imageFavorites = HistoryScope.readImages(context);
   final _targetValidity = ValueNotifier(0);
   final _shellChanges = ValueNotifier(0);
@@ -487,10 +492,20 @@ class ReaderState extends State<Reader>
   void didUpdateWidget(covariant Reader oldWidget) {
     super.didUpdateWidget(oldWidget);
     _diagnosticsRequest++;
+    if (oldWidget.type != widget.type) {
+      _imageRetrySource = type.sourceKey;
+      _syncImageRetry();
+    }
     if (oldWidget.cid != widget.cid || oldWidget.type != widget.type) {
       readerDiagnostics.stop(ReaderDiagnosticStop.interrupted);
     }
     _targetValidity.value++;
+  }
+
+  void _syncImageRetry() {
+    _automaticImageRetry.value = appdata.settings.sourceImageAutoRetry(
+      _imageRetrySource,
+    );
   }
 
   ReaderChapterCommentsRequest? createChapterCommentsRequest() {
@@ -1482,6 +1497,9 @@ class ReaderState extends State<Reader>
 
   @override
   void initState() {
+    _imageRetrySource = type.sourceKey;
+    _syncImageRetry();
+    appdata.settings.addListener(_syncImageRetry);
     page = widget.initialPage ?? 1;
     if (page < 1) {
       page = 1;
@@ -2012,6 +2030,8 @@ class ReaderState extends State<Reader>
   void dispose() {
     _stateDisposed = true;
     _publishedViewport = null;
+    appdata.settings.removeListener(_syncImageRetry);
+    _automaticImageRetry.dispose();
     readerDiagnostics.dispose();
     _targetValidity.value++;
     viewportBinding.dispose();
