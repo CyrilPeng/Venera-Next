@@ -89,7 +89,10 @@ class _SearchPageState extends State<SearchPage> {
           )
           .then((_) {
             if (!mounted || searchTarget != target || aggregatedSearch) return;
-            final fields = currentSearchPageData.searchOptions ?? [];
+            final fields = ComicSource.find(
+              target,
+            )?.searchPageData?.searchOptions;
+            if (fields == null) return;
             if (fields.length != options.length) return;
             final saved = sourceSearchDefaults(target, fields);
             for (var i = 0; i < fields.length; i++) {

@@ -253,7 +253,13 @@ class _SearchResultPageState extends State<SearchResultPage> {
               !enabledSearchSources().any((s) => s.key == result.sourceKey)) {
             return;
           }
-          unawaited(rememberSearchTags(result.sourceKey, result.options));
+          unawaited(
+            rememberSearchTags(
+              result.sourceKey,
+              result.options,
+              previous: sourceChanged ? null : options,
+            ),
+          );
           if (sourceChanged) {
             // Keep the previous source result on the navigation stack.  A
             // source switch is a new search context, so the system back
@@ -543,7 +549,9 @@ class _SearchSettingsDialogState extends State<_SearchSettingsDialog> {
                     final searchOptions =
                         e.searchPageData!.searchOptions ??
                         const <SearchOptions>[];
-                    options = sourceSearchDefaults(searchTarget, searchOptions);
+                    options = searchTarget == widget.initial.sourceKey
+                        ? List.of(widget.initial.options)
+                        : sourceSearchDefaults(searchTarget, searchOptions);
                   });
                 },
               );

@@ -166,7 +166,7 @@ Sources that support their own tag filter can explicitly declare a free-form inp
 { label: "Tags", type: "tag-input", field: "tags", default: "" }
 ```
 
-`field` is a non-empty, stable name unique within the source. Inputs default to the empty string or the declared string `default`. Submitting a single-source search or confirming the filters saves the exact text (including a cleared value) locally by source key and field. Dismissing the dialog does not save changes. Aggregate search and its expanded results use source defaults. Inputs with a missing label, missing field, or duplicate field are hidden and keep an empty argument slot so later options do not shift.
+`field` is a non-empty, stable name unique within the source. Inputs default to the empty string or the declared string `default`. Submitting a single-source search saves the exact text locally by source key and field. Aggregate search and its expanded results start with source defaults. Confirming the filters saves only edited tag fields, including a value the user cleared. Dismissing the dialog or changing other filters leaves saved tags intact. Inputs with a missing label, missing field, or duplicate field are hidden and keep an empty argument slot so later options do not shift.
 
 The app passes the raw input at that option position to `search.load`/`search.loadNext`; it does not ship a built-in tag vocabulary, translate tags, or pretend-filter the currently loaded results. A source without both `tag-input` and `field` does not get a tag input. Separators, namespaces, and matching rules are owned by the source. Tag suggestions remain an independent capability controlled by `search.enableTagsSuggestions` and synchronous `onTagSuggestionSelected(namespace, tag)`.
 
