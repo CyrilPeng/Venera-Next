@@ -24,6 +24,9 @@ abstract class DownloadTask with ChangeNotifier {
   /// Queue-only preparation; publication and scheduling belong to the queue.
   void prepareMissingPageRetry() {}
 
+  /// A failed repair still belongs to the library, unlike a failed first run.
+  bool restoreFailedPageRepair() => false;
+
   /// A network/foreground hint may wake an existing wait, never resume a task.
   void retryNow() {}
 

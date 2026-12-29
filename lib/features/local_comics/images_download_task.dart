@@ -76,12 +76,24 @@ class ImagesDownloadTask extends DownloadTask with _TransferSpeedMixin {
 
   bool skipUnavailableImages;
   bool _awaitingMissingPages = false;
+  bool _repairingMissingPages = false;
 
   @override
   bool get isAwaitingMissingPages => _awaitingMissingPages;
 
   @override
-  void prepareMissingPageRetry() => _awaitingMissingPages = false;
+  void prepareMissingPageRetry() {
+    _repairingMissingPages = true;
+    _awaitingMissingPages = false;
+  }
+
+  @override
+  bool restoreFailedPageRepair() {
+    if (!_repairingMissingPages || missingImageCount == 0) return false;
+    _awaitingMissingPages = true;
+    return true;
+  }
+
   final _missingImages = <String, Set<int>>{};
   int get missingImageCount =>
       _missingImages.values.fold(0, (count, pages) => count + pages.length);
@@ -644,7 +656,7 @@ class ImagesDownloadTask extends DownloadTask with _TransferSpeedMixin {
       "comicId": comicId,
       if (comicTitle != null) 'comicTitle': comicTitle,
       if (isSkipped) 'skipped': true,
-      if (isSkipped && requiresLogin) 'requiresLogin': true,
+      if (requiresLogin && isRetained) 'requiresLogin': true,
       "comic": comic?.toJson(),
       "chapters": chapters,
       "path": path,
@@ -655,7 +667,9 @@ class ImagesDownloadTask extends DownloadTask with _TransferSpeedMixin {
       "index": _index,
       "chapter": _chapter,
       "skipUnavailableImages": skipUnavailableImages,
-      'awaitingMissingPages': _awaitingMissingPages,
+      'awaitingMissingPages':
+          _awaitingMissingPages ||
+          (_repairingMissingPages && missingImageCount > 0),
       "missingImages": {
         for (final entry in _missingImages.entries)
           entry.key: entry.value.toList(),
@@ -671,6 +685,8 @@ class ImagesDownloadTask extends DownloadTask with _TransferSpeedMixin {
     if (json["type"] != "ImagesDownloadTask") {
       return null;
     }
+    final source = ComicSource.find(json["source"]);
+    if (source == null) return null;
 
     Map<String, List<String>>? images;
     if (json["images"] != null) {
@@ -684,7 +700,7 @@ class ImagesDownloadTask extends DownloadTask with _TransferSpeedMixin {
         ImagesDownloadTask(
             storage: storage,
             loadImage: loadImage,
-            source: ComicSource.find(json["source"])!,
+            source: source,
             comicId: json["comicId"],
             comicTitle: json['comicTitle'] as String?,
             skipUnavailableImages: json['skipUnavailableImages'] == true,
@@ -720,7 +736,7 @@ class ImagesDownloadTask extends DownloadTask with _TransferSpeedMixin {
         images != null &&
         task._chapter >= images.length;
     task.isSkipped = !task.isAwaitingMissingPages && json['skipped'] == true;
-    task.requiresLogin = task.isSkipped && json['requiresLogin'] == true;
+    task.requiresLogin = task.isRetained && json['requiresLogin'] == true;
     return task;
   }
 

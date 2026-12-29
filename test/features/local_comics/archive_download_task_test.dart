@@ -54,6 +54,7 @@ void main() {
       final restored = manager.downloadingTasks.single as ArchiveDownloadTask;
       expect(restored.isSkipped, isTrue);
       expect(restored.path, task.path);
+      expect(restored.comic.subTitle, task.comic.subTitle);
       expect(manager.currentDownloadingTask, isNull);
       expect(manager.find(task.id, task.comicType), isNull);
       restored.dispose();

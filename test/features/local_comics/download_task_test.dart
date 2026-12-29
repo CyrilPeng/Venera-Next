@@ -43,6 +43,37 @@ void main() {
   });
 
   test(
+    'a removed source does not prevent the next download from restoring',
+    () async {
+      final root = Directory.systemTemp.createTempSync(
+        'download-removed-source-',
+      );
+      App.dataPath = root.path;
+      final manager = LocalManager(initializeSources: () async {});
+      final task = ImagesDownloadTask(
+        storage: manager,
+        source: downloadFixtureSource(sourceKey),
+        comicId: 'available',
+      );
+      try {
+        File(p.join(root.path, 'downloading_tasks.json')).writeAsStringSync(
+          jsonEncode([
+            {...task.toJson(), 'source': 'removed', 'comicId': 'unavailable'},
+            task.toJson(),
+          ]),
+        );
+        await manager.init();
+        expect(manager.downloadingTasks.single.id, 'available');
+        expect(manager.downloadingTasks.single.isPaused, isTrue);
+      } finally {
+        task.dispose();
+        manager.dispose();
+        root.deleteSync(recursive: true);
+      }
+    },
+  );
+
+  test(
     'global skip default applies only to new tasks, not restored or overridden tasks',
     () {
       final root = Directory.systemTemp.createTempSync('download-default-');
@@ -241,10 +272,11 @@ void main() {
         attempts[image] = (attempts[image] ?? 0) + 1;
         if (image == 'missing' && !recovered) {
           final request = RequestOptions(path: image);
+          final status = attempts[image] == 1 ? 404 : 401;
           throw DioException.badResponse(
-            statusCode: 404,
+            statusCode: status,
             requestOptions: request,
-            response: Response(requestOptions: request, statusCode: 404),
+            response: Response(requestOptions: request, statusCode: status),
           );
         }
         yield ImageDownloadProgress(
@@ -308,10 +340,28 @@ void main() {
         )!;
         restored.dispose();
         manager.restorePausedDownloads([task]);
+        appdata.settings['skipFailedDownloads'] = true;
+        await manager.retryMissingPages(task);
+        await task.debugResumeFuture;
+        await pumpEventQueue();
+        expect(task.requiresLogin, isTrue);
+        expect(task.isAwaitingMissingPages, isTrue);
+        expect(task.isSkipped, isFalse);
+        expect(manager.currentDownloadingTask, isNull);
+        final afterLoginFailure = ImagesDownloadTask.fromJson(
+          manager,
+          task.toJson(),
+          loadImage: load,
+        )!;
+        task.dispose();
+        task = afterLoginFailure;
+        manager.restorePausedDownloads([task]);
+        expect(task.requiresLogin, isTrue);
+        expect(task.isAwaitingMissingPages, isTrue);
         recovered = true;
         await manager.retryMissingPages(task);
         await task.debugResumeFuture;
-        expect(attempts, {'first': 1, 'missing': 2, 'last': 1});
+        expect(attempts, {'first': 1, 'missing': 3, 'last': 1});
         expect(manager.downloadingTasks, isEmpty);
         expect(manager.find(task.id, task.comicType)!.isIncomplete, isFalse);
         expect(manager.isDownloaded(task.id, task.comicType), isTrue);
