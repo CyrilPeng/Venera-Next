@@ -685,8 +685,21 @@ class ImagesDownloadTask extends DownloadTask with _TransferSpeedMixin {
     if (json["type"] != "ImagesDownloadTask") {
       return null;
     }
-    final source = ComicSource.find(json["source"]);
-    if (source == null) return null;
+    // Decode before resolving the source. Only a well-formed task can be
+    // skipped; a damaged snapshot must not replace the existing queue.
+    final sourceKey = json['source'] as String;
+    final comicId = json['comicId'] as String;
+    final comicTitle = json['comicTitle'] as String?;
+    final comic = json['comic'] == null
+        ? null
+        : ComicDetails.fromJson(json['comic']);
+    final chapters = ListOrNull.from<String>(json['chapters']);
+    final path = json['path'] as String?;
+    final cover = json['cover'] as String?;
+    final downloadedCount = json['downloadedCount'] as int;
+    final totalCount = json['totalCount'] as int;
+    final index = json['index'] as int;
+    final chapter = json['chapter'] as int;
 
     Map<String, List<String>>? images;
     if (json["images"] != null) {
@@ -696,26 +709,26 @@ class ImagesDownloadTask extends DownloadTask with _TransferSpeedMixin {
       }
     }
 
+    final source = ComicSource.find(sourceKey);
+    if (source == null) return null;
     final task =
         ImagesDownloadTask(
             storage: storage,
             loadImage: loadImage,
             source: source,
-            comicId: json["comicId"],
-            comicTitle: json['comicTitle'] as String?,
+            comicId: comicId,
+            comicTitle: comicTitle,
             skipUnavailableImages: json['skipUnavailableImages'] == true,
-            comic: json["comic"] == null
-                ? null
-                : ComicDetails.fromJson(json["comic"]),
-            chapters: ListOrNull.from(json["chapters"]),
+            comic: comic,
+            chapters: chapters,
           )
-          ..path = json["path"]
-          .._cover = json["cover"]
+          ..path = path
+          .._cover = cover
           .._images = images
-          .._downloadedCount = json["downloadedCount"]
-          .._totalCount = json["totalCount"]
-          .._index = json["index"]
-          .._chapter = json["chapter"];
+          .._downloadedCount = downloadedCount
+          .._totalCount = totalCount
+          .._index = index
+          .._chapter = chapter;
     final missing = json['missingImages'];
     if (missing is Map && images != null) {
       for (final entry in missing.entries) {

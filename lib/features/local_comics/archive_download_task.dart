@@ -344,9 +344,11 @@ class ArchiveDownloadTask extends DownloadTask {
       return null;
     }
     final comic = ComicDetails.fromJson(json["comic"]);
+    final archiveUrl = json['archiveUrl'] as String;
+    final path = json['path'] as String?;
     if (ComicSource.find(comic.sourceKey) == null) return null;
-    return ArchiveDownloadTask(json["archiveUrl"], comic, storage: storage)
-      ..path = json["path"]
+    return ArchiveDownloadTask(archiveUrl, comic, storage: storage)
+      ..path = path
       ..isSkipped = json['skipped'] == true
       ..requiresLogin =
           json['skipped'] == true && json['requiresLogin'] == true;
