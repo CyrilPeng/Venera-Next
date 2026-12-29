@@ -101,12 +101,21 @@ class _StructuredCommentContentState extends State<StructuredCommentContent> {
             CachedImageProvider(block.url),
       );
 
-  Widget _image(CommentImageBlock block) {
-    final generation = _generation;
-    final provider = _imageProvider(block);
-    final label = block.alt?.isNotEmpty == true
-        ? block.alt!
-        : 'Comment image'.tl;
+  String _collapsedSpoilerLabel(CommentSpoilerBlock block) {
+    final blockLabel = block.label?.trim();
+    final sourceLabel = widget.spoilerLabel?.trim();
+    return (blockLabel != null && blockLabel.isNotEmpty)
+        ? blockLabel
+        : (sourceLabel != null && sourceLabel.isNotEmpty)
+        ? sourceLabel
+        : 'Show spoiler'.tl;
+  }
+
+  Widget _imageCard({
+    required String label,
+    required VoidCallback onTap,
+    required Widget Function(BuildContext context) childBuilder,
+  }) {
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 8),
       child: LayoutBuilder(
@@ -122,36 +131,87 @@ class _StructuredCommentContentState extends State<StructuredCommentContent> {
                 clipBehavior: Clip.antiAlias,
                 borderRadius: BorderRadius.circular(8),
                 color: Theme.of(context).colorScheme.surfaceContainerLow,
-                child: InkWell(
-                  onTap: () {
-                    if (!mounted || generation != _generation) return;
-                    if (block.link case final link?) {
-                      openCommentLink(
-                        context,
-                        link,
-                        isActive: () => mounted && generation == _generation,
-                      );
-                    } else {
-                      _showImage(provider, label);
-                    }
-                  },
-                  child: Image(
-                    image: provider,
-                    fit: BoxFit.contain,
-                    excludeFromSemantics: true,
-                    errorBuilder: (_, _, _) => Center(
-                      child: Icon(
-                        Icons.broken_image_outlined,
-                        color: Theme.of(context).colorScheme.onSurfaceVariant,
-                      ),
-                    ),
-                  ),
-                ),
+                child: InkWell(onTap: onTap, child: childBuilder(context)),
               ),
             ),
           );
         },
       ),
+    );
+  }
+
+  Widget _image(CommentImageBlock block) {
+    final generation = _generation;
+    final provider = _imageProvider(block);
+    final label = block.alt?.isNotEmpty == true
+        ? block.alt!
+        : 'Comment image'.tl;
+    return _imageCard(
+      label: label,
+      onTap: () {
+        if (!mounted || generation != _generation) return;
+        if (block.link case final link?) {
+          openCommentLink(
+            context,
+            link,
+            isActive: () => mounted && generation == _generation,
+          );
+        } else {
+          _showImage(provider, label);
+        }
+      },
+      childBuilder: (context) => Image(
+        image: provider,
+        fit: BoxFit.contain,
+        excludeFromSemantics: true,
+        errorBuilder: (_, _, _) => Center(
+          child: Icon(
+            Icons.broken_image_outlined,
+            color: Theme.of(context).colorScheme.onSurfaceVariant,
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _maskedImage(CommentSpoilerBlock block) {
+    final generation = _generation;
+    final label = _collapsedSpoilerLabel(block);
+    return _imageCard(
+      label: label,
+      onTap: () {
+        if (!mounted || generation != _generation) return;
+        setState(() {
+          _revealedSpoilers.add(block);
+        });
+      },
+      childBuilder: (context) {
+        final theme = Theme.of(context);
+        final color = theme.colorScheme.onSurfaceVariant;
+        return ExcludeSemantics(
+          child: Center(
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 12),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(Icons.visibility_off_outlined, size: 20, color: color),
+                  const SizedBox(width: 8),
+                  Flexible(
+                    child: Text(
+                      label,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      textAlign: TextAlign.center,
+                      style: theme.textTheme.labelLarge?.copyWith(color: color),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        );
+      },
     );
   }
 
@@ -281,21 +341,22 @@ class _StructuredCommentContentState extends State<StructuredCommentContent> {
               spans.add(TextSpan(text: plainText));
             } else {
               hiddenRanges.add((start, offset));
-              final blockLabel = block.label?.trim();
-              final sourceLabel = widget.spoilerLabel?.trim();
-              final collapsedLabel =
-                  (blockLabel != null && blockLabel.isNotEmpty)
-                  ? blockLabel
-                  : (sourceLabel != null && sourceLabel.isNotEmpty)
-                  ? sourceLabel
-                  : 'Show spoiler'.tl;
               spans.add(
                 TextSpan(
                   text: plainText,
-                  semanticsLabel: collapsedLabel,
+                  semanticsLabel: _collapsedSpoilerLabel(block),
                   mouseCursor: SystemMouseCursors.click,
                   recognizer: _inlineSpoiler(block),
                 ),
+              );
+            }
+          } else if (block.maskedImage case final imageBlock?) {
+            flush();
+            if (widget.showImages) {
+              parts.add(
+                _revealedSpoilers.contains(block)
+                    ? _image(imageBlock)
+                    : _maskedImage(block),
               );
             }
           } else {
