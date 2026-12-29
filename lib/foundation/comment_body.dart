@@ -244,11 +244,15 @@ class _CommentBodyParser {
                 'Comment spoiler children must be a block list',
               );
             }
+            // A mistyped presentation hint must not discard the discussion or
+            // expose its content. Keep the ordinary collapsed spoiler instead.
+            final mask = raw['mask'];
+            final invalidMask = mask != null && mask is! bool;
             result.add(
               CommentSpoilerBlock(
                 read(children, depth + 1),
-                inline: _optionalBool(raw, 'inline'),
-                mask: _optionalBool(raw, 'mask'),
+                inline: !invalidMask && _optionalBool(raw, 'inline'),
+                mask: mask == true,
                 label: commentOptionalLabel(_optionalString(raw, 'label')),
                 expandedLabel: commentOptionalLabel(
                   _optionalString(raw, 'expandedLabel'),

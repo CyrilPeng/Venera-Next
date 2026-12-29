@@ -52,47 +52,54 @@ void main() {
     },
   );
 
-  test('mask defaults to false and rejects non-boolean values', () {
-    expect(CommentSpoilerBlock(const []).mask, isFalse);
-    final body = CommentBody.fromSource([
-      {
-        'type': 'spoiler',
-        'children': [
-          {'type': 'image', 'url': 'https://example.test/a.png'},
-        ],
-      },
-    ]);
-    final block = body.blocks.single as CommentSpoilerBlock;
-    expect(block.mask, isFalse);
-    expect(block.maskedImage, isNull);
-    final nullMask =
-        CommentBody.fromSource([
-              {
-                'type': 'spoiler',
-                'mask': null,
-                'children': [
-                  {'type': 'image', 'url': 'https://example.test/a.png'},
-                ],
-              },
-            ]).blocks.single
-            as CommentSpoilerBlock;
-    expect(nullMask.mask, isFalse);
-    expect(nullMask.maskedImage, isNull);
-    for (final value in <Object>[1, 'true', [], {}]) {
-      expect(
-        () => CommentBody.fromSource([
-          {'type': 'spoiler', 'mask': value, 'children': []},
-        ]),
-        throwsA(
-          isA<FormatException>().having(
-            (error) => error.message,
-            'message',
-            'Comment block mask must be a boolean',
-          ),
-        ),
-      );
-    }
-  });
+  test(
+    'malformed mask keeps content collapsed without discarding the comment',
+    () {
+      expect(CommentSpoilerBlock(const []).mask, isFalse);
+      final body = CommentBody.fromSource([
+        {
+          'type': 'spoiler',
+          'children': [
+            {'type': 'image', 'url': 'https://example.test/a.png'},
+          ],
+        },
+      ]);
+      final block = body.blocks.single as CommentSpoilerBlock;
+      expect(block.mask, isFalse);
+      expect(block.maskedImage, isNull);
+      final nullMask =
+          CommentBody.fromSource([
+                {
+                  'type': 'spoiler',
+                  'mask': null,
+                  'children': [
+                    {'type': 'image', 'url': 'https://example.test/a.png'},
+                  ],
+                },
+              ]).blocks.single
+              as CommentSpoilerBlock;
+      expect(nullMask.mask, isFalse);
+      expect(nullMask.maskedImage, isNull);
+      for (final value in <Object>[1, 'true', [], {}]) {
+        final invalid = CommentBody.fromSource([
+          {
+            'type': 'spoiler',
+            'inline': true,
+            'mask': value,
+            'children': [
+              {'type': 'text', 'text': 'hidden'},
+            ],
+          },
+          {'type': 'text', 'text': 'after'},
+        ]);
+        final spoiler = invalid.blocks.first as CommentSpoilerBlock;
+        expect(spoiler.inlineText, isNull);
+        expect(spoiler.maskedImage, isNull);
+        expect((spoiler.children.single as CommentTextBlock).text, 'hidden');
+        expect(invalid.blocks, hasLength(2));
+      }
+    },
+  );
 
   for (final url in [
     'https://example.test/static.png',
