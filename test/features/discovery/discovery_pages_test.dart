@@ -508,6 +508,109 @@ void main() {
     },
   );
 
+  testWidgets(
+    'switching result source keeps the previous result in the back stack',
+    (tester) async {
+      final fixture = DiscoveryFixture();
+      await fixture.prepare(tester, count: 2);
+      _size(tester, const Size(375, 812));
+      appdata.settings['searchSources'] = ['preview-0', 'preview-1'];
+      await tester.pumpWidget(
+        _host(
+          fixture,
+          page: const SearchResultPage(text: 'test', sourceKey: 'preview-0'),
+        ),
+      );
+      await _flush(tester, appdata.saveData(false));
+      expect(fixture.searches, [('preview-0', 'test')]);
+
+      await tester.tap(find.byIcon(Icons.tune));
+      await _settle(tester);
+      await tester.tap(find.text('示例源 02'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Confirm'));
+      await _settle(tester);
+      expect(fixture.searches, [('preview-0', 'test'), ('preview-1', 'test')]);
+
+      await tester.pageBack();
+      await _settle(tester);
+      expect(
+        fixture.searches,
+        [('preview-0', 'test'), ('preview-1', 'test')],
+        reason: 'Returning from a switched source must not start a new search',
+      );
+
+      await tester.tap(find.byIcon(Icons.tune));
+      await _settle(tester);
+      final selected = tester
+          .widgetList<OptionChip>(find.byType(OptionChip))
+          .where((chip) => chip.isSelected)
+          .map((chip) => chip.text)
+          .toList();
+      expect(selected, contains('公共画册'));
+      expect(selected, isNot(contains('示例源 02')));
+      await tester.binding.handlePopRoute();
+      await tester.pump(const Duration(milliseconds: 350));
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets('switching source uses edits made before opening filters', (
+    tester,
+  ) async {
+    final fixture = DiscoveryFixture();
+    await fixture.prepare(tester, count: 2);
+    _size(tester, const Size(375, 812));
+    await tester.pumpWidget(
+      _host(
+        fixture,
+        page: const SearchResultPage(text: 'first', sourceKey: 'preview-0'),
+      ),
+    );
+    await _flush(tester, appdata.saveData(false));
+    await tester.enterText(find.byType(TextField), 'edited');
+    await tester.tap(find.byIcon(Icons.tune));
+    await _settle(tester);
+    await tester.tap(find.text('示例源 02'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Confirm'));
+    await _settle(tester);
+    expect(fixture.searches.last, ('preview-1', 'edited'));
+    await tester.pageBack();
+    await _settle(tester);
+    expect(fixture.searches, [('preview-0', 'first'), ('preview-1', 'edited')]);
+    expect(find.text('edited'), findsOneWidget);
+  });
+
+  for (final query in ['test', 'test language:english']) {
+    testWidgets('switching sources carries only the entered query: $query', (
+      tester,
+    ) async {
+      final fixture = DiscoveryFixture();
+      await fixture.prepare(tester, count: 2, firstKey: 'nhentai');
+      _size(tester, const Size(375, 812));
+      appdata.settings['autoAddLanguageFilter'] = 'chinese';
+      await tester.pumpWidget(
+        _host(
+          fixture,
+          page: SearchResultPage(text: query, sourceKey: 'nhentai'),
+        ),
+      );
+      await _flush(tester, appdata.saveData(false));
+      expect(
+        fixture.searches.single.$2,
+        query == 'test' ? 'test language:chinese' : query,
+      );
+      await tester.tap(find.byIcon(Icons.tune));
+      await _settle(tester);
+      await tester.tap(find.text('示例源 02'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Confirm'));
+      await _settle(tester);
+      expect(fixture.searches.last, ('preview-1', query));
+    });
+  }
+
   testWidgets('result filters commit together once and survive reopening', (
     tester,
   ) async {

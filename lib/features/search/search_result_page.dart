@@ -28,6 +28,7 @@ class SearchResultPage extends StatefulWidget {
     required this.text,
     required this.sourceKey,
     this.options,
+    this.recordHistory = true,
   });
 
   final String text;
@@ -35,6 +36,10 @@ class SearchResultPage extends StatefulWidget {
   final String sourceKey;
 
   final List<String>? options;
+
+  /// Source changes keep the same query and should not add a duplicate entry
+  /// to the search history.
+  final bool recordHistory;
 
   @override
   State<SearchResultPage> createState() => _SearchResultPageState();
@@ -49,16 +54,23 @@ class _SearchResultPageState extends State<SearchResultPage> {
 
   late String text;
 
+  // Keep the submitted query separate from source-specific additions. Never
+  // strip a language qualifier the user actually entered.
+  late String _enteredQuery;
+
   OverlayEntry? get suggestionOverlay => suggestionsController.entry;
 
   late _SuggestionsController suggestionsController;
+
+  String _queryFromField(String value) => value == text ? _enteredQuery : value;
 
   void search([String? text]) {
     if (text != null) {
       if (suggestionsController.entry != null) {
         suggestionsController.remove();
       }
-      text = _applyConfiguredLanguageFilter(text);
+      _enteredQuery = _queryFromField(text);
+      text = _applyConfiguredLanguageFilter(_enteredQuery);
       setState(() {
         this.text = text!;
       });
@@ -126,11 +138,14 @@ class _SearchResultPageState extends State<SearchResultPage> {
   @override
   void initState() {
     sourceKey = widget.sourceKey;
-    text = _applyConfiguredLanguageFilter(widget.text);
+    _enteredQuery = widget.text;
+    text = _applyConfiguredLanguageFilter(_enteredQuery);
     controller = SearchBarController(currentText: text, onSearch: search);
     options = widget.options ?? const [];
     validateOptions();
-    unawaited(_recordSearchHistory(text));
+    if (widget.recordHistory) {
+      unawaited(_recordSearchHistory(text));
+    }
     suggestionsController = _SuggestionsController(controller, sourceKey);
     super.initState();
   }
@@ -208,6 +223,8 @@ class _SearchResultPageState extends State<SearchResultPage> {
             suggestionsController.remove();
           }
 
+          // The field can contain a new query even before Enter is pressed.
+          final query = _queryFromField(controller.text);
           final result = await showDialog<_SearchSelection>(
             context: context,
             useRootNavigator: true,
@@ -229,16 +246,27 @@ class _SearchResultPageState extends State<SearchResultPage> {
               previous: sourceChanged ? null : options,
             ),
           );
+          if (sourceChanged) {
+            // Keep the previous source result on the navigation stack.  A
+            // source switch is a new search context, so the system back
+            // button should return to the result that was visible before the
+            // switch instead of jumping all the way back to the search form.
+            unawaited(
+              context.to(
+                () => SearchResultPage(
+                  text: query,
+                  sourceKey: result.sourceKey,
+                  options: result.options,
+                  recordHistory: false,
+                ),
+              ),
+            );
+            return;
+          }
           setState(() {
-            if (sourceChanged) {
-              sourceKey = result.sourceKey;
-              suggestionsController = _SuggestionsController(
-                controller,
-                sourceKey,
-              );
-            }
             options = result.options;
-            text = _applyConfiguredLanguageFilter(controller.text);
+            _enteredQuery = query;
+            text = _applyConfiguredLanguageFilter(_enteredQuery);
             controller.currentText = text;
           });
         },
