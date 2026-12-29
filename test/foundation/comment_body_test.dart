@@ -52,6 +52,187 @@ void main() {
     },
   );
 
+  test(
+    'malformed mask keeps content collapsed without discarding the comment',
+    () {
+      expect(CommentSpoilerBlock(const []).mask, isFalse);
+      final body = CommentBody.fromSource([
+        {
+          'type': 'spoiler',
+          'children': [
+            {'type': 'image', 'url': 'https://example.test/a.png'},
+          ],
+        },
+      ]);
+      final block = body.blocks.single as CommentSpoilerBlock;
+      expect(block.mask, isFalse);
+      expect(block.maskedImage, isNull);
+      final nullMask =
+          CommentBody.fromSource([
+                {
+                  'type': 'spoiler',
+                  'mask': null,
+                  'children': [
+                    {'type': 'image', 'url': 'https://example.test/a.png'},
+                  ],
+                },
+              ]).blocks.single
+              as CommentSpoilerBlock;
+      expect(nullMask.mask, isFalse);
+      expect(nullMask.maskedImage, isNull);
+      for (final value in <Object>[1, 'true', [], {}]) {
+        final invalid = CommentBody.fromSource([
+          {
+            'type': 'spoiler',
+            'inline': true,
+            'mask': value,
+            'children': [
+              {'type': 'text', 'text': 'hidden'},
+            ],
+          },
+          {'type': 'text', 'text': 'after'},
+        ]);
+        final spoiler = invalid.blocks.first as CommentSpoilerBlock;
+        expect(spoiler.inlineText, isNull);
+        expect(spoiler.maskedImage, isNull);
+        expect((spoiler.children.single as CommentTextBlock).text, 'hidden');
+        expect(invalid.blocks, hasLength(2));
+      }
+    },
+  );
+
+  for (final url in [
+    'https://example.test/static.png',
+    'https://example.test/animated.gif',
+  ]) {
+    test('masked single image is eligible with blank text siblings: $url', () {
+      final body = CommentBody.fromSource([
+        {'type': 'text', 'text': 'Before'},
+        {
+          'type': 'spoiler',
+          'mask': true,
+          'label': 'Open image',
+          'children': [
+            {'type': 'text', 'text': '  \u200b '},
+            {
+              'type': 'image',
+              'url': url,
+              'link': 'https://example.test/source',
+              'alt': 'Final boss',
+            },
+            {'type': 'text', 'text': '\n\t'},
+          ],
+        },
+        {'type': 'text', 'text': 'After'},
+      ]);
+      final block = body.blocks[1] as CommentSpoilerBlock;
+      final image = block.maskedImage;
+      expect(image, isNotNull);
+      expect(image!.url, url);
+      expect(image.link, 'https://example.test/source');
+      expect(image.alt, 'Final boss');
+      expect(block.inlineText, isNull);
+      expect(body.text, 'Before\nAfter');
+      expect(body.text, isNot(contains(url)));
+      expect(body.text, isNot(contains('Final boss')));
+    });
+  }
+
+  for (final (index, raw) in <Map<String, Object?>>[
+    {'type': 'spoiler', 'mask': true, 'children': []},
+    {
+      'type': 'spoiler',
+      'mask': true,
+      'children': [
+        {'type': 'text', 'text': 'Plain'},
+      ],
+    },
+    {
+      'type': 'spoiler',
+      'mask': true,
+      'children': [
+        {'type': 'text', 'text': '  \u200b '},
+      ],
+    },
+    {
+      'type': 'spoiler',
+      'mask': true,
+      'children': [
+        {'type': 'image', 'url': 'https://example.test/1.png'},
+        {'type': 'image', 'url': 'https://example.test/2.png'},
+      ],
+    },
+    {
+      'type': 'spoiler',
+      'mask': true,
+      'children': [
+        {'type': 'text', 'text': 'Caption'},
+        {'type': 'image', 'url': 'https://example.test/1.png'},
+      ],
+    },
+    {
+      'type': 'spoiler',
+      'mask': true,
+      'children': [
+        {'type': 'image', 'url': 'https://example.test/1.png'},
+        {'type': 'text', 'text': 'Caption'},
+      ],
+    },
+    {
+      'type': 'spoiler',
+      'mask': true,
+      'children': [
+        {'type': 'text', 'text': ' ', 'link': 'https://example.test/linked'},
+        {'type': 'image', 'url': 'https://example.test/1.png'},
+      ],
+    },
+    {
+      'type': 'spoiler',
+      'mask': true,
+      'children': [
+        {'type': 'image', 'url': 'https://example.test/1.png'},
+        {'type': 'break'},
+      ],
+    },
+    {
+      'type': 'spoiler',
+      'mask': true,
+      'children': [
+        {'type': 'image', 'url': 'https://example.test/1.png'},
+        {
+          'type': 'spoiler',
+          'children': [
+            {'type': 'text', 'text': 'Inner'},
+          ],
+        },
+      ],
+    },
+    {
+      'type': 'spoiler',
+      'mask': true,
+      'inline': true,
+      'children': [
+        {'type': 'text', 'text': 'Both flags text'},
+      ],
+    },
+    {
+      'type': 'spoiler',
+      'inline': true,
+      'mask': true,
+      'children': [
+        {'type': 'image', 'url': 'https://example.test/1.png'},
+      ],
+    },
+  ].indexed) {
+    test('ineligible mask falls back silently; case=$index', () {
+      final body = CommentBody.fromSource([raw]);
+      final block = body.blocks.single as CommentSpoilerBlock;
+      expect(block.mask, isTrue);
+      expect(block.maskedImage, isNull);
+      expect(block.inlineText, isNull);
+    });
+  }
+
   test('structured blocks preserve order and detach nested source data', () {
     final hidden = <Object?>[
       {'type': 'text', 'text': 'Hidden'},
