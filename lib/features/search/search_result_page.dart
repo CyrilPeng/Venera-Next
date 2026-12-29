@@ -62,12 +62,14 @@ class _SearchResultPageState extends State<SearchResultPage> {
 
   late _SuggestionsController suggestionsController;
 
+  String _queryFromField(String value) => value == text ? _enteredQuery : value;
+
   void search([String? text]) {
     if (text != null) {
       if (suggestionsController.entry != null) {
         suggestionsController.remove();
       }
-      if (text != this.text) _enteredQuery = text;
+      _enteredQuery = _queryFromField(text);
       text = _applyConfiguredLanguageFilter(_enteredQuery);
       setState(() {
         this.text = text!;
@@ -221,6 +223,8 @@ class _SearchResultPageState extends State<SearchResultPage> {
             suggestionsController.remove();
           }
 
+          // The field can contain a new query even before Enter is pressed.
+          final query = _queryFromField(controller.text);
           final result = await showDialog<_SearchSelection>(
             context: context,
             useRootNavigator: true,
@@ -243,7 +247,7 @@ class _SearchResultPageState extends State<SearchResultPage> {
             unawaited(
               context.to(
                 () => SearchResultPage(
-                  text: _enteredQuery,
+                  text: query,
                   sourceKey: result.sourceKey,
                   options: result.options,
                   recordHistory: false,
@@ -254,7 +258,7 @@ class _SearchResultPageState extends State<SearchResultPage> {
           }
           setState(() {
             options = result.options;
-            if (controller.text != text) _enteredQuery = controller.text;
+            _enteredQuery = query;
             text = _applyConfiguredLanguageFilter(_enteredQuery);
             controller.currentText = text;
           });

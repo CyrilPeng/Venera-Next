@@ -555,6 +555,33 @@ void main() {
     },
   );
 
+  testWidgets('switching source uses edits made before opening filters', (
+    tester,
+  ) async {
+    final fixture = DiscoveryFixture();
+    await fixture.prepare(tester, count: 2);
+    _size(tester, const Size(375, 812));
+    await tester.pumpWidget(
+      _host(
+        fixture,
+        page: const SearchResultPage(text: 'first', sourceKey: 'preview-0'),
+      ),
+    );
+    await _flush(tester, appdata.saveData(false));
+    await tester.enterText(find.byType(TextField), 'edited');
+    await tester.tap(find.byIcon(Icons.tune));
+    await _settle(tester);
+    await tester.tap(find.text('示例源 02'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Confirm'));
+    await _settle(tester);
+    expect(fixture.searches.last, ('preview-1', 'edited'));
+    await tester.pageBack();
+    await _settle(tester);
+    expect(fixture.searches, [('preview-0', 'first'), ('preview-1', 'edited')]);
+    expect(find.text('edited'), findsOneWidget);
+  });
+
   for (final query in ['test', 'test language:english']) {
     testWidgets('switching sources carries only the entered query: $query', (
       tester,
