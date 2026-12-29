@@ -11,6 +11,7 @@ class ReaderBottomBar extends StatelessWidget {
   const ReaderBottomBar({
     super.key,
     required this.label,
+    this.labelSample,
     required this.actions,
     required this.page,
     required this.maxPage,
@@ -25,6 +26,7 @@ class ReaderBottomBar extends StatelessWidget {
   });
   static const height = 105.0;
   final String? label;
+  final String? labelSample;
   final List<Widget> actions;
   final int page;
   final int maxPage;
@@ -78,7 +80,7 @@ class ReaderBottomBar extends StatelessWidget {
             builder: (context, constrains) {
               final labelSize = TextPainter(
                 text: TextSpan(
-                  text: label,
+                  text: labelSample ?? label,
                   style: DefaultTextStyle.of(context).style,
                 ),
                 textDirection: Directionality.of(context),
