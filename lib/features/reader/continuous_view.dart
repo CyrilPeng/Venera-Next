@@ -103,10 +103,7 @@ class ContinuousModeState extends State<ReaderContinuousView>
       : null;
 
   @override
-  (int, int)? get currentImageRange {
-    final index = centeredImage?.index ?? currentPage - 1;
-    return (index, index + 1);
-  }
+  (int, int) get currentImageRange => (currentPage - 1, currentPage);
 
   ReaderContinuousData get data => widget.data;
   ReaderController get navigation => widget.navigation;

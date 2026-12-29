@@ -51,6 +51,7 @@ void main() {
       final fixture = _Fixture(
         crossChapter: true,
         shortPage: 2,
+        showChapterDividers: false,
         nextStartsShort: true,
       );
       try {
@@ -71,7 +72,8 @@ void main() {
         scroll.jumpTo(
           scroll.offset +
               tester.getCenter(find.byWidget(next.widget)).dy -
-              fixture.size.height / 2,
+              fixture.size.height / 2 -
+              10,
         );
         await fixture.settle(tester);
         final target = fixture.state.centeredImage!;
@@ -79,6 +81,18 @@ void main() {
         expect(target.index, 0);
         expect(target.images.first, fixture.imageKeys[1]);
         expect(fixture.navigation.state.page, isNot(1));
+        // TV dialogue indexes the progress chapter, not the center chapter.
+        final progress = fixture.navigation.state;
+        expect(progress.chapter, 1);
+        expect(fixture.state.currentImageRange, (
+          progress.page - 1,
+          progress.page,
+        ));
+        final picker = fixture.picker();
+        addTearDown(picker.dispose);
+        final picked = (await picker.pick())!;
+        expect(picked.context.chapter, 2);
+        expect(picked.context.images[picked.index], target.images.first);
       } finally {
         await fixture.dispose(tester);
       }
@@ -331,6 +345,7 @@ class _Fixture {
     this.sideMargin = 0,
     Size? imageSize,
     int? shortPage,
+    this.showChapterDividers = true,
     int imageCount = 3,
     bool animatePages = false,
   }) {
@@ -367,6 +382,7 @@ class _Fixture {
   final Size size;
   final bool crossChapter;
   final bool nextStartsShort;
+  final bool showChapterDividers;
   final double sideMargin;
   final directory = Directory.systemTemp.createTempSync(
     'current-reader-image-',
@@ -392,6 +408,7 @@ class _Fixture {
             vertical: mode == 'vertical',
             reverse: mode == 'rtl',
             crossChapter: crossChapter,
+            showChapterDividers: showChapterDividers,
             firstChapter: true,
             lastChapter: !crossChapter,
             maxChapter: crossChapter ? 2 : 1,
@@ -455,8 +472,9 @@ class _Fixture {
   ReaderImagePicker picker() => ReaderImagePicker(
     current: () => ReaderImagePickContext(
       viewport: state,
-      images: navigation.content.images!,
-      chapter: navigation.state.chapter,
+      images: state.centeredImage?.images ?? navigation.content.images!,
+      chapter: state.centeredImage?.chapter ?? navigation.state.chapter,
+      centeredIndex: state.centeredImage?.index,
     ),
     selectPosition: () async =>
         throw StateError('Single current page should not need an overlay'),

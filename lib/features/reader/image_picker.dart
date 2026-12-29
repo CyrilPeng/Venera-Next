@@ -14,16 +14,22 @@ class ReaderImagePickContext {
     required this.viewport,
     required this.images,
     required this.chapter,
+    this.centeredIndex,
   });
 
   final ReaderImagePickingViewport viewport;
   final List<String> images;
   final int chapter;
 
+  /// Zero-based index in [images]. The centered image may belong to a
+  /// different chapter than the viewport's reading position.
+  final int? centeredIndex;
+
   bool matches(ReaderImagePickContext? other) =>
       other != null &&
       identical(viewport, other.viewport) &&
       identical(images, other.images) &&
+      centeredIndex == other.centeredIndex &&
       chapter == other.chapter;
 }
 
@@ -49,7 +55,10 @@ class ReaderImagePicker {
     final generation = ++_generation;
     final context = current();
     if (context == null || context.images.isEmpty) return null;
-    final range = context.viewport.currentImageRange;
+    final center = context.centeredIndex;
+    final range = center == null
+        ? context.viewport.currentImageRange
+        : (center, center + 1);
     if (range != null && range.$2 - range.$1 == 1) {
       return range.$1 >= 0 && range.$2 <= context.images.length
           ? ReaderImagePick._(context, range.$1)
