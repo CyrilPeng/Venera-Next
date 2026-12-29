@@ -18,6 +18,34 @@ void main() {
     });
   });
 
+  testWidgets('a missing folder loader never enables single-folder writes', (
+    tester,
+  ) async {
+    final data = FavoriteData(
+      key: 'test',
+      title: 'Favorites',
+      multiFolder: true,
+      loadComic: null,
+      loadNext: null,
+      addOrDelFavorite: (_, _, _, _) async => fail('Wrong destination'),
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: NetworkFavoriteSection(
+            cid: 'book',
+            favoriteData: data,
+            isFavorite: false,
+            onFavorite: (_) {},
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Add'), findsNothing);
+    expect(find.byType(ListTile), findsNothing);
+  });
+
   for (final multi in [false, true]) {
     testWidgets(
       'multi=$multi pending mutation deduplicates and survives disposal',

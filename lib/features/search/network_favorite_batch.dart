@@ -235,6 +235,9 @@ Future<Set<Comic>> showNetworkFavoriteBatchDialog(
   );
   if (!context.mounted || !valid() || result.items.isEmpty) return {};
   await _showResult(context, result);
+  // The dialog can outlive this account, source or selection. Its successes
+  // must never clear the selection in the replacement session.
+  if (!valid() || !logged()) return {};
   return {
     for (final item in result.items)
       if (item.done) item.comic,

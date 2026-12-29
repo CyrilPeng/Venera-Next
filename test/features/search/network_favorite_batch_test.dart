@@ -146,9 +146,9 @@ void main() {
       expect(result.requiresLoginCount, 2);
     },
   );
-  for (final switchAccount in [false, true]) {
+  for (final switchAt in ['never', 'confirm', 'result']) {
     testWidgets(
-      'default folder confirmation and result details, account changed: $switchAccount',
+      'default folder confirmation and result details, switch account: $switchAt',
       (tester) async {
         final writes = <String>[];
         final source = _Source(
@@ -202,9 +202,9 @@ void main() {
         expect(done, isEmpty);
         expect(writes, isEmpty);
         await tap('Open');
-        if (switchAccount) source.accountRevision++;
+        if (switchAt == 'confirm') source.accountRevision++;
         await tap('Add');
-        if (switchAccount) {
+        if (switchAt == 'confirm') {
           expect(writes, isEmpty);
           expect(find.text('Please login first'), findsNWidgets(2));
         } else {
@@ -212,8 +212,9 @@ void main() {
           expect(find.text('Blocked by source'), findsOneWidget);
           expect(find.text('B'), findsOneWidget);
         }
+        if (switchAt == 'result') source.accountRevision++;
         await tap('OK');
-        expect(done, switchAccount ? isEmpty : equals({comic('A')}));
+        expect(done, switchAt == 'never' ? equals({comic('A')}) : isEmpty);
       },
     );
   }
