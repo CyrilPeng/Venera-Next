@@ -21,6 +21,7 @@ class ReaderImagePrecache {
       2,
       'maximumConcurrent',
     );
+    _work.automaticImageRetry?.addListener(_automaticRetryChanged);
   }
 
   static const maximumPending = 4;
@@ -29,13 +30,31 @@ class ReaderImagePrecache {
   final _pending = <ReaderImageProvider, _ReaderPrecacheEntry>{};
   final _active = <_ReaderPrecacheEntry>{};
   final _failed = <ReaderImageProvider>{};
-  // Keep expired timers as the one-retry budget for the current window.
-  final _backoff = <ReaderImageProvider, Timer>{};
+  // A timer stays until the retry actually starts, even if it is waiting for
+  // a decode slot. A null entry keeps the retry spent for the current window.
+  final _backoff = <ReaderImageProvider, Timer?>{};
   Set<ReaderImageProvider> _retained = const {};
   List<ReaderImageProvider> _wanted = const [];
   ImageConfiguration _configuration = ImageConfiguration.empty;
   bool _pumping = false;
   Future<void>? _disposal;
+
+  void _automaticRetryChanged() {
+    if (_work.automaticImageRetry?.value != false) return;
+    final queued = <ImageWorkTask>[];
+    for (final provider in _backoff.keys) {
+      final timer = _backoff[provider];
+      if (timer == null) continue;
+      timer.cancel();
+      _backoff[provider] = null;
+      _failed.add(provider);
+      if (_pending[provider] case final entry?) queued.add(entry.task);
+    }
+    // Cancelling a queued entry may synchronously admit more work.
+    for (final task in queued) {
+      task.cancel();
+    }
+  }
 
   /// Replace the latest window without releasing an incoming/current decode.
   /// A cancelled entry keeps its admission until native cleanup completes.
@@ -55,7 +74,7 @@ class ReaderImagePrecache {
       if (!wanted.contains(image) ||
           _retained.contains(image) ||
           configuration != _configuration) {
-        _backoff.remove(image)!.cancel();
+        _backoff.remove(image)?.cancel();
       }
     }
     if (changed) {
@@ -97,20 +116,32 @@ class ReaderImagePrecache {
           entry?._received == false &&
           _wanted.contains(provider)) {
         _failed.add(provider);
-        final delay = entry?._retryDelay;
-        if (delay != null &&
-            !_retained.contains(provider) &&
-            !_backoff.containsKey(provider)) {
-          _backoff[provider] = Timer(delay, () {
-            _failed.remove(provider);
-            _startNext();
-          });
+        final error = entry?._loadError;
+        if (error != null && !_retained.contains(provider)) {
+          _scheduleRetry(provider, error);
         }
       }
       _startNext();
     });
     _pending[provider] = entry;
     return true;
+  }
+
+  void _scheduleRetry(ReaderImageProvider provider, Object error) {
+    if (_work.automaticImageRetry?.value == false) {
+      _backoff[provider] = null;
+      return;
+    }
+    final delay = readerImageRetryDelay(
+      error,
+      _backoff.containsKey(provider) ? 1 : 0,
+      preload: true,
+    );
+    if (delay == null) return;
+    _backoff[provider] = Timer(delay, () {
+      _failed.remove(provider);
+      _startNext();
+    });
   }
 
   void _startNext() {
@@ -135,6 +166,10 @@ class ReaderImagePrecache {
         if (_active.length >= maximumConcurrent) break;
         if (entry.task.isCancelled || _active.contains(entry)) continue;
         _active.add(entry);
+        if (_backoff[entry.provider] case final timer?) {
+          timer.cancel();
+          _backoff[entry.provider] = null;
+        }
         entry.resolve();
       }
     } finally {
@@ -147,10 +182,11 @@ class ReaderImagePrecache {
     final pending = _pending.values.toList();
     final completion = Completer<void>();
     _disposal = completion.future;
+    _work.automaticImageRetry?.removeListener(_automaticRetryChanged);
     _wanted = const [];
     _failed.clear();
     for (final timer in _backoff.values) {
-      timer.cancel();
+      timer?.cancel();
     }
     _backoff.clear();
     for (final entry in pending) {
@@ -181,7 +217,7 @@ class _ReaderPrecacheEntry {
   bool _initializing = false;
   bool _released = false;
   bool _received = false;
-  Duration? _retryDelay;
+  Object? _loadError;
 
   void _record(Object error, StackTrace stack) {
     if (BaseImageProvider.isCancellation(error) || !_reported.add(error)) {
@@ -218,7 +254,7 @@ class _ReaderPrecacheEntry {
           if (task.isCancelled || BaseImageProvider.isCleanupFailure(error)) {
             _record(error, stack ?? StackTrace.current);
           } else {
-            _retryDelay = readerImageRetryDelay(error, 0, preload: true);
+            _loadError = error;
           }
           release();
         },

@@ -7,6 +7,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:image/image.dart' as img;
 import 'package:venera_next/components/settings_save_state.dart';
+import 'package:venera_next/features/comic_source/comic_source_api.dart'
+    show ComicSourceManager, configureComicSourceRegistry;
 import 'package:venera_next/features/local_comics/import_export/cbz.dart';
 import 'package:venera_next/features/local_comics/local.dart';
 import 'package:venera_next/features/reader/brightness.dart';
@@ -22,14 +24,119 @@ import 'package:venera_next/features/reader/settings_panel.dart';
 import 'package:venera_next/routing/settings.dart' show ReaderSettings;
 import 'package:venera_next/foundation/appdata.dart';
 import 'package:venera_next/foundation/app_data_operations.dart';
+import 'package:venera_next/foundation/cache_manager.dart';
+import 'package:venera_next/foundation/res.dart';
+import 'package:venera_next/network/images.dart';
 import 'package:venera_next/foundation/reader_border_crop.dart';
 import 'package:venera_next/foundation/reader_menu_lock.dart';
 import 'package:venera_next/foundation/reader_settings.dart' as preferences;
 
 import 'support/reader_integration_fixture.dart';
 
+class _RetrySourceType extends ReaderFixtureOtherComicType {
+  bool registered = true;
+
+  @override
+  String get sourceKey {
+    if (!registered) throw StateError('Source temporarily removed');
+    return super.sourceKey;
+  }
+}
+
 void main() {
   setUpReaderIntegration();
+
+  for (final mode in [
+    ReaderMode.galleryLeftToRight,
+    ReaderMode.continuousTopToBottom,
+  ]) {
+    testWidgets(
+      'source retry preference survives failures and rebuilds in ${mode.key}',
+      (tester) async {
+        final fixture = await ReaderIntegrationFixture.create(
+          tester,
+          imageCount: 1,
+        );
+        final manager = ComicSourceManager();
+        final type = _RetrySourceType();
+        final source = ReaderFixturePagesSource(
+          (_, _) async => const Res(['failed-page']),
+        );
+        configureComicSourceRegistry(
+          all: manager.all,
+          find: (key) => key == source.key ? source : manager.find(key),
+          fromIntKey: (key) =>
+              key == type.value ? source : manager.fromIntKey(key),
+          isEmpty: () => false,
+        );
+        addTearDown(
+          () => configureComicSourceRegistry(
+            all: manager.all,
+            find: manager.find,
+            fromIntKey: manager.fromIntKey,
+            isEmpty: () => manager.isEmpty,
+          ),
+        );
+        var loads = 0;
+        ImageDownloader.configureSourceImageLoading(
+          comicImageLoadingConfig: (_, _, _, _) {
+            loads++;
+            throw TimeoutException('offline request $loads');
+          },
+        );
+        try {
+          final settings = appdata.settings;
+          settings['readerMode'] = mode.key;
+          settings.setSourceImageAutoRetry(source.key, false);
+          await fixture.mount(
+            tester,
+            pushed: false,
+            waitForImage: false,
+            comicType: type,
+          );
+          final reader = fixture.readerKey.currentState!;
+          final retry = find.text('Retry');
+          await pumpReaderUntil(tester, () => retry.evaluate().isNotEmpty);
+          expect(loads, 1);
+          type.registered = false;
+          settings.setSourceImageAutoRetry('different', false);
+          type.registered = true;
+          reader.update();
+          await tester.pump(const Duration(seconds: 5));
+          expect(retry, findsOneWidget);
+          expect(loads, 1);
+          settings.setSourceImageAutoRetry(source.key, true);
+          await tester.pump(const Duration(seconds: 5));
+          expect(loads, 1);
+          await tester.tap(retry);
+          final pending = find.text(
+            'Image failed to load. Retrying automatically.',
+          );
+          await pumpReaderUntil(tester, () => pending.evaluate().isNotEmpty);
+          expect(loads, 2);
+          settings.setSourceImageAutoRetry(source.key, false);
+          await tester.pump(const Duration(seconds: 5));
+          expect(loads, 2);
+          expect(pending, findsNothing);
+          await tester.tap(retry);
+          await pumpReaderUntil(
+            tester,
+            () =>
+                find.textContaining('offline request 3').evaluate().isNotEmpty,
+          );
+          await tester.pump(const Duration(seconds: 5));
+          expect(loads, 3);
+          expect(tester.takeException(), isNull);
+        } finally {
+          type.registered = true;
+          ImageDownloader.configureSourceImageLoading();
+          // The fixture deletes the temporary directory containing cache.db.
+          await CacheManager.instance?.dispose();
+          await fixture.dispose(tester);
+        }
+      },
+    );
+  }
 
   testWidgets(
     'chapter boundary toggle updates the live reader and survives serialized settings',

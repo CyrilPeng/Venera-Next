@@ -274,14 +274,15 @@ class _ReaderSettingsState extends SettingsSaveState<ReaderSettings> {
     final comicId = widget.comicId;
     final sourceKey = widget.comicSource;
     final sourceName = widget.sourceName?.trim();
-    final showSourcePreload =
+    final hasReaderSource =
         comicId != null &&
         sourceKey != null &&
         sourceKey.isNotEmpty &&
         sourceKey != 'local' &&
         sourceName != null &&
-        sourceName.isNotEmpty &&
-        !appdata.settings.tvLowMemoryEnabled;
+        sourceName.isNotEmpty;
+    final showSourcePreload =
+        hasReaderSource && !appdata.settings.tvLowMemoryEnabled;
     final key = "$comicId@$sourceKey";
 
     bool isEnabledSpecificSettings =
@@ -841,6 +842,26 @@ class _ReaderSettingsState extends SettingsSaveState<ReaderSettings> {
           ).toSliver(),
           if (showSourcePreload)
             _sourcePreloadControl(sourceKey, sourceName).toSliver(),
+          if (hasReaderSource)
+            SwitchListTile(
+              key: const ValueKey('source-image-auto-retry'),
+              title: Text(
+                'Automatically retry failed images for @source'.tlParams({
+                  'source': sourceName,
+                }),
+              ),
+              subtitle: Text(
+                'Includes preloaded images. You can still retry manually.'.tl,
+              ),
+              value: appdata.settings.sourceImageAutoRetry(sourceKey),
+              onChanged: (enabled) => saveSetting(
+                (sourceKey, 'sourceImageAutoRetry'),
+                () => appdata.updateSettings(
+                  (draft) => draft.setSourceImageAutoRetry(sourceKey, enabled),
+                ),
+                isCurrent: () => widget.comicSource == sourceKey,
+              ),
+            ).toSliver(),
           SwitchSetting.reader(
             title: "Show Page Number".tl,
             preference: ReaderPreferences.showPageNumberInReader,

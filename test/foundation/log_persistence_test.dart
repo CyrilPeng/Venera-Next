@@ -5,6 +5,25 @@ import 'package:venera_next/foundation/log.dart';
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   test(
+    'recent diagnostic info survives a full error buffer without unbounded growth',
+    () {
+      Log.clear();
+      addTearDown(Log.clear);
+      Log.logs.addAll(
+        List.generate(
+          Log.maxLogNumber,
+          (i) => LogItem(LogLevel.error, 'failure', '$i'),
+        ),
+      );
+      Log.info('retry', 'queued', retain: true);
+      Log.info('request', 'ordinary');
+      expect(Log.logs, hasLength(Log.maxLogNumber));
+      expect(Log.logs.last.title, 'retry');
+      expect(Log.logs.last.level, LogLevel.info);
+      expect(Log.logs.first.content, '1');
+    },
+  );
+  test(
     'session replays early logs and persists all levels across restarts',
     () async {
       final root = await Directory.systemTemp.createTemp('log-session-');
