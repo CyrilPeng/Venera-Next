@@ -31,12 +31,18 @@ class SourceFavoritesParser {
           context.identity,
         );
         if (!source.isLogged) return const Res.error('Not login');
+        final revision = source.accountRevision;
         final res = await func();
         context.checkCurrent();
         if (res.error && res.errorMessage!.contains('Login expired')) {
+          if (!source.isLogged || source.accountRevision != revision) {
+            return const Res.error('Not login');
+          }
           final loggedIn = await source.reLogin();
           context.checkCurrent();
-          if (!loggedIn) {
+          if (!loggedIn ||
+              !source.isLogged ||
+              source.accountRevision != revision) {
             return const Res.error('Login expired and re-login failed');
           }
           return func();
@@ -115,7 +121,11 @@ class SourceFavoritesParser {
 
     Future<Res<bool>> Function(String key)? deleteFolder;
 
-    if (multiFolder) {
+    if (multiFolder &&
+        context.runCode(
+              "typeof ${context.sourceExpression}.favorites.loadFolders === 'function'",
+            ) ==
+            true) {
       loadFolders = ([String? comicId]) async {
         Future<Res<Map<String, String>>> func() async {
           try {
@@ -180,7 +190,13 @@ class SourceFavoritesParser {
       loadFolders: loadFolders,
       addFolder: addFolder,
       deleteFolder: deleteFolder,
-      addOrDelFavorite: addOrDelFavFunc,
+      addOrDelFavorite:
+          context.runCode(
+                "typeof ${context.sourceExpression}.favorites.addOrDelFavorite === 'function'",
+              ) ==
+              true
+          ? addOrDelFavFunc
+          : null,
       isOldToNewSort: isOldToNewSort,
       singleFolderForSingleComic: singleFolderForSingleComic ?? false,
     );

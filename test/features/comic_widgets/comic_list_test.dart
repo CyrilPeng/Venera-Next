@@ -58,6 +58,72 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   setUpAll(AppTranslation.init);
 
+  testWidgets(
+    'network favorite selection keeps failures and cancels later writes',
+    (tester) async {
+      _prepareSelection('paging');
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(340, 740);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      addTearDown(tester.view.resetPhysicalSize);
+      final first = _result('Alpha');
+      final second = _result('Beta');
+      final gate = Completer<void>();
+      final batches = <List<Comic>>[];
+      bool Function()? active;
+      var localWrites = 0;
+      configureComicWidgets(
+        addFavorite: (_, _, {isCurrent, onAdded}) async {
+          localWrites++;
+        },
+      );
+      await tester.pumpWidget(
+        _selectionHost(
+          ComicList(
+            loadPage: (_) async => Res([first, second], subData: 1),
+            buildFavoriteSelectionLeading: _selectionEntry,
+            networkFavoriteSelection: (
+              sourceKey: 'search-source',
+              add: (_, comics, current, progress) async {
+                batches.add(comics);
+                if (batches.length == 1) return {first};
+                active = current;
+                progress(0);
+                await gate.future;
+                return {second};
+              },
+            ),
+          ),
+          Brightness.light,
+        ),
+      );
+      await tester.pumpAndSettle();
+      Future<void> tap(String tooltip) async {
+        await tester.tap(find.byTooltip(tooltip));
+        await tester.pumpAndSettle();
+      }
+
+      await tap('Select comics');
+      await tap('Select this page');
+      await tap('Add to network favorites');
+      expect(find.text('Selected 1 comics'), findsOneWidget);
+      await tap('Add to network favorites');
+      expect(batches, [
+        [first, second],
+        [second],
+      ]);
+      expect(active!(), isTrue);
+      expect(find.text('0 / 1'), findsOneWidget);
+      await tap('Cancel');
+      expect(active!(), isFalse);
+      gate.complete();
+      await tester.pumpAndSettle();
+      expect(find.byTooltip('Select comics'), findsOneWidget);
+      expect(localWrites, 0);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
   testWidgets('ComicList stores mutable page data from unmodifiable results', (
     tester,
   ) async {
