@@ -245,6 +245,7 @@ class ReaderState extends State<Reader>
       viewport: viewport,
       images: currentImages,
       chapter: target?.chapter ?? chapter,
+      centeredIndex: target?.index,
     );
   }
 
