@@ -85,13 +85,28 @@ class ReaderContinuousView extends StatefulWidget {
 class ContinuousModeState extends State<ReaderContinuousView>
     implements
         ReaderImageViewController,
+        ReaderCenteredViewport,
         ReaderScrollNavigationViewport,
         AutoReadingViewport,
         AutoReadingImageViewport {
   late var _imageDownloads = ReaderImageDownloads(work: widget.imageWork);
 
+  ReaderActionImage? _center;
+  ReaderContentState? _centerContent;
+
   @override
-  (int, int)? get currentImageRange => (currentPage - 1, currentPage);
+  ReaderActionImage? get centeredImage =>
+      !_disposed &&
+          data.vertical &&
+          identical(navigation.content, _centerContent)
+      ? _center
+      : null;
+
+  @override
+  (int, int)? get currentImageRange {
+    final index = centeredImage?.index ?? currentPage - 1;
+    return (index, index + 1);
+  }
 
   ReaderContinuousData get data => widget.data;
   ReaderController get navigation => widget.navigation;
@@ -408,6 +423,7 @@ class ContinuousModeState extends State<ReaderContinuousView>
     if (imageRef == null) return;
     _scrollController?.resetLayoutAnchor();
     _isNavigatingWaterfallLocation = true;
+    _center = null;
     setState(() {
       _setReaderLocation(imageRef);
       navigation.setJumpToLastPage(false);
@@ -463,6 +479,7 @@ class ContinuousModeState extends State<ReaderContinuousView>
       unawaited(_imageDownloads.dispose());
       _imageDownloads = ReaderImageDownloads(work: widget.imageWork);
       _lastPreload = null;
+      _center = null;
       unawaited(_waterfall.dispose());
       _waterfall = _createWaterfall();
       _scrollController?.resetLayoutAnchor();
@@ -639,20 +656,49 @@ class ContinuousModeState extends State<ReaderContinuousView>
     if (page == null) return;
     var imageRef = _imageRefAt(page);
     if (imageRef == null) return;
-    if (crossChapter) {
-      if (_isRestoringPrependedSegmentPosition ||
-          _isNavigatingWaterfallLocation) {
-        return;
-      }
-      if (imageRef.position.chapter != currentChapter ||
-          imageRef.position.imageNumber != currentPage) {
-        _setReaderLocation(imageRef);
-        widget.onUpdate();
-      }
-    } else if (page != currentPage) {
-      navigation.reportPage(page);
-      widget.onUpdate();
+    if (crossChapter &&
+        (_isRestoringPrependedSegmentPosition ||
+            _isNavigatingWaterfallLocation)) {
+      return;
     }
+    final progressChanged =
+        imageRef.position.chapter != currentChapter ||
+        imageRef.position.imageNumber != currentPage;
+    final previousCenter = centeredImage;
+    if (progressChanged) {
+      if (crossChapter) {
+        _setReaderLocation(imageRef);
+      } else {
+        navigation.reportPage(page);
+      }
+    }
+    // Menu actions use the center, independently of the progress anchor.
+    // Keep the owning segment when an adjacent chapter straddles the center.
+    if (data.vertical) {
+      final index = resolveCenteredReaderImage(
+        images: visible.map(
+          (image) => (index: image.index, bounds: image.bounds),
+        ),
+        viewport: viewportBounds,
+        currentIndex: page,
+      );
+      final position = _imageRefAt(index ?? page)?.position;
+      final owner = position == null
+          ? null
+          : position.chapter == currentChapter
+          ? images
+          : _segmentOfChapter(position.chapter)?.images;
+      _center = position == null || owner == null
+          ? null
+          : (
+              chapter: position.chapter,
+              chapterId: position.chapterId,
+              images: owner,
+              index: position.imageNumber - 1,
+            );
+      _centerContent = navigation.content;
+    }
+    if (progressChanged || previousCenter != centeredImage) widget.onUpdate();
     // Equal-sized short pages can keep the current page away from either edge.
     // Prefetch from the visible range instead of relying on page selection.
     var firstVisible = page;
