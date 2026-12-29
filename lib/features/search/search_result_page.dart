@@ -55,6 +55,10 @@ class _SearchResultPageState extends State<SearchResultPage> {
 
   late String text;
 
+  // Keep the submitted query separate from source-specific additions. Never
+  // strip a language qualifier the user actually entered.
+  late String _enteredQuery;
+
   OverlayEntry? get suggestionOverlay => suggestionsController.entry;
 
   late _SuggestionsController suggestionsController;
@@ -64,7 +68,8 @@ class _SearchResultPageState extends State<SearchResultPage> {
       if (suggestionsController.entry != null) {
         suggestionsController.remove();
       }
-      text = _applyConfiguredLanguageFilter(text);
+      if (text != this.text) _enteredQuery = text;
+      text = _applyConfiguredLanguageFilter(_enteredQuery);
       setState(() {
         this.text = text!;
       });
@@ -132,7 +137,8 @@ class _SearchResultPageState extends State<SearchResultPage> {
   @override
   void initState() {
     sourceKey = widget.sourceKey;
-    text = _applyConfiguredLanguageFilter(widget.text);
+    _enteredQuery = widget.text;
+    text = _applyConfiguredLanguageFilter(_enteredQuery);
     controller = SearchBarController(currentText: text, onSearch: search);
     options = widget.options ?? const [];
     validateOptions();
@@ -256,7 +262,7 @@ class _SearchResultPageState extends State<SearchResultPage> {
             unawaited(
               context.to(
                 () => SearchResultPage(
-                  text: text,
+                  text: _enteredQuery,
                   sourceKey: result.sourceKey,
                   options: result.options,
                   recordHistory: false,
@@ -267,7 +273,8 @@ class _SearchResultPageState extends State<SearchResultPage> {
           }
           setState(() {
             options = result.options;
-            text = _applyConfiguredLanguageFilter(controller.text);
+            if (controller.text != text) _enteredQuery = controller.text;
+            text = _applyConfiguredLanguageFilter(_enteredQuery);
             controller.currentText = text;
           });
         },
