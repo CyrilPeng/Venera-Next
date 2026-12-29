@@ -678,8 +678,30 @@ void main() {
         ['all', 'initial'],
         ['all', 'initial'],
       ]);
+      await tester.tap(find.byIcon(Icons.tune));
+      await _settle(tester);
+      await tester.tap(find.text('已完结'));
+      await _settle(tester);
+      await tester.tap(find.text('Confirm'));
+      await _flush(tester, appdata.writeImplicitData());
+      expect(fixture.searchOptions.last, ['finished', 'initial']);
       expect(appdata.implicitData['searchTagFilters'], {
         'preview-0': {'tags': 'saved'},
+      });
+      await tester.tap(find.byIcon(Icons.tune));
+      await _settle(tester);
+      await tester.enterText(
+        find.descendant(
+          of: find.byType(SearchOptionWidget),
+          matching: find.byType(TextField),
+        ),
+        '',
+      );
+      await tester.tap(find.text('Confirm'));
+      await _flush(tester, appdata.writeImplicitData());
+      expect(fixture.searchOptions.last, ['finished', '']);
+      expect(appdata.implicitData['searchTagFilters'], {
+        'preview-0': {'tags': ''},
       });
     },
   );

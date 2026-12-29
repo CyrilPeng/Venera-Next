@@ -222,7 +222,13 @@ class _SearchResultPageState extends State<SearchResultPage> {
               !enabledSearchSources().any((s) => s.key == result.sourceKey)) {
             return;
           }
-          unawaited(rememberSearchTags(result.sourceKey, result.options));
+          unawaited(
+            rememberSearchTags(
+              result.sourceKey,
+              result.options,
+              previous: sourceChanged ? null : options,
+            ),
+          );
           setState(() {
             if (sourceChanged) {
               sourceKey = result.sourceKey;
@@ -501,7 +507,9 @@ class _SearchSettingsDialogState extends State<_SearchSettingsDialog> {
                     final searchOptions =
                         e.searchPageData!.searchOptions ??
                         const <SearchOptions>[];
-                    options = sourceSearchDefaults(searchTarget, searchOptions);
+                    options = searchTarget == widget.initial.sourceKey
+                        ? List.of(widget.initial.options)
+                        : sourceSearchDefaults(searchTarget, searchOptions);
                   });
                 },
               );
