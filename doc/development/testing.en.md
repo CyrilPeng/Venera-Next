@@ -31,6 +31,7 @@ The first run covers initial restore, retry after a rejected write (507), and si
 ```bash
 flutter pub get --enforce-lockfile
 python .github/scripts/release_version.py --check
+python .github/scripts/release_preview.py --output build/release-preview.md
 python .github/scripts/check_structure_imports.py
 python .github/scripts/check_architecture_dependencies.py
 python .github/scripts/test_suites.py --strict-imports --output build/test-audit/inventory.json
@@ -41,6 +42,8 @@ git diff --check
 ```
 
 Ownership checks cover new files, stale paths, Windows coverage, imports, external entries, platform skip declarations, and the complete partition union. New ordinary tests automatically enter the complete default partitions. Adding a file to fast requires reviewing native requirements, resource ownership, and measured cost. Fast results contribute to complete validation, which also needs the remaining applicable entries.
+
+The release preview shows the GitHub and AltStore text, checks both in-app views against the changelog, and lists related guides to review. See the [release procedure](release_readiness.md#更新说明与可选寄语) for the optional greeting format.
 
 For targeted diagnosis, select owned files explicitly:
 

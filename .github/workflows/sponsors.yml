@@ -22,6 +22,7 @@ on:
     branches: [main]
     paths:
       - "site/**"
+      - "spec/comic-subtitles/fixtures/mountain-path-0.1.cbz"
       - "assets/Venera-Next.svg"
       - ".github/scripts/generate_sponsors.py"
       - ".github/scripts/generate_update_index.py"
@@ -32,8 +33,6 @@ on:
       - ".github/data/afdian_sync.json"
       - ".github/requirements-sponsors.txt"
       - ".github/workflows/sponsors.yml"
-  release:
-    types: [published, edited, unpublished, deleted]
   schedule:
     # 北京时间每天 00:15，同步延迟不会影响应用核心功能。
     - cron: "15 16 * * *"

@@ -80,6 +80,19 @@ class ReleaseChannelTests(unittest.TestCase):
             with self.subTest(index=broken), self.assertRaises(ValueError):
                 channels.verify_site_index(broken, "v1.19.0")
 
+    def test_edited_notes_must_reach_both_index_paths_for_the_same_tag(self):
+        current = release() | {"body": "## v1.19.0\r\nNew greeting"}
+        digest = channels.release_metadata(current, "v1.19.0")["notes_sha256"]
+        entry = current | {"body": current["body"].replace("\r\n", "\n")}
+        site = index() | {"latest": entry, "releases": [entry.copy()]}
+        self.assertEqual(channels.verify_site_index(site, "v1.19.0", digest), "v1.19.0")
+        with self.assertRaisesRegex(ValueError, "does not include"):
+            channels.verify_site_index(site | {"releases": []}, "v1.19.0", digest)
+        self.assertEqual(channels.verify_site_index(index("v1.20.0"), "v1.19.0", digest), "v1.20.0")
+        for stale in (site["latest"], site["releases"][0]):
+            with patch.dict(stale, body="Older text"), self.assertRaisesRegex(ValueError, "different release notes"):
+                channels.verify_site_index(site, "v1.19.0", digest)
+
     def test_report_keeps_pending_review_separate_and_surfaces_partial_failure(self):
         results = {"metadata": {"result": "success"}, "website": {"result": "success"},
                    "altstore": {"result": "success", "outputs": {"state": "current", "url": "https://example.com/source"}},

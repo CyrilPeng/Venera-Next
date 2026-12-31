@@ -75,6 +75,26 @@ void main() {
     );
   });
 
+  testWidgets('only the selected installed version shows its bundled greeting', (
+    tester,
+  ) async {
+    final bundle = _ChangelogBundle(
+      () async =>
+          '## v2.0.0\n- Ordinary update\n## v1.9.0\n\n'
+          '<!-- VeneraNext: release greeting -->\n# 祝好\n# Best wishes\n\n- Offline reading',
+    );
+    await tester.pumpWidget(_host(bundle, initialVersion: '1.9.0+15'));
+    await tester.pumpAndSettle();
+    expect(find.text('祝好'), findsOneWidget);
+    expect(find.text('Best wishes'), findsOneWidget);
+    expect(find.text('Offline reading'), findsOneWidget);
+    expect(find.textContaining('release greeting'), findsNothing);
+    await tester.tap(find.byKey(const ValueKey('changelog-version-0')));
+    await tester.pumpAndSettle();
+    expect(find.text('Best wishes'), findsNothing);
+    expect(find.text('Ordinary update'), findsOneWidget);
+  });
+
   testWidgets(
     'upgrade entry selects the exact installed version and retains selection across theme changes',
     (tester) async {

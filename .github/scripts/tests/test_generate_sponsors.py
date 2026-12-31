@@ -318,6 +318,23 @@ class GenerateSponsorsTest(unittest.TestCase):
                     self.assertEqual(Path(guide.path).name, name)
                     self.assertIn(f'<a id="{guide.fragment}">', readmes[name])
 
+    def test_readme_subtitle_links_lead_to_the_reader_sample_and_editor(self):
+        editor = "tool/comic_subtitles/README.md"
+        sample = "spec/comic-subtitles/fixtures/mountain-path-0.1.cbz"
+        self.assertIn("## English quick start", (sponsors.ROOT / editor).read_text(encoding="utf-8"))
+        self.assertTrue((sponsors.ROOT / sample).is_file())
+        for path in sponsors.README_LABELS:
+            with self.subTest(name=path.name):
+                text = path.read_text(encoding="utf-8")
+                english = path.name != "README.md"
+                guide = f"doc/user/comic_subtitles.{'en' if english else 'zh'}.md"
+                self.assertTrue((sponsors.ROOT / guide).is_file())
+                self.assertIn('<a id="comic-subtitles">', text)
+                self.assertIn("](#comic-subtitles)", text)
+                self.assertIn(f"]({guide})", text)
+                self.assertIn(f"]({editor}{'#english-quick-start' if english else ''})", text)
+                self.assertIn(f"](https://raw.githubusercontent.com/CyrilPeng/Venera-Next/main/{sample})", text)
+
     def test_subtitle_preview_matches_the_downloadable_page_and_dialogue(self):
         files = sponsors.build_static_site_files()
         with ZipFile(BytesIO(files["downloads/mountain-path.cbz"])) as archive:

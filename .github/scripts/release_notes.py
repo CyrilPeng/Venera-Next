@@ -1,9 +1,62 @@
-"""Keep release summaries exact while allowing removal of a generated guide footer."""
+"""Keep app, GitHub and AltStore release text in sync, including optional greetings."""
 
 import re
 
 
 TAG = re.compile(r"v\d+\.\d+\.\d+(?:-rc\.\d+)?")
+GREETING = "<!-- VeneraNext: release greeting -->"
+
+
+def split_greeting(notes: str) -> tuple[list[str], str]:
+    """Only a marked opening block may appear outside the collapsed notes."""
+    text = notes.replace("\r\n", "\n").strip()
+    if "VeneraNext: release greeting" not in text:
+        return [], text
+    header, _, summary = text.partition("\n\n")
+    marker, *lines = header.splitlines()
+    if (marker != GREETING or len(lines) not in (1, 2) or not summary.strip()
+            or "VeneraNext: release greeting" in summary
+            or any(not re.fullmatch(r"# [^#*<>\[\]`]{1,160}", line) or not line[2:].strip()
+                   for line in lines)):
+        raise ValueError("Expected a marked greeting, one or two plain # lines, a blank line and release notes")
+    return [line[2:].strip() for line in lines], summary.strip()
+
+
+def github_version_section(tag: str, notes: str) -> str:
+    greeting, summary = split_greeting(notes)
+    if not greeting:
+        return f"## {tag}\n\n{summary}"
+    # GitHub hides the version marker. Older apps see a normal ## version
+    # heading and render the greeting inside the expandable notes.
+    header = f"<!-- VeneraNext: release greeting\n## {tag} -->\n"
+    return header + "".join(f"# {line}\n" for line in greeting) + "\n" + summary
+
+
+def altstore_description(tag: str, body: str) -> str:
+    """Render only the iOS release summary, never the GitHub-only footer."""
+    text = body.replace("\r\n", "\n").strip()
+    header = f"<!-- VeneraNext: release greeting\n## {tag} -->\n"
+    main = text.partition("\n## Windows\n")[0].strip()
+    if main.startswith(header):
+        greeting, summary = split_greeting(GREETING + "\n" + main[len(header):])
+        main = "\n".join(greeting) + f"\n\n{tag}\n\n{summary}"
+    text = re.sub(r"<[^<]+?>", "", main)
+    text = re.sub(r"^#{1,6}[ \t]+", "", text, flags=re.MULTILINE)
+    if tag == "v1.22.0":  # Match the existing AltStore entry on a channel retry.
+        text = re.sub(r"#(?=\d+\b)", "", text)
+    text = re.sub(r"^- ", "• ", text, flags=re.MULTILINE)
+    return text.replace("**", "").replace("`", '"')
+
+
+def _published_new_year_correction(original: str) -> str | None:
+    """The v1.22.0 tag predates the shared greeting; only allow the published edit."""
+    intro, separator, rest = original.partition("\n\n## v1.22.0\n\n")
+    heading = re.fullmatch(r"# ([^\n]+)\n# \*([^*\n]+)\*", intro)
+    old = "在「设置 → 阅读」开启后"
+    if not separator or not heading or rest.count(old) != 1:
+        return None
+    corrected = rest.replace(old, "在「设置 → 阅读器 → 外挂漫画字幕（实验）」开启后")
+    return github_version_section("v1.22.0", f"{GREETING}\n# {heading[1]}\n# {heading[2]}\n\n{corrected}")
 
 
 def strip_harmonyos_installation_footer(notes: str, tag: str) -> str:
@@ -24,7 +77,7 @@ def strip_harmonyos_installation_footer(notes: str, tag: str) -> str:
 
 
 def release_notes_match(actual: str, expected: str, tag: str) -> bool:
-    """Accept the original summary or omission of its exact legacy guide footer."""
+    """Accept the original notes or an exact, tag-specific published correction."""
     if not isinstance(actual, str) or not isinstance(expected, str):
         return False
     original = expected.replace("\r\n", "\n").strip()
@@ -33,4 +86,5 @@ def release_notes_match(actual: str, expected: str, tag: str) -> bool:
     return bool(original) and (
         actual == original
         or (summary != original and bool(summary) and actual == summary)
+        or (tag == "v1.22.0" and actual == _published_new_year_correction(original))
     )

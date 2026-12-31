@@ -258,6 +258,10 @@ class _ApplicationUpdateDialogState extends State<ApplicationUpdateDialog> {
                   'v': widget.release.version,
                 }),
         ),
+        if (widget.release.greeting.isNotEmpty) ...[
+          const SizedBox(height: 16),
+          ChangelogGreeting(widget.release.greeting),
+        ],
         if (widget.packages.length > 1) ...[
           const SizedBox(height: 16),
           DropdownButtonFormField<ApplicationUpdatePackage>(
@@ -457,7 +461,10 @@ class _ApplicationUpdateDialogState extends State<ApplicationUpdateDialog> {
                   ),
                 ),
               ),
-              const SizedBox(height: 16),
+              if (_expanded)
+                const Divider(height: 16, indent: 20, endIndent: 20)
+              else
+                const SizedBox(height: 16),
               Padding(
                 padding: contentPadding,
                 child: Wrap(

@@ -341,12 +341,24 @@ class _ChangelogVersionsState extends State<_ChangelogVersions> {
                             sliver: SliverList.builder(
                               itemCount: section.lines.length + 1,
                               addAutomaticKeepAlives: false,
-                              itemBuilder: (context, index) =>
-                                  ChangelogMarkdownBlock(
-                                    index == 0
-                                        ? '## ${_title(section)}'
-                                        : section.lines[index - 1],
-                                  ),
+                              itemBuilder: (context, index) {
+                                if (index > 0) {
+                                  return ChangelogMarkdownBlock(
+                                    section.lines[index - 1],
+                                  );
+                                }
+                                return Column(
+                                  crossAxisAlignment:
+                                      CrossAxisAlignment.stretch,
+                                  children: [
+                                    ChangelogMarkdownBlock(
+                                      '## ${_title(section)}',
+                                    ),
+                                    if (section.greeting.isNotEmpty)
+                                      ChangelogGreeting(section.greeting),
+                                  ],
+                                );
+                              },
                             ),
                           ),
                         ],

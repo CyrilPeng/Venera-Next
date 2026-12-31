@@ -1,11 +1,15 @@
 import 'dart:convert';
 
 class ChangelogSection {
-  ChangelogSection(this.title, Iterable<String> lines)
-    : lines = List.unmodifiable(lines);
+  ChangelogSection(
+    this.title,
+    Iterable<String> lines, {
+    this.greeting = const [],
+  }) : lines = List.unmodifiable(lines);
 
   final String title;
   final List<String> lines;
+  final List<String> greeting;
 
   bool get isUnreleased => const {
     'unreleased',
@@ -13,6 +17,15 @@ class ChangelogSection {
     '\u672a\u767c\u5e03',
   }.contains(title.toLowerCase());
 }
+
+const _greetingMarker = '<!-- VeneraNext: release greeting -->';
+final _greetingLine = RegExp(r'^# ([^#*<>\[\]`]{1,160})$', unicode: true);
+
+// On GitHub the version heading sits inside a comment so the greeting is
+// first on the web and older clients can still find the version section.
+final _webGreeting = RegExp(
+  r'^<!-- VeneraNext: release greeting\r?\n## (v\d+\.\d+\.\d+(?:-rc\.\d+)?) -->\r?\n',
+);
 
 /// Locate an exact installed/release version, excluding Unreleased and prefix
 /// matches such as 1.19.0 versus 1.19.0-rc.1 or 1.19.01.
@@ -51,13 +64,44 @@ List<ChangelogSection> parseChangelog(String document) {
       end--;
     }
     if (title != null && start < end) {
-      sections.add(ChangelogSection(title, lines.getRange(start, end)));
+      final greeting = <String>[];
+      if (lines[start] == _greetingMarker) {
+        start++;
+        var next = start;
+        while (next < end && next - start < 2) {
+          final match = _greetingLine.firstMatch(lines[next]);
+          if (match == null || match[1]!.trim().isEmpty) break;
+          next++;
+        }
+        if (next > start && next < end && lines[next].trim().isEmpty) {
+          for (final line in lines.getRange(start, next)) {
+            greeting.add(line.substring(2).trim());
+          }
+          start = next;
+          while (start < end && lines[start].trim().isEmpty) {
+            start++;
+          }
+        }
+      }
+      if (start < end) {
+        sections.add(
+          ChangelogSection(
+            title,
+            lines.getRange(start, end),
+            greeting: List.unmodifiable(greeting),
+          ),
+        );
+      }
     }
   }
 
-  for (final line in const LineSplitter().convert(
-    document.replaceFirst(RegExp(r'^\uFEFF'), ''),
-  )) {
+  final normalized = document
+      .replaceFirst(RegExp(r'^\uFEFF'), '')
+      .replaceFirstMapped(
+        _webGreeting,
+        (match) => '## ${match[1]}\n$_greetingMarker\n',
+      );
+  for (final line in const LineSplitter().convert(normalized)) {
     final marker = fence.firstMatch(line)?.group(1);
     if (marker != null) {
       if (fenceMarker == null) {
