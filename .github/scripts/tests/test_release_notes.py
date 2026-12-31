@@ -16,6 +16,17 @@ FOOTER = (
 
 
 class ReleaseNotesTests(unittest.TestCase):
+    def test_only_the_published_v122_correction_is_allowed(self):
+        body = "在「设置 → 阅读」开启后，载入字幕。\n\n## Windows\n\n签名说明"
+        original = "# 新年好\n# *Best wishes*\n\n## v1.22.0\n\n" + body
+        current = ("<!-- VeneraNext: release greeting\n## v1.22.0 -->\n# 新年好\n# Best wishes\n\n"
+                   + body.replace("阅读」", "阅读器 → 外挂漫画字幕（实验）」"))
+        self.assertTrue(release_notes_match(current, original, "v1.22.0"))
+        self.assertFalse(release_notes_match(current, original, "v1.22.1"))
+        for altered in (current.replace("Best wishes", "Best"), current.replace("签名说明", ""),
+                        current.replace("载入字幕", "其他功能"), current.replace("阅读器", "设置")):
+            self.assertFalse(release_notes_match(altered, original, "v1.22.0"))
+
     def test_complete_footer_can_be_removed_for_stable_and_candidate_tags(self):
         for tag in ("v1.20.0", "v1.20.1-rc.1"):
             footer = FOOTER.replace("v1.20.0", tag)

@@ -22,6 +22,7 @@ jobs:
     timeout-minutes: 5
     outputs:
       stable: ${{ steps.release.outputs.stable }}
+      notes_sha256: ${{ steps.release.outputs.notes_sha256 }}
     steps:
       - name: 确认渠道流程运行在 main
         run: |

@@ -1,0 +1,21 @@
+name: 发布说明变动后刷新更新清单
+
+on:
+  release:
+    types: [published, edited, unpublished, deleted]
+
+# A release event runs on a tag. Only the reviewed main workflow may use
+# sponsor credentials or deploy to the github-pages environment.
+permissions:
+  actions: write
+
+jobs:
+  refresh:
+    if: github.repository == 'CyrilPeng/Venera-Next'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    steps:
+      - name: 从 main 重新读取公开 Release 并刷新 Pages
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run sponsors.yml --repo "$GITHUB_REPOSITORY" --ref main -f dry_run=false

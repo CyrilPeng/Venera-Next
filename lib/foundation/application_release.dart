@@ -22,12 +22,14 @@ class ApplicationRelease {
     required this.version,
     required this.tag,
     required this.notes,
+    this.greeting = const [],
     required Iterable<ApplicationReleaseAsset> assets,
   }) : assets = List.unmodifiable(assets);
 
   final String version;
   final String tag;
   final String notes;
+  final List<String> greeting;
   final List<ApplicationReleaseAsset> assets;
 
   String get pageUrl =>
@@ -36,12 +38,13 @@ class ApplicationRelease {
   factory ApplicationRelease.fromJson(Map release) {
     final tag = release['tag_name'] as String;
     final version = tag.replaceFirst(RegExp(r'^[vV]'), '');
+    final body = release['body'];
+    final content = _releaseContent(body is String ? body : '', version);
     return ApplicationRelease(
       version: version,
       tag: tag,
-      notes: release['body'] is String
-          ? applicationReleaseNotes(release['body'] as String, version)
-          : '',
+      notes: content.notes,
+      greeting: content.greeting,
       assets: release['assets'] is List
           ? (release['assets'] as List)
                 .whereType<Map>()
@@ -52,18 +55,27 @@ class ApplicationRelease {
   }
 }
 
-String applicationReleaseNotes(String body, String version) {
+String applicationReleaseNotes(String body, String version) =>
+    _releaseContent(body, version).notes;
+
+({String notes, List<String> greeting}) _releaseContent(
+  String body,
+  String version,
+) {
   final sections = parseChangelog(body);
   final index = findChangelogVersion(sections, version);
-  if (index != null) return sections[index].lines.join('\n');
+  if (index != null) {
+    final section = sections[index];
+    return (notes: section.lines.join('\n'), greeting: section.greeting);
+  }
   if (sections.any(
     (section) =>
         section.isUnreleased ||
         RegExp(r'^\[?[vV]?\d+\.\d+\.\d+').hasMatch(section.title),
   )) {
-    return '';
+    return (notes: '', greeting: const <String>[]);
   }
-  return body.trim();
+  return (notes: body.trim(), greeting: const <String>[]);
 }
 
 class ApplicationReleaseAsset {

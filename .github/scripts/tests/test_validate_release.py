@@ -157,22 +157,37 @@ class ValidateReleaseTests(unittest.TestCase):
         )
         self.assert_release_notes(target.read_text(encoding="utf-8"))
 
-    def test_new_year_greeting_and_unsigned_notice_stay_outside_app_summary(self):
+    def test_marked_greeting_is_inside_legacy_summary_but_not_windows_notice(self):
         summary = "### 修复\n\n- 阅读器"
-        notes = validate_release.format_release_notes("v1.22.0", summary)
-        intro, body = notes.split("\n\n## v1.22.0\n\n")
-        self.assertEqual(intro.splitlines(), [
-            "# 以此版本作别 2026，祝各位新的一年万事顺遂。",
-            "# *Signing off 2026 with this release. Wishing you smooth sailing into 2027.*",
-        ])
+        message = "# 新年快乐\n# Happy new year"
+        source = f"<!-- VeneraNext: release greeting -->\n{message}\n\n{summary}"
+        notes = validate_release.format_release_notes("v1.22.0", source)
+        intro, body = notes.split("\n## v1.22.0 -->\n")
+        self.assertEqual(intro, "<!-- VeneraNext: release greeting")
         app, windows = body.split("\n\n## Windows\n\n")
-        self.assertEqual(app, summary)
+        self.assertEqual(app, message + "\n\n" + summary)
         self.assertIn("未签名", windows)
         self.assertIn("Code signing policy", windows)
         for tag in ("v1.22.0-rc.1", "v1.22.1"):
             other = validate_release.format_release_notes(tag, summary)
             self.assertTrue(other.startswith(f"## {tag}\n\n{summary}"))
             self.assertNotIn("未签名", other)
+
+    def test_unmarked_text_stays_in_notes_and_invalid_messages_fail_before_release(self):
+        marker = "<!-- VeneraNext: release greeting -->"
+        normal = "# A regular heading\n\n- An update"
+        self.assertIn("## v1.2.4\n\n" + normal, validate_release.format_release_notes("v1.2.4", normal))
+        for body in ("# Title", "# Title\n# English\n# Extra\n\n- Update", "# *emphasis*\n\n- Update",
+                     "# " + "a" * 161 + "\n\n- Update", "# Greeting\n\n" + marker):
+            with self.subTest(body=body), self.assertRaises(ValueError):
+                validate_release.format_release_notes("v1.2.4", marker + "\n" + body)
+
+    def test_invalid_greeting_blocks_validation_even_without_exporting_notes(self):
+        (self.root / "CHANGELOG.md").write_text(
+            "## v1.2.3\n\n<!-- VeneraNext: release greeting -->\n# Missing summary\n", encoding="utf-8"
+        )
+        for args in (("--build-only",), ("--tag", "v1.2.3")):
+            self.assertIn("CHANGELOG.md v1.2.3: Expected a marked greeting", self.invoke(*args, status=1))
 
     def test_repository_install_guides_are_validated_without_entering_release_notes(self):
         policy = self.root / '.github/harmonyos-next.json'

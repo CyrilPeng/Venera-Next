@@ -79,6 +79,32 @@ void main() {
     },
   );
 
+  test('only a short greeting for the requested version is promoted', () {
+    ApplicationRelease read(
+      String heading, {
+      String tag = 'v2.0.0-rc.1',
+    }) => ApplicationRelease.fromJson({
+      'tag_name': tag,
+      'body':
+          '\uFEFF<!-- VeneraNext: release greeting\r\n## v2.0.0-rc.1 -->\r\n'
+          '$heading\r\n\r\n- Changes\r\n\r\n## Windows\r\nFooter',
+    });
+    expect(read('# 祝好').greeting, ['祝好']);
+    expect(read('# 祝好').notes, '- Changes');
+    final different = read('# 祝好', tag: 'v2.0.0');
+    expect(different.greeting, isEmpty);
+    expect(different.notes, isEmpty);
+    for (final heading in [
+      '# *Untrusted formatting*',
+      '# ${'a' * 161}',
+      '# One\n# Two\n# Three',
+    ]) {
+      final malformed = read(heading);
+      expect(malformed.greeting, isEmpty);
+      expect(malformed.notes, '$heading\n\n- Changes');
+    }
+  });
+
   test(
     'asset metadata rejects foreign repositories, rewritten URLs and invalid size',
     () {

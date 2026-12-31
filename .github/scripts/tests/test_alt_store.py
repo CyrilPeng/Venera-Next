@@ -12,6 +12,15 @@ spec.loader.exec_module(alt_store)
 
 
 class AltStoreTest(unittest.TestCase):
+    def test_app_summary_keeps_messages_once_without_windows_or_html(self):
+        tag = "v2.0.0"
+        body = ("<!-- VeneraNext: release greeting\n## v2.0.0 -->\n# 祝好\n# Best wishes\n\n"
+                "### Added\n- Read offline\n\n## Windows\n\n[Policy](https://example.org)")
+        self.assertEqual(alt_store.altstore_description(tag, body.replace("\n", "\r\n")),
+                         "祝好\nBest wishes\n\nv2.0.0\n\nAdded\n• Read offline")
+        self.assertEqual(alt_store.altstore_description(tag, "## v2.0.0\n\n- C# (#123)\n\n## Windows\nDetails"),
+                         "v2.0.0\n\n• C# (#123)")
+
     def test_repairing_an_older_release_keeps_the_newer_source_unchanged(self):
         data = {"apps": [{"version": "1.20.0", "versions": []}], "news": []}
         release = {"tag_name": "v1.19.0", "published_at": "2026-12-03T05:31:37Z", "assets": []}

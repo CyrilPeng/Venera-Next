@@ -5,6 +5,7 @@ import re
 import sys
 from pathlib import Path
 
+from release_notes import github_version_section
 from release_version import (
     ReleaseVersionError,
     check_release_files,
@@ -22,36 +23,34 @@ def read_text(path: str) -> str:
     return Path(path).read_text(encoding="utf-8")
 
 
-def extract_release_notes(tag: str) -> str:
-    text = read_text("CHANGELOG.md")
+def changelog_section(text: str, tag: str) -> str | None:
     pattern = (
         rf"^##[^\S\r\n]+{re.escape(tag)}[^\S\r\n]*$\n"
         r"(?P<body>.*?)(?=^##[^\S\r\n]+|\Z)"
     )
     match = re.search(pattern, text, re.MULTILINE | re.DOTALL)
-    if not match:
+    return match.group("body").strip() if match else None
+
+
+def extract_release_notes(tag: str) -> str:
+    body = changelog_section(read_text("CHANGELOG.md"), tag)
+    if body is None:
         fail(f"CHANGELOG.md does not contain a section for {tag}")
-    body = match.group("body").strip()
     if not body:
         fail(f"CHANGELOG.md section for {tag} is empty")
     return body
 
 
 def format_release_notes(tag: str, notes: str) -> str:
-    # Existing clients read only the matching ## version section.
-    intro = windows = ""
+    windows = ""
     if tag == "v1.22.0":
-        intro = (
-            "# 以此版本作别 2026，祝各位新的一年万事顺遂。\n"
-            "# *Signing off 2026 with this release. Wishing you smooth sailing into 2027.*\n\n"
-        )
         windows = (
             "本版 Windows 主程序和安装器未签名。请从本页下载，可在附件列表核对 SHA-256。\n\n"
             "The Windows app and installer are unsigned for this release. "
             "Download them here and check the SHA-256 digests under Assets.\n\n"
         )
     return (
-        f"{intro}## {tag}\n\n{notes}\n\n## Windows\n\n{windows}"
+        f"{github_version_section(tag, notes)}\n\n## Windows\n\n{windows}"
         "[代码签名政策 / Code signing policy](https://cyrilpeng.github.io/Venera-Next/code-signing/)\n"
     )
 
@@ -169,11 +168,14 @@ def main() -> None:
     validate_windows_installer_metadata()
     if not args.build_only and "-rc." not in tag:
         validate_source_api_docs()
-    notes = extract_release_notes(tag)
+    try:
+        notes = format_release_notes(tag, extract_release_notes(tag))
+    except ValueError as error:
+        fail(f"CHANGELOG.md {tag}: {error}")
 
     if args.write_notes:
         validate_installation_guides()
-        Path(args.write_notes).write_text(format_release_notes(tag, notes), encoding="utf-8")
+        Path(args.write_notes).write_text(notes, encoding="utf-8")
 
     kind = "Build" if args.build_only else "Release"
     print(f"{kind} metadata for {tag} is valid")

@@ -2,7 +2,17 @@
 
 面向用户的版本摘要。实现、构建与验证细节见[工程更新记录](ENGINEERING_CHANGELOG.md)。
 
+## 未发布
+
+### 改进
+
+- 有版本寄语时，检查更新无需展开更新内容即可阅读。安装后也可以在对应版本的更新日志中查看。
+
 ## v1.22.0
+
+<!-- VeneraNext: release greeting -->
+# 以此版本作别 2026，祝各位新的一年万事顺遂。
+# Signing off 2026 with this release. Wishing you smooth sailing into 2027.
 
 ### 新增
 
