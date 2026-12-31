@@ -18,10 +18,8 @@ Check the actual success/failure counts and named errors for batch imports;
 do not rename all archives or delete data as a first step.
 
 The number at the top left in multi-select mode is the selection count, not the
-import success count. Starting with v1.18.2-rc.3, local-list bulk selection no
-longer includes hidden entries or keeps stale selection after refresh; v1.18.1
-and the earlier rc.1/rc.2 do not contain this fix. This does not resolve every
-reported Android archive-visibility scenario. Distinguish
+import success count. Select All and Invert Selection apply only to visible
+entries. When reporting a problem, distinguish
 import results, visible/hidden entries and selection counts when reporting, and
 include the full version and whether single or batch archive import was used;
 there is no need to clear data or upload private archives again.
@@ -178,7 +176,7 @@ import; the original document is not streamed by the reader.
 
 - Open `Local` -> `Import` -> `PDF comic files` to select one or more PDFs. Each file becomes a separate comic, and the destination favorites folder is selected once for the batch.
 - Files are converted sequentially. Progress includes the current file, its position in the batch, and its page count, so there is no need to select each volume separately.
-- **Background import since v1.17.0:** select “Run in background”, close the progress dialog, or go back to keep reading other comics without cancelling import. Open “PDF import tasks” using the PDF icon on the home screen's Local card or the local library page to check progress, cancel, or review individual results. Reopening does not restart import. Additional PDF batches join the same serial queue; queued tasks can be cancelled immediately. Clearing completed task records does not delete imported comics.
+- **Background import:** select “Run in background”, close the progress dialog, or go back to keep reading other comics without cancelling import. Open “PDF import tasks” using the PDF icon on the home screen's Local card or the local library page to check progress, cancel, or review individual results. Reopening does not restart import. Additional PDF batches join the same serial queue; queued tasks can be cancelled immediately. Clearing completed task records does not delete imported comics.
 - Each successful comic is saved immediately. Duplicate selections and titles already in the local library are skipped. A damaged, password-protected, or unreadable file does not stop the remaining files; individual results are shown at the end.
 - Cancelling stops subsequent imports and cleans up the unfinished comic after the current file preparation or page operation finishes safely. Successfully imported comics are kept, and unprocessed files are not counted as failures.
 - On main, changing local storage or scanning to restore the library is blocked while a PDF is being converted or registered; wait for import to finish or cancel it first. If migration or recovery has already started, new PDFs wait until it finishes before conversion. You can keep reading other comics.

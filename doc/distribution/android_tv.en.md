@@ -24,7 +24,7 @@ Use universal if the system ABI is unknown; 64-bit hardware does not necessarily
 | Data | Original sandbox | Separate sandbox; no automatic mobile data migration or deletion |
 | App updates | Existing stable/prerelease channel | Same version channel, requiring an uploaded universal TV APK |
 
-Update checks notify and open the matching release page; they do not download or install an APK automatically. TV prompts explicitly request an `android-tv` package. Source-extension updates are unchanged. Early TV Alpha builds disabled app update checks, so install the first mainline TV package manually to gain the new update controls.
+Choose **Download update**. The app selects a TV APK for a supported system ABI, falling back to the universal TV APK. After verification, choose **Install update** and confirm in Android. If only **Open release page** is available, download an APK with `android-tv` in its name. Early TV Alpha builds without an update checker require a manual upgrade to the mainline TV app first.
 
 The two apps can coexist. Export a separate backup before upgrading. Official TV Alpha installations can upgrade in place with a mainline TV APK signed by the same certificate; no uninstall or data clearing is needed. Do not let both apps write to the same comic or WebDAV backup directory concurrently. Android may block downgrades; uninstalling to bypass that restriction would lose TV app data.
 

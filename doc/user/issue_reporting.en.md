@@ -4,7 +4,7 @@
 
 Choose the failed feature from [New Issue](https://github.com/CyrilPeng/Venera-Next/issues/new/choose). Report one independent problem per Issue; describe platform differences together for the same problem. Include a trigger and symptom in the title, for example “Some files fail to upload when batch archiving to WebDAV.”
 
-This repository maintains the app, including local reading, extension runtime, downloads, web login and WebDAV. Source-site content, title availability and third-party source scripts belong with their maintainers. Mentioning a source does not automatically exclude an app defect; explain the app-side evidence. Report vulnerabilities privately using the [security policy](../../SECURITY.md).
+This project maintains the reader, extension runtime, downloads, web login, WebDAV and the Windows subtitle editor. Source-site content, title availability and third-party source scripts belong with their maintainers. Mentioning a source does not automatically exclude an app defect; explain the app-side evidence. Report vulnerabilities privately using the [security policy](../../SECURITY.md).
 
 ## Categories and evidence
 
@@ -21,12 +21,14 @@ All diagnostic categories accept unavailable diagnostics with a concrete reason 
 
 Bug reports require specific version/build and variant, platform, device/OS, steps, expected and actual behavior. Custom builds can provide `commit <revision>`. “Latest,” “there is a bug” and “will add later” are insufficient. Intermittent reports may describe the last occurrence and time; repeatedly causing a crash is unnecessary.
 
+**Standalone subtitle editor:** Choose Windows and put the source tag (e.g. `v1.22.0`) or `commit` plus the revision in **App version**. Include your Windows and Python versions and the step that failed. Try [Mountain Path](comic_subtitles.en.md) and attach redacted error or terminal output. Do not send reader logs, API keys or private comics. For playback problems in the reader, use its own version and platform.
+
 Choose the platform by the installed package: use **Native HarmonyOS HAP** for a native `.hap`, and **Android phone or tablet** for an `.apk` installed on HarmonyOS 4.x or within an Android compatibility environment. Record the HarmonyOS version and compatibility environment under device/OS. A Huawei device name alone does not identify a native HAP. Multiple platforms are allowed; general proposals may select all platforms. Existing forms remain accepted without resubmission.
 
 ## App logs
 
 1. Reproduce once in the existing environment and note the time and action. Do not repeat supplied comparisons, clear caches/data or reimport a library for collection.
-2. Promptly open **Settings → Logs → More → Export** to save `log.txt`. The level filter only changes the page; exports contain the current run's retained memory records.
+2. Promptly open **Settings → Debug → Open Log → More → Export** to save `log.txt`. The level filter only changes the page; exports contain the current run's retained memory records.
 3. Review and redact the text, then paste relevant entries/stack traces or attach `.txt`, `.log` or `.json`. Larger files may be zipped. Confirm uploading completed.
 4. Preserve timestamps, error types, status codes and stages. Remove accounts, cookies, tokens, signed URL parameters, private titles and full personal paths. Third-party extension output still needs review.
 

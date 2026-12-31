@@ -1,14 +1,28 @@
-# Windows 桌面字幕作者工具
+# Windows 桌面字幕制作工具
 
-Python 3.11、Pillow 和 RapidOCR 在本机处理一章图片或 CBZ。使用带 Tk 的 Python 可打开校对窗口。文字检测与识别统一使用 [PP-OCRv6](https://github.com/PaddlePaddle/PaddleOCR/blob/main/docs/version3.x/algorithm/PP-OCRv6/PP-OCRv6.md)，默认 Small 随 `rapidocr==3.10.1` 安装，准备好依赖后可断网使用。阅读器不需要这些依赖或权重。建议在仓库外准备工作目录，将 `tool/comic_subtitles` 按原相对路径复制过去，模型、工程和样章均留在本地。
+[English quick start](#english-quick-start) · [在阅读器中试读《山路》](../../doc/user/comic_subtitles.zh.md)
+
+只想看字幕时，无需安装本工具。Windows 阅读器的安装版和便携版都不含制作工具。
+
+Python 3.11、Pillow 和 RapidOCR 在本机处理一章图片或 CBZ。使用带 Tk 的 Python 可打开校对窗口。文字检测与识别统一使用 [PP-OCRv6](https://github.com/PaddlePaddle/PaddleOCR/blob/main/docs/version3.x/algorithm/PP-OCRv6/PP-OCRv6.md)，默认 Small 随 `rapidocr==3.10.1` 安装，准备好依赖后可断网使用。阅读器不需要这些依赖或权重。将自己的原图、模型和工程保存在仓库之外。
 
 ## 从桌面窗口开始
+
+安装带 Tk 的 Python 3.11。从[最新正式版](https://github.com/CyrilPeng/Venera-Next/releases/latest)的附件下载 **Source code (zip)** 并解压，或者检出对应标签。在能看到 `tool` 目录的仓库根目录打开 PowerShell，执行以下三行命令。前两行只需在首次安装或更新依赖时运行，以后在同一目录运行第三行即可。
 
 ```powershell
 py -3.11 -m venv .venv
 .venv\Scripts\python -m pip install -r tool/comic_subtitles/requirements.txt
 .venv\Scripts\python tool/comic_subtitles/desktop.py
 ```
+
+## English quick start
+
+The editor is a separate Windows program with a Chinese interface. To read existing subtitles, use the [reader guide](../../doc/user/comic_subtitles.en.md) instead. Install Python 3.11 with Tk and extract **Source code (zip)** from the [latest release](https://github.com/CyrilPeng/Venera-Next/releases/latest). Open PowerShell in the folder containing `tool` and run the three commands above. Only the last command is needed to reopen the editor.
+
+Start with images or a single-chapter CBZ, or choose **导入 CBZ 内已有字幕** to open the [subtitled sample](../../spec/comic-subtitles/fixtures/mountain-path-0.1.cbz). **本地识字** runs OCR locally. Proofread the text, then choose **导出** to export subtitles or a CBZ. Translation is optional. Review the text and any context before sending them to a service you configure. Images are not sent to the translation service.
+
+## 识字、校对和导出
 
 1. 选原文语言，从图片目录或单章 CBZ 新建工程。若要继续已有工作，选择「打开本机工程」；对已发布的双文件字幕 CBZ，选择「导入 CBZ 内已有字幕」。新建与导入不同：新建会把图片作为新任务，不读取旧字幕。
 2. 进入「本地识字」，首次直接用 Small。日漫可选「日文竖列归组」，只利用已有识别框，不另装模型。每页处理后单独保存，随时可以停止，继续时跳过已完成页。可选「本章重点复识」，需先准备 Medium 模型目录。

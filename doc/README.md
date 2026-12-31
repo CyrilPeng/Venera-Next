@@ -55,6 +55,7 @@ English index: [README.en.md](README.en.md)
 - [漫画源与源仓库](user/source_repositories.zh.md) / [Source repositories](user/source_repositories.en.md)
 - [本地漫画导入](user/import_comic.zh.md) / [Import Comic](user/import_comic.en.md)
 - [本地漫画外挂字幕](user/comic_subtitles.zh.md) / [Local Comic Subtitles](user/comic_subtitles.en.md)
+- [Windows 字幕制作工具 / Windows subtitle editor](../tool/comic_subtitles/README.md) · [《山路》三页样章 / Mountain Path](../spec/comic-subtitles/fixtures/mountain-path-0.1.cbz)
 - [无头命令模式](user/headless.zh.md) / [Headless Mode](user/headless.en.md)
 
 ## 实验和任务跟踪

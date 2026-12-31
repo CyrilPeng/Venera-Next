@@ -65,10 +65,10 @@
 
 界面支持简体中文、繁体中文、英文、德语、日语和韩语，可在 **设置 → 应用 → 语言** 中切换。
 
-**快速入口：** [项目主页](https://cyrilpeng.github.io/Venera-Next/) · [下载安装](#下载安装) · [使用说明](#使用说明) · [编写漫画源](doc/api/comic_source.zh.md) · [JavaScript API](doc/api/js.zh.md) · [更新日志](CHANGELOG.md)
+**快速入口：** [项目主页](https://cyrilpeng.github.io/Venera-Next/) · [下载安装](#下载安装) · [使用说明](#使用说明) · [编写漫画源](doc/api/comic_source.zh.md) · [JavaScript API](doc/api/js.zh.md) · [更新日志](CHANGELOG.md) · [漫画字幕](#comic-subtitles)
 
 > [!IMPORTANT]
-> 本仓库只维护阅读器本体和扩展运行环境，不提供、内置、托管或推荐漫画源。网络漫画源需由用户自行合法配置，具体内容及源站可用性由相应扩展和服务决定。
+> 本仓库维护阅读器、扩展运行环境和独立的字幕制作工具，不提供、内置、托管或推荐漫画源。网络漫画源需由用户自行合法配置，具体内容及源站可用性由相应扩展和服务决定。
 
 <div align="center">
   <a href="https://github.com/CyrilPeng/Venera-Next">
@@ -113,6 +113,7 @@
 
 - **稍后阅读**：把准备以后看的漫画放进单独列表，首页就能找到。
 - **本地漫画库**：图片文件夹、CBZ/ZIP/7Z/CB7、PDF、图片型 EPUB 导入即可阅读，支持章节子目录和自然排序，本地漫画还能导出成 CBZ 备份。
+- **[本地漫画外挂字幕（实验）](#comic-subtitles)**：离线显示已有译文，也可以用原文或译文跨章搜索对白。
 - **WebDAV：同步、备份、NAS 阅读**：同步多设备的设置、收藏和阅读进度，备份本地漫画，或在线阅读 NAS 图片目录；三种用途分别配置。
 - **阅读统计**：记录你实际看漫画的时间，历史页查看累计时长、读过的作品数和时长排行。
 - **收藏画廊与搜索快捷方式**：收藏页可切换封面画廊，常搜的作者/标签可保存为快捷方式，收藏的图片也能按漫画浏览。
@@ -130,6 +131,8 @@
 
 <a id="下载安装"></a>
 ## 3. 下载安装
+
+**已有旧版？** 在应用内检查更新，下载匹配的安装包。校验通过后，Android 和 TV 需在系统中确认安装，Windows 安装版会先退出再打开安装器；其他格式按提示打开或保存后手动安装。若只看到「打开发布页面」，请从对应的 Release 下载。
 
 <a id="android-手机与平板"></a>
 ### 3.1 Android 手机与平板
@@ -173,7 +176,7 @@ winget install --id CyrilPeng.VeneraNext --exact
 winget upgrade --id CyrilPeng.VeneraNext --exact
 ```
 
-也可以从 [最新稳定版](https://github.com/CyrilPeng/venera-next/releases/latest) 下载 `VeneraNext-xxx-windows-installer.exe` 安装包或 zip 便携版。便携版不受 winget 管理，需要手动下载新版本并覆盖更新。新版本发布后，winget 公共源可能需要等待 Microsoft 审核；可先执行 `winget source update` 刷新本地索引。
+也可以从 [最新稳定版](https://github.com/CyrilPeng/venera-next/releases/latest) 下载 `VeneraNext-xxx-windows-installer.exe` 安装包或 zip 便携版。便携版不受 winget 管理，保存 ZIP 后退出应用，解压覆盖原目录即可。新版本发布后，winget 公共源可能需要等待 Microsoft 审核；可先执行 `winget source update` 刷新本地索引。
 
 Windows 安装器、便携包和 winget manifest 维护说明见 [doc/distribution/windows.zh.md](doc/distribution/windows.zh.md)。
 
@@ -187,7 +190,7 @@ Windows 安装器、便携包和 winget manifest 维护说明见 [doc/distributi
 |---|---|---|
 | `VeneraNext-xxx-harmonyos-arm64-unsigned.hap` | 未签名 ARM64 安装包 | 满足 API 26 要求的鸿蒙手机与平板 |
 
-同一发布页提供 `harmonyos-manifest.json` 和 `harmonyos-SHA256SUMS`，核对后自行签名侧载；应用内更新检查会跳转到包含匹配 HAP 的发布页。升级时沿用原签名密钥。安装步骤和已知平台限制见[鸿蒙安装指南](doc/distribution/harmonyos-reader.zh.md)。
+同一发布页提供 `harmonyos-manifest.json` 和 `harmonyos-SHA256SUMS`，核对后自行签名侧载。升级时也可在应用内下载、校验并保存未签名的 HAP，仍需用原密钥签名安装。详见[鸿蒙安装指南](doc/distribution/harmonyos-reader.zh.md)。
 
 <a id="linux"></a>
 ### 3.5 Linux
@@ -208,7 +211,7 @@ Linux 安装包基于 Ubuntu 22.04 构建，要求 glibc 2.35 或更新版本。
 <a id="ios"></a>
 ### 3.6 iOS
 
-从 [最新稳定版](https://github.com/CyrilPeng/venera-next/releases/latest) 下载 ipa 安装包，使用 AltStore 旁加载。
+从 [最新稳定版](https://github.com/CyrilPeng/venera-next/releases/latest) 下载 IPA 安装包，使用 AltStore 旁加载。也可复制[官方 AltStore 订阅源](https://raw.githubusercontent.com/CyrilPeng/Venera-Next/main/alt_store.json)的链接，在 AltStore 中添加。
 
 <a id="macos"></a>
 ### 3.7 macOS
@@ -236,7 +239,7 @@ Linux 安装包基于 Ubuntu 22.04 构建，要求 glibc 2.35 或更新版本。
 | 画廊 | 左→右 / 右→左 / 上→下 | 逐页翻看，可按阅读习惯设置多图布局 |
 | 连续 | 左→右 / 右→左 / 上→下 | 当前章节内滚动，保留章节切换边界 |
 
-- **预加载**：在“设置 → 阅读器”调整预加载图片数量，提前准备后面的图片，减少翻页等待；多加载一些也会占用更多流量和内存。
+- **预加载**：在“设置 → 阅读器”调整预加载图片数量，提前准备后面的图片，减少翻页等待；多加载一些也会占用更多流量和内存。阅读时点顶栏「设置」，可为当前漫画源单独调整预加载数量，或关闭默认开启的图片自动重试。关闭后仍可点「重试」或刷新补图。
 - **继续阅读**：进度记录章节与页码，瀑布流记录实际正在读的章节；详情页的正序/倒序只影响章节列表显示。
 - **独立阅读设置**：可以为当前设备或某本漫画启用独立设置，不必每次重新调整。
 - 阅读工具栏可锁定菜单，点击小锁可解锁。小锁支持长按拖动、四边吸附、横竖屏位置记忆和闲置淡化，阅读器设置提供快捷定位。锁定期间仍可翻页、滚动和缩放。详见[阅读菜单锁](doc/user/reader_menu_lock.zh.md)。纵向连续与瀑布流支持按本书手动裁剪左右白边，关闭可恢复完整显示，详见[左右边距与裁剪说明](doc/user/reader_width.zh.md)。
@@ -269,6 +272,7 @@ Linux 安装包基于 Ubuntu 22.04 构建，要求 glibc 2.35 或更新版本。
 - **追更设置**：在首页打开“追更”页，可更换要关注的收藏夹，也可点“立即检查”手动刷新。
 - **稍后阅读**：在详情页或本地漫画菜单加入/移除，首页可进入完整列表；打开阅读不会自动移除。
 - **阅读统计**：历史页查看累计阅读时长、读过的作品数和时长排行，可按保留天数清理历史。
+- **历史画廊**：在历史页切换列表或封面画廊，单独设置列数，或多选作品加入本地收藏夹。
 - **搜索快捷方式**：常搜的作者/标签可保存为快捷方式，在搜索页一键复用。
 
 <a id="本地漫画与离线下载"></a>
@@ -284,10 +288,21 @@ Linux 安装包基于 Ubuntu 22.04 构建，要求 glibc 2.35 或更新版本。
 
 支持导出 CBZ、扫描恢复下载内容、删除章节和迁移存储位置。PDF/EPUB 导入会占用额外空间；文字型 EPUB、直接绘制的 SVG 页面、加密 PDF 和 MOBI/AZW/AZW3 暂不支持。目录示例、压缩包兼容规则及元数据模板见[本地漫画导入、CBZ 与 WebDAV 漫画库](doc/user/import_comic.zh.md)。
 
+<a id="comic-subtitles"></a>
+#### 本地漫画外挂字幕（实验）
+
+在「设置 → 阅读器 → 外挂漫画字幕（实验）」开启功能，打开导入本地书库的漫画，在顶栏「本章字幕」载入 ACBF 字幕。可以在原图上显示译文，或点标记查看对白。搜索范围是本书已载入字幕的章节。
+
+试读《山路》时，导入 CBZ 后还需在「本章字幕 → 管理本章字幕 → 载入归档内的字幕」核对并保存，再选择中文。搜索「脚下」或「山の下」可以找到同一句对白。
+
+[下载《山路》三页样章](https://raw.githubusercontent.com/CyrilPeng/Venera-Next/main/spec/comic-subtitles/fixtures/mountain-path-0.1.cbz) · [载入与导出字幕](doc/user/comic_subtitles.zh.md) · [Windows 字幕制作工具](tool/comic_subtitles/README.md)
+
+**自己制作字幕**：Windows 桌面工具可在本地识字、校对和导出字幕，也可自行配置外部翻译服务。工具需要单独安装带 Tk 的 Python 3.11 和依赖，不包含在阅读器安装包或便携版里。只读已有字幕不需要安装工具，阅读器不会自动识字或翻译。
+
 <a id="网络漫画源"></a>
 ### 5.6 网络漫画源
 
-网络内容由用户添加的 JavaScript 扩展提供，不同扩展支持的搜索、探索、分类、账号、收藏和评论入口可能不同。
+网络内容由用户添加的 JavaScript 扩展提供，不同扩展支持的搜索、探索、分类、账号、收藏和评论入口可能不同。漫画源可为评论中的单张图片或 GIF 标记剧透，点开遮罩后才会加载。
 
 在漫画源管理页添加兼容的脚本链接或文件。想编写自己的扩展，见下方[漫画源开发](#漫画源开发)。
 
@@ -309,7 +324,7 @@ Linux 安装包基于 Ubuntu 22.04 构建，要求 glibc 2.35 或更新版本。
 <a id="关键词屏蔽"></a>
 ### 5.8 关键词屏蔽
 
-在「设置 → 探索」分别管理漫画和评论关键词。每条规则可选择「包含文字」「独立词」或「标签完全匹配」，并设置是否区分大小写。可用示例试匹配，也可点击漫画列表的隐藏数量查看原因并编辑规则。短缩写如 `BL` 推荐使用「独立词」，避免误伤 `black`。
+在「设置 → 发现」分别管理漫画和评论关键词。每条规则可选择「包含文字」「独立词」或「标签完全匹配」，并设置是否区分大小写。可用示例试匹配，也可点击漫画列表的隐藏数量查看原因并编辑规则。短缩写如 `BL` 推荐使用「独立词」，避免误伤 `black`。
 
 功能范围、匹配示例和备份兼容说明见[关键词屏蔽与命中原因](doc/user/keyword_blocking.zh.md)。
 
@@ -387,7 +402,7 @@ Linux 安装包基于 Ubuntu 22.04 构建，要求 glibc 2.35 或更新版本。
 ## 10. 声明
 
 
-本仓库只维护 VeneraNext 漫画阅读器本体，**不提供、内置、托管或推荐任何漫画源，也不处理任何源站内容**。
+本仓库维护 VeneraNext 漫画阅读器、扩展运行环境和字幕制作工具，**不提供、内置、托管或推荐任何漫画源，也不处理任何源站内容**。
 
 网络阅读能力兼容 JavaScript 扩展 API，需要用户自行配置合法的漫画源扩展；搜索结果、章节加载、图片可用性和内容版权均取决于对应源站与扩展实现。
 
