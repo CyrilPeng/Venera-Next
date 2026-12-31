@@ -311,129 +311,128 @@ class ComicTile extends StatelessWidget {
       ).read(DiscoveryPreferences.comicDisplayMode),
     };
 
-    Widget child = switch (type) {
+    return switch (type) {
       'detailed' => _buildDetailedMode(context, state),
       'gallery' => _buildGalleryMode(context, state),
       _ => _buildBriefMode(context, state),
     };
+  }
 
-    final isFavorite = state.isFavorite;
-    final progressInDescription = type == 'gallery'
-        ? galleryProgress != null
-        : state.descriptionOverride != null;
-    final historyPage = progressInDescription
-        ? null
-        : state.historyPage == 0
-        ? 1
-        : state.historyPage;
-    final historyDescription = progressInDescription
-        ? null
-        : state.historyDescription;
-    final hasUpdate = state.hasNewUpdate;
-
-    if (!isFavorite && historyPage == null && !hasUpdate) {
-      return child;
+  // Keep the image and its status badges inside the same rounded cover. The
+  // surrounding tile also contains the title and has mode-specific padding.
+  Widget _coverContents(
+    BuildContext context,
+    ComicTileState state, {
+    required bool progressInDescription,
+    bool compact = false,
+  }) {
+    final image = buildImage(context);
+    final page = progressInDescription ? null : state.historyPage;
+    if (!state.isFavorite && page == null && !state.hasNewUpdate) {
+      return image;
     }
 
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final compact = type == 'gallery' && constraints.maxWidth < 88;
-        final badgeSize = compact ? 18.0 : 24.0;
-        final separateProgress =
-            historyDescription != null &&
-            state.historyCompactDescription != null;
-        // Every detailed-mode status is confined to the cover.
-        return Stack(
-          children: [
-            Positioned.fill(child: child),
-            Positioned(
-              left: type == 'detailed'
-                  ? 16
-                  : compact
-                  ? 4
-                  : 6,
-              top: compact ? 6 : 8,
-              right: type == 'detailed'
-                  ? math.max(
-                      16.0,
-                      constraints.maxWidth -
-                          16 -
-                          (constraints.maxHeight - 16) * 0.68,
-                    )
-                  : compact
-                  ? 4
-                  : 6,
-              child: Container(
-                constraints: type == 'detailed'
-                    ? BoxConstraints(
-                        maxHeight: math.max(0.0, constraints.maxHeight - 16),
-                      )
-                    : null,
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(4),
-                ),
-                clipBehavior: Clip.antiAlias,
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    if (isFavorite || hasUpdate || !separateProgress)
-                      Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          if (isFavorite)
-                            Container(
-                              height: badgeSize,
-                              width: badgeSize,
-                              color: Colors.green,
-                              child: Icon(
-                                Icons.bookmark_rounded,
-                                size: badgeSize * 2 / 3,
-                                color: Colors.white,
-                              ),
-                            ),
-                          if (!separateProgress && historyDescription != null)
-                            Flexible(
-                              child: _ReadingProgressBadge(
-                                historyDescription,
-                                tooltip: state.historyTooltipDescription,
-                              ),
-                            ),
-                          if (historyPage != null && historyDescription == null)
-                            Container(
-                              height: badgeSize,
-                              color: Colors.blue.toOpacity(0.9),
-                              constraints: BoxConstraints(minWidth: badgeSize),
-                              padding: EdgeInsets.symmetric(
-                                horizontal: compact ? 2 : 4,
-                              ),
-                              child: CustomPaint(
-                                painter: _ReadingHistoryPainter(
-                                  historyPage,
-                                  state.historyMaxPage,
-                                ),
-                              ),
-                            ),
-                          if (hasUpdate)
-                            _buildUpdateBadge(context, size: badgeSize),
-                        ],
-                      ),
-                    if (separateProgress)
-                      Flexible(
-                        fit: FlexFit.loose,
-                        child: _ReadingProgressBadge(
-                          historyDescription,
-                          tooltip: state.historyTooltipDescription,
-                          compactDescription: state.historyCompactDescription,
-                        ),
-                      ),
-                  ],
-                ),
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        image,
+        LayoutBuilder(
+          builder: (context, bounds) => Align(
+            alignment: Alignment.topLeft,
+            child: _coverBadges(
+              context,
+              state,
+              page: page,
+              description: progressInDescription
+                  ? null
+                  : state.historyDescription,
+              availableWidth: bounds.maxWidth,
+              badgeSize: compact ? 18 : 24,
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _coverBadges(
+    BuildContext context,
+    ComicTileState state, {
+    required int? page,
+    required String? description,
+    required double availableWidth,
+    required double badgeSize,
+  }) {
+    final iconCount = (state.isFavorite ? 1 : 0) + (state.hasNewUpdate ? 1 : 0);
+    final textWidth = availableWidth - iconCount * badgeSize;
+    final separateProgress =
+        description != null &&
+        (state.historyCompactDescription != null ||
+            (iconCount > 0 &&
+                textWidth < _ReadingProgressBadge.minimumInlineWidth(context)));
+    final shareHeight =
+        iconCount > 0 && description != null && !separateProgress;
+    final row = Row(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: shareHeight
+          ? CrossAxisAlignment.stretch
+          : CrossAxisAlignment.start,
+      children: [
+        if (state.isFavorite)
+          Container(
+            height: badgeSize,
+            width: badgeSize,
+            color: Colors.green,
+            child: Icon(
+              Icons.bookmark_rounded,
+              size: badgeSize * 2 / 3,
+              color: Colors.white,
+            ),
+          ),
+        if (!separateProgress && description != null)
+          Flexible(
+            child: _ReadingProgressBadge(
+              description,
+              tooltip: state.historyTooltipDescription,
+            ),
+          ),
+        if (page != null && description == null)
+          Container(
+            height: badgeSize,
+            color: Colors.blue.toOpacity(0.9),
+            constraints: BoxConstraints(minWidth: badgeSize),
+            padding: EdgeInsets.symmetric(horizontal: badgeSize < 24 ? 2 : 4),
+            child: CustomPaint(
+              painter: _ReadingHistoryPainter(
+                page == 0 ? 1 : page,
+                state.historyMaxPage,
               ),
             ),
-          ],
-        );
-      },
+          ),
+        if (state.hasNewUpdate) _buildUpdateBadge(context, size: badgeSize),
+      ],
+    );
+
+    return ClipRRect(
+      borderRadius: const BorderRadius.only(bottomRight: Radius.circular(4)),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          // Only mixed rows need to measure the scaled text against the
+          // icon height. Don't measure the whole cover or the list.
+          if (iconCount > 0 || !separateProgress)
+            shareHeight ? IntrinsicHeight(child: row) : row,
+          if (separateProgress)
+            Flexible(
+              child: _ReadingProgressBadge(
+                description,
+                tooltip: state.historyTooltipDescription,
+                compactDescription: state.historyCompactDescription,
+              ),
+            ),
+        ],
+      ),
     );
   }
 
@@ -487,7 +486,11 @@ class ComicTile extends StatelessWidget {
             ],
           ),
           clipBehavior: Clip.antiAlias,
-          child: buildImage(context),
+          child: _coverContents(
+            context,
+            state,
+            progressInDescription: state.descriptionOverride != null,
+          ),
         );
 
         if (heroID != null) {
@@ -552,7 +555,11 @@ class ComicTile extends StatelessWidget {
             ],
           ),
           clipBehavior: Clip.antiAlias,
-          child: buildImage(context),
+          child: _coverContents(
+            context,
+            state,
+            progressInDescription: state.descriptionOverride != null,
+          ),
         );
 
         if (heroID != null) {
@@ -692,7 +699,12 @@ class ComicTile extends StatelessWidget {
             ],
           ),
           clipBehavior: Clip.antiAlias,
-          child: buildImage(context),
+          child: _coverContents(
+            context,
+            state,
+            progressInDescription: galleryProgress != null,
+            compact: compact,
+          ),
         );
 
         if (heroID != null) {
@@ -1259,6 +1271,15 @@ class _ReadingHistoryPainter extends CustomPainter {
 }
 
 class _ReadingProgressBadge extends StatelessWidget {
+  static const _fontSize = 12.0;
+  static const _padding = EdgeInsets.symmetric(horizontal: 4, vertical: 3);
+
+  // Reserve a glyph and an ellipsis. A narrower row can render only the
+  // background when the system font is large.
+  static double minimumInlineWidth(BuildContext context) =>
+      MediaQuery.textScalerOf(context).scale(_fontSize) * 2 +
+      _padding.horizontal;
+
   const _ReadingProgressBadge(
     this.description, {
     this.compactDescription,
@@ -1272,13 +1293,15 @@ class _ReadingProgressBadge extends StatelessWidget {
   Widget build(BuildContext context) => Tooltip(
     message: tooltip ?? description,
     child: Semantics(
+      container: true,
       label: tooltip ?? description,
       excludeSemantics: true,
       child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 3),
+        padding: _padding,
         color: context.colorScheme.primaryContainer,
         child: Column(
           mainAxisSize: MainAxisSize.min,
+          mainAxisAlignment: MainAxisAlignment.center,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             for (final line
@@ -1291,7 +1314,7 @@ class _ReadingProgressBadge extends StatelessWidget {
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
-                    fontSize: 12,
+                    fontSize: _fontSize,
                     color: context.colorScheme.onPrimaryContainer,
                   ),
                 ),
@@ -1349,20 +1372,10 @@ class SimpleComicTile extends StatelessWidget {
             ),
           );
 
-    child = Container(
-      width: 98,
-      height: 136,
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(8),
-        color: Theme.of(context).colorScheme.secondaryContainer,
-      ),
-      clipBehavior: Clip.antiAlias,
-      child: child,
-    );
-
     final state = _tileState(comic);
     if (state.hasNewUpdate || state.historyDescription != null) {
       child = Stack(
+        fit: StackFit.expand,
         children: [
           child,
           if (state.hasNewUpdate)
@@ -1393,6 +1406,17 @@ class SimpleComicTile extends StatelessWidget {
         ],
       );
     }
+
+    child = Container(
+      width: 98,
+      height: 136,
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(8),
+        color: Theme.of(context).colorScheme.secondaryContainer,
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: child,
+    );
 
     if (heroID != null) {
       child = Hero(tag: "cover$heroID", child: child);
