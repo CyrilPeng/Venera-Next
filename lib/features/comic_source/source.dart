@@ -1130,9 +1130,23 @@ class SearchOptions {
 
   final String? defaultVal;
 
-  const SearchOptions(this.options, this.label, this.type, this.defaultVal);
+  /// Optional semantic field declared by the source (for example, `tags`).
+  final String? field;
 
-  String get defaultValue => defaultVal ?? options.keys.firstOrNull ?? "";
+  const SearchOptions(
+    this.options,
+    this.label,
+    this.type,
+    this.defaultVal, [
+    this.field,
+  ]);
+
+  bool get isTagInput =>
+      type == 'tag-input' && field?.trim().isNotEmpty == true;
+
+  String get defaultValue => type == 'tag-input'
+      ? (isTagInput ? defaultVal ?? '' : '')
+      : defaultVal ?? options.keys.firstOrNull ?? '';
 }
 
 typedef CategoryComicsLoader =

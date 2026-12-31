@@ -1106,6 +1106,9 @@ function ComicDetails({title, subtitle, subTitle, cover, description, tags, chap
  * `mask: true`, falls back to block folding without error. Older clients ignore
  * `mask` and render the block collapsed.
  * @typedef {{id: string, title: string}} SourceChapter
+ * @typedef {{type: "tag-input", field: string, label: string, default?: string}} SourceSearchTagInput
+ * A search.optionList entry. The raw value is passed to search.load/loadNext at
+ * the declared index. A unique field identifies the local value for this source.
  * @typedef {{title: string, chapters: SourceChapter[]}} SourceChapterGroup
  * @typedef {{type: "text", text: string, link?: string} | {type: "image", url: string, link?: string, alt?: string} | {type: "break"} | {type: "spoiler", children: SourceCommentBlock[], label?: string, expandedLabel?: string, inline?: boolean, mask?: boolean}} SourceCommentBlock
  * @typedef {{id: string, label: string, confirmation?: string}} SourceCommentAction

@@ -663,6 +663,152 @@ void main() {
     expect(fixture.searchOptions, [initial, selected]);
   });
 
+  testWidgets(
+    'single source search submits and remembers the exact tag input',
+    (tester) async {
+      final fixture = DiscoveryFixture();
+      await fixture.prepare(tester, count: 1);
+      _size(tester, const Size(390, 850));
+      fixture.sources.single.searchPageData!.searchOptions!.add(
+        SearchOptions(LinkedHashMap(), 'Tags', 'tag-input', 'initial', 'tags'),
+      );
+      appdata.settings['defaultSearchTarget'] = 'preview-0';
+      await tester.pumpWidget(_host(fixture, page: const SearchPage()));
+      await _settle(tester);
+      const tags = '  a:日 文 -tag  ';
+      await tester.enterText(
+        find.descendant(
+          of: find.byType(SearchOptionWidget),
+          matching: find.byType(TextField),
+        ),
+        tags,
+      );
+      await tester.enterText(
+        find.descendant(
+          of: find.byType(SliverSearchBar),
+          matching: find.byType(TextField),
+        ),
+        'test',
+      );
+      await tester.testTextInput.receiveAction(TextInputAction.search);
+      await _settle(tester);
+      await _flush(tester, appdata.saveData(false));
+      expect(fixture.searchOptions.single, ['all', tags]);
+      final stored = jsonDecode(
+        File('${fixture.root.path}/implicitData.json').readAsStringSync(),
+      );
+      expect(stored['searchTagFilters'], {
+        'preview-0': {'tags': tags},
+      });
+    },
+  );
+
+  testWidgets(
+    'tag filters persist only confirmed edits and stay with their source',
+    (tester) async {
+      final fixture = DiscoveryFixture();
+      await fixture.prepare(tester, count: 2);
+      _size(tester, const Size(390, 850));
+      for (final source in fixture.sources) {
+        source.searchPageData!.searchOptions!.add(
+          SearchOptions(
+            LinkedHashMap(),
+            'Tags',
+            'tag-input',
+            'initial',
+            'tags',
+          ),
+        );
+      }
+      await tester.pumpWidget(
+        _host(
+          fixture,
+          page: const SearchResultPage(text: 'test', sourceKey: 'preview-0'),
+        ),
+      );
+      await _flush(tester, appdata.saveData(false));
+      final input = find.descendant(
+        of: find.byType(SearchOptionWidget),
+        matching: find.byType(TextField),
+      );
+      const raw = '  a:日 文 -tag  ';
+      await tester.tap(find.byIcon(Icons.tune));
+      await _settle(tester);
+      await tester.enterText(input, raw);
+      await tester.tap(find.text('Confirm'));
+      await _flush(tester, appdata.writeImplicitData());
+      expect(fixture.searchOptions.last, ['all', raw]);
+      await tester.tap(find.byIcon(Icons.tune));
+      await _settle(tester);
+      await tester.tap(find.text('示例源 02'));
+      await _settle(tester);
+      expect(tester.widget<TextField>(input).controller!.text, 'initial');
+      await tester.enterText(input, 'discard');
+      await tester.binding.handlePopRoute();
+      await _settle(tester);
+      expect(fixture.searches, hasLength(2));
+      await tester.pumpWidget(_host(fixture, page: const SearchPage()));
+      await _settle(tester);
+      await _choose(tester, '公共画册');
+      expect(tester.widget<TextField>(input).controller!.text, raw);
+      await _choose(tester, '示例源 02');
+      expect(tester.widget<TextField>(input).controller!.text, 'initial');
+    },
+  );
+
+  testWidgets(
+    'aggregate previews and their expanded results use the source defaults',
+    (tester) async {
+      final fixture = DiscoveryFixture();
+      await fixture.prepare(tester, count: 1);
+      _size(tester, const Size(390, 850));
+      fixture.sources.single.searchPageData!.searchOptions!.add(
+        SearchOptions(LinkedHashMap(), 'Tags', 'tag-input', 'initial', 'tags'),
+      );
+      appdata.implicitData['searchTagFilters'] = {
+        'preview-0': {'tags': 'saved'},
+      };
+      await tester.pumpWidget(
+        _host(fixture, page: const AggregatedSearchPage(keyword: 'test')),
+      );
+      await _settle(tester);
+      expect(fixture.searchOptions.single, ['all', 'initial']);
+      await tester.tap(find.text('公共画册').first);
+      await _settle(tester);
+      await _flush(tester, appdata.saveData(false));
+      expect(find.byType(SearchResultPage), findsOneWidget);
+      expect(fixture.searchOptions, [
+        ['all', 'initial'],
+        ['all', 'initial'],
+      ]);
+      await tester.tap(find.byIcon(Icons.tune));
+      await _settle(tester);
+      await tester.tap(find.text('已完结'));
+      await _settle(tester);
+      await tester.tap(find.text('Confirm'));
+      await _flush(tester, appdata.writeImplicitData());
+      expect(fixture.searchOptions.last, ['finished', 'initial']);
+      expect(appdata.implicitData['searchTagFilters'], {
+        'preview-0': {'tags': 'saved'},
+      });
+      await tester.tap(find.byIcon(Icons.tune));
+      await _settle(tester);
+      await tester.enterText(
+        find.descendant(
+          of: find.byType(SearchOptionWidget),
+          matching: find.byType(TextField),
+        ),
+        '',
+      );
+      await tester.tap(find.text('Confirm'));
+      await _flush(tester, appdata.writeImplicitData());
+      expect(fixture.searchOptions.last, ['finished', '']);
+      expect(appdata.implicitData['searchTagFilters'], {
+        'preview-0': {'tags': ''},
+      });
+    },
+  );
+
   testWidgets('dismissing a source change discards its filters', (
     tester,
   ) async {
