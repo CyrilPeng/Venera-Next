@@ -14,6 +14,6 @@ Get-Content -LiteralPath "$env:APPDATA\com.github.cyrilpeng\VeneraNext\logs.txt"
 
 Before a batch would exceed approximately 2 MiB, the file rotates to `logs.previous.txt`. Only the current file and one previous file are retained; a single oversized record is written in full. If storage is temporarily unavailable, a console diagnostic is emitted and up to 500 pending records are retained for retry on the next addition or flush. Normal shutdown and log export wait for current writes. Forced termination can lose records that have not reached disk.
 
-Content is limited to 3,000 characters per entry by default. Choose **Disable Length Limitation** in Settings → Logs to capture full responses for the current run; it applies to both page and disk contents. The page retains up to 500 records, while disk files may contain older entries. Clear and Export operate on the in-memory records; Clear does not remove disk history.
+Content is limited to 3,000 characters per entry by default. Choose **Disable Length Limitation** in Settings → Debug → Open Log to capture full responses for the current run; it applies to both page and disk contents. The page retains up to 500 records, while disk files may contain older entries. Clear and Export operate on the in-memory records; Clear does not remove disk history.
 
 Headless commands preserve their existing muted logging policy to keep machine protocol output stable.

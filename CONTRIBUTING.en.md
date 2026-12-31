@@ -2,12 +2,13 @@
 
 Default Chinese version: [CONTRIBUTING.md](CONTRIBUTING.md)
 
-Thank you for your interest in VeneraNext. This repository maintains the reader itself. It does not provide, maintain, or troubleshoot comic sources.
+Thank you for your interest in VeneraNext. This project maintains the reader, extension runtime and [Windows subtitle editor](tool/comic_subtitles/README.md#english-quick-start). It does not provide, maintain, or troubleshoot comic sources.
 
 ## What to Submit
 
 - Reader defects reproducible without a specific source site or title.
 - Improvements to reading modes, local comics, WebDAV, archives, sync, settings, platform builds, and documentation.
+- Subtitle display or editor defects. Identify the affected program and try the [Mountain Path sample](doc/user/comic_subtitles.en.md) first.
 - Feature proposals with a clear use case, implementation boundary, and verification approach.
 
 ## What Not to Submit

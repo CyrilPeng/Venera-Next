@@ -2,6 +2,10 @@
 
 Local favorites support at most two levels. Both root folders and child folders can contain comics directly. Network favorites remain managed by their comic sources. Folder names must still be globally unique, even under different parents.
 
+## Saving from History
+
+History can show a list or a cover gallery. Its column count is independent of Favorites. Choose **Multi-Select**, select comics and tap the heart (**Add to favorites**). Pick a local folder and confirm. Cancelling the folder picker keeps the selection. This does not change favorites on the source site.
+
 ## Saving Single-Source Search Results
 
 Choose **Select comics** in a single source's results. Your picks stay selected as you change pages. The toolbar shows the total and, for selections spanning multiple pages, the page count. Repeated comics count only once. Tap the heart, check the count, choose a local folder and confirm. Cancelling keeps your selection.

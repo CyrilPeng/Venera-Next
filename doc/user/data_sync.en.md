@@ -4,6 +4,8 @@ Open **Settings → App → Data Sync** and enter a WebDAV directory URL, userna
 
 App data includes settings, favorites, history, cookies, and source files, but excludes local comic images. Comic archive backups and the online WebDAV library are configured separately.
 
+**Local comics with subtitles:** Subtitle associations stay on the device. A regular CBZ export does not include external subtitles. To move a chapter, load the page manifest, match all subtitled pages, then use **Manage subtitles → Export chapter with subtitles**. After importing the CBZ on the new device, [load and save the subtitles](comic_subtitles.en.md) again.
+
 ## First use or upgrade
 
 Export a local backup on each device and save a separate copy of the cloud backup. **Update all devices**: older clients can still upload stale data or delete a same-day backup. If an older device might have pending edits, open it offline, switch to manual sync and export its data before reconnecting.

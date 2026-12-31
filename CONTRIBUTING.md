@@ -2,12 +2,13 @@
 
 English version: [CONTRIBUTING.en.md](CONTRIBUTING.en.md)
 
-感谢你关注 VeneraNext。本仓库只维护阅读器本体，不维护、提供或排查任何漫画源。
+感谢你关注 VeneraNext。本仓库维护阅读器、扩展运行环境和独立的 [Windows 字幕制作工具](tool/comic_subtitles/README.md)，不维护、提供或排查第三方漫画源。
 
 ## 可以提交什么
 
 - 可在不依赖特定源站或具体作品的情况下复现的阅读器缺陷。
 - 阅读模式、本地漫画、WebDAV、归档、同步、设置、平台构建和文档改进。
+- 字幕显示或制作工具的问题。请注明是阅读器还是独立工具，优先使用[《山路》样章](doc/user/comic_subtitles.zh.md)复现。
 - 有清晰使用场景、实现边界和验证方式的功能建议。
 
 ## 不要提交什么

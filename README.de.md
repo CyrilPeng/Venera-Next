@@ -65,10 +65,10 @@ Die App unterstützt Venera-kompatible JavaScript-Erweiterungen, lokales Lesen, 
 
 Die App-Oberfläche unterstützt vereinfachtes und traditionelles Chinesisch, Englisch, Deutsch, Japanisch und Koreanisch. Die Auswahl steht unter **Einstellungen → App → Sprache**.
 
-**Direktzugriff:** [Projektwebsite](https://cyrilpeng.github.io/Venera-Next/de/) · [Installation](#download-and-installation) · [Bedienung](#usage-guide) · [Eine Quelle schreiben](doc/api/comic_source.en.md) · [JavaScript-API](doc/api/js.en.md) · [Änderungsprotokoll](CHANGELOG.md)
+**Direktzugriff:** [Projektwebsite](https://cyrilpeng.github.io/Venera-Next/de/) · [Installation](#download-and-installation) · [Bedienung](#usage-guide) · [Eine Quelle schreiben](doc/api/comic_source.en.md) · [JavaScript-API](doc/api/js.en.md) · [Änderungsprotokoll](CHANGELOG.md) · [Comic-Untertitel](#comic-subtitles)
 
 > [!IMPORTANT]
-> Dieses Repository pflegt den Reader und die Erweiterungslaufzeit. Es stellt keine Comic-Quellen bereit, bündelt oder hostet sie nicht und empfiehlt sie auch nicht. Rechtmäßig nutzbare Erweiterungen müssen selbst eingerichtet werden; Inhalte und Verfügbarkeit hängen von der jeweiligen Erweiterung und ihrem Dienst ab.
+> Das Projekt pflegt den Reader, die Erweiterungslaufzeit und einen separaten Untertiteleditor. Es stellt keine Comic-Quellen bereit, bündelt oder hostet sie nicht und empfiehlt sie auch nicht. Rechtmäßig nutzbare Erweiterungen müssen selbst eingerichtet werden. Inhalte und Verfügbarkeit hängen von der jeweiligen Erweiterung und ihrem Dienst ab.
 
 <div align="center">
   <a href="https://github.com/CyrilPeng/Venera-Next">
@@ -115,6 +115,7 @@ Bei einer Neuinstallation wird dieser Ordner automatisch angelegt; sein Standard
 
 - **Später lesen:** Geplante Lektüre in einer eigenen Liste speichern und direkt von der Startseite aufrufen.
 - **Lokale Bibliothek:** Bildordner, CBZ/ZIP/7Z/CB7, PDF und bildbasierte EPUB importieren und direkt lesen, einschließlich Kapitelordnern und natürlicher Sortierung. Lokale Comics lassen sich als CBZ exportieren.
+- **[Untertitel für lokale Comics (experimentell)](#comic-subtitles)** Übersetzungen offline lesen und Dialoge in beiden Sprachen kapitelübergreifend suchen.
 - **WebDAV für Synchronisation, Backups und NAS:** Einstellungen, Favoriten und Lesefortschritt zwischen Geräten synchronisieren, lokale Comics sichern oder Bildordner auf einem NAS online lesen. Jede Funktion wird getrennt eingerichtet.
 - **Lesestatistik:** Die Lesezeit erfassen. Im Verlauf stehen Gesamtzeit, gelesene Comics und eine Rangliste nach Lesezeit.
 - **Favoritengalerie und Suchkurzbefehle:** Favoriten als Covergalerie anzeigen, häufige Autoren-/Tagsuchen speichern und favorisierte Bilder je Comic durchsuchen.
@@ -132,6 +133,8 @@ Bei einer Neuinstallation wird dieser Ordner automatisch angelegt; sein Standard
 
 <a id="download-and-installation"></a>
 ## 3. Download und Installation
+
+**VeneraNext ist schon installiert?** In der App nach Updates suchen und das passende Paket herunterladen. Nach der Prüfung die Installation auf Android oder TV bestätigen. Unter Windows startet das Installationsprogramm nach dem Beenden der App. Andere Pakete gemäß den Hinweisen öffnen oder speichern und selbst installieren. Steht nur „Release-Seite öffnen“ zur Verfügung, das Paket dort herunterladen.
 
 <a id="android-phones-and-tablets"></a>
 ### 3.1 Android-Smartphones und -Tablets
@@ -189,7 +192,7 @@ Das HAP-Paket steht unter „Assets“ der [neuesten stabilen Veröffentlichung]
 |---|---|---|
 | `VeneraNext-xxx-harmonyos-arm64-unsigned.hap` | Unsigniertes ARM64-Paket | HarmonyOS-Smartphones und -Tablets mit API-26-Unterstützung |
 
-Dieselbe Veröffentlichung enthält `harmonyos-manifest.json` und `harmonyos-SHA256SUMS`. Diese prüfen, anschließend das HAP selbst signieren und installieren. Die Updateprüfung in der App öffnet eine Veröffentlichung mit dem passenden HAP. Für Updates den bisherigen Signaturschlüssel behalten. Anleitung und bekannte Plattformgrenzen stehen in der [HarmonyOS-Installationsanleitung](doc/distribution/harmonyos-reader.en.md) (Englisch).
+Das HAP anhand von `harmonyos-manifest.json` und `harmonyos-SHA256SUMS` derselben Veröffentlichung prüfen. Für Updates kann die App das unsignierte HAP herunterladen, prüfen und speichern. Vor der Installation mit dem bisherigen Schlüssel signieren. Siehe [HarmonyOS-Anleitung](doc/distribution/harmonyos-reader.en.md).
 
 <a id="linux"></a>
 ### 3.5 Linux
@@ -210,7 +213,7 @@ Linux-Pakete werden unter Ubuntu 22.04 gebaut und benötigen glibc 2.35 oder neu
 <a id="ios"></a>
 ### 3.6 iOS
 
-Die IPA aus der [neuesten stabilen Veröffentlichung](https://github.com/CyrilPeng/Venera-Next/releases/latest) herunterladen und mit AltStore installieren.
+Die IPA aus der [neuesten stabilen Veröffentlichung](https://github.com/CyrilPeng/Venera-Next/releases/latest) herunterladen und mit AltStore installieren. Alternativ die [offizielle AltStore-Quelladresse](https://raw.githubusercontent.com/CyrilPeng/Venera-Next/main/alt_store.json) kopieren und in AltStore hinzufügen.
 
 <a id="macos"></a>
 ### 3.7 macOS
@@ -238,7 +241,7 @@ Die IPA aus der [neuesten stabilen Veröffentlichung](https://github.com/CyrilPe
 | Galerie | L→R / R→L / O→U | Seitenweises Lesen mit einstellbarer Mehrbildansicht |
 | Fortlaufend | L→R / R→L / O→U | Scrollen innerhalb des aktuellen Kapitels mit klaren Grenzen |
 
-- **Vorladen:** Unter Einstellungen → Lesen die Anzahl vorgeladener Bilder festlegen, um kommende Seiten vorzubereiten und Wartezeiten zu reduzieren. Mehr Bilder benötigen auch mehr Daten und Arbeitsspeicher.
+- **Vorladen:** Unter Einstellungen → Lesen die Anzahl vorgeladener Bilder festlegen, um kommende Seiten vorzubereiten und Wartezeiten zu reduzieren. Mehr Bilder benötigen auch mehr Daten und Arbeitsspeicher. Über die Einstellungen in der Leseleiste lässt sich das Vorladen pro Quelle anpassen oder das automatische Nachladen bei Fehlern deaktivieren. Manuelles Wiederholen und Aktualisieren bleiben möglich.
 - **Fortsetzen:** Kapitel und Seite werden gespeichert. Im Wasserfallmodus zählt das tatsächlich gelesene Kapitel. Aufsteigend/Absteigend auf der Detailseite ändert nur die Darstellung der Liste.
 - **Individuelle Leseeinstellungen:** Gerätespezifische oder comicspezifische Einstellungen aktivieren, um nicht jedes Mal neu anpassen zu müssen.
 - Das Lesemenü lässt sich über seine Werkzeugleiste sperren und durch Tippen auf das kleine Schloss entsperren. Das Schloss kann durch Gedrückthalten verschoben werden und rastet an jedem Bildschirmrand ein. Hoch- und Querformat speichern ihre Position getrennt; bei Inaktivität wird der Hintergrund dezenter. Die Leseeinstellungen bieten eine schnelle Positionierung. Umblättern, Scrollen und Zoom bleiben verfügbar. Siehe [Lesemenüsperre](doc/user/reader_menu_lock.en.md) (Englisch). Vertikales fortlaufendes Lesen und Wasserfall bieten die Option „Weiße Seitenränder beschneiden“, die standardmäßig ausgeschaltet ist. Der Zuschnitt wirkt sich nur auf die Anzeige aus. Siehe [Seitenränder und Zuschnitt](doc/user/reader_width.en.md) (Englisch).
@@ -271,6 +274,7 @@ Die IPA aus der [neuesten stabilen Veröffentlichung](https://github.com/CyrilPe
 - **Updateverfolgung:** Auf der Startseite Updates verfolgen öffnen und den Zielordner wählen oder mit Jetzt prüfen manuell aktualisieren.
 - **Später lesen:** Auf der Comicdetailseite oder im Menü lokaler Comics hinzufügen oder entfernen. Die vollständige Liste steht auf der Startseite. Das Öffnen eines Comics entfernt ihn nicht aus der Liste.
 - **Lesestatistik:** Der Verlauf zeigt Gesamtzeit, gelesene Comics und Zeitranglisten. Der Verlauf kann nach einer Aufbewahrungsdauer bereinigt werden.
+- **Verlauf:** Zwischen Liste und Covergalerie wechseln, die Spaltenzahl separat einstellen oder mehrere Comics einem lokalen Favoritenordner hinzufügen.
 - **Suchkurzbefehle:** Häufige Autoren-/Tagsuchen speichern und auf der Suchseite wiederverwenden.
 
 <a id="local-comics-and-offline-downloads"></a>
@@ -286,10 +290,21 @@ Die IPA aus der [neuesten stabilen Veröffentlichung](https://github.com/CyrilPe
 
 CBZ-Export, Wiederherstellung von Downloads durch Scannen, Kapitellöschung und Speicherumzug sind verfügbar. PDF-/EPUB-Import benötigt zusätzlichen Speicher. Reine Text-EPUB, direkt gezeichnete SVG-Seiten, verschlüsselte PDF und MOBI/AZW/AZW3 werden nicht unterstützt. Ordnerbeispiele, Archivkompatibilität und Metadatenvorlagen stehen unter [lokaler Import, CBZ und WebDAV-Bibliothek](doc/user/import_comic.en.md) (Englisch).
 
+<a id="comic-subtitles"></a>
+#### Untertitel für lokale Comics (experimentell)
+
+Unter **Einstellungen → Lesen → Externe Comic-Untertitel (experimentell)** aktivieren. Einen importierten Comic öffnen und in der Symbolleiste über **Kapiteluntertitel** ACBF-Dateien laden. Übersetzungen auf der Seite oder durch Antippen von Markierungen lesen. Die Suche umfasst alle Kapitel dieses Buchs mit geladenen Untertiteln.
+
+Für die Leseprobe das CBZ importieren und **Kapiteluntertitel → Kapiteluntertitel verwalten → Untertitel aus dem Archiv laden** wählen. Zuordnung prüfen und speichern. Auf Englisch führen „Mountain foot“ und „山の下“ zum selben Dialog.
+
+[Dreiseitige Leseprobe](https://raw.githubusercontent.com/CyrilPeng/Venera-Next/main/spec/comic-subtitles/fixtures/mountain-path-0.1.cbz) · [Untertitel laden und exportieren](doc/user/comic_subtitles.en.md) · [Untertiteleditor für Windows](tool/comic_subtitles/README.md#english-quick-start)
+
+**Untertitel erstellen:** Der separate Windows-Editor unterstützt lokale Texterkennung, Korrektur und Export. Ein externer Übersetzungsdienst ist optional. Python 3.11 mit Tk und die benötigten Pakete separat installieren. Der Editor gehört weder zum Installationspaket noch zur portablen Version. Zum Lesen ist er nicht nötig. Der Reader selbst erkennt und übersetzt keinen Text.
+
 <a id="network-comic-extensions"></a>
 ### 5.6 Erweiterungen für Online-Comics
 
-Vom Benutzer installierte JavaScript-Erweiterungen liefern Online-Inhalte. Suche, Entdecken-Seiten, Kategorien, Konten, Favoriten und Kommentare hängen von der jeweiligen Erweiterung ab.
+Vom Benutzer installierte JavaScript-Erweiterungen liefern Online-Inhalte. Suche, Entdecken-Seiten, Kategorien, Konten, Favoriten und Kommentare hängen von der jeweiligen Erweiterung ab. Eine Quelle kann ein einzelnes Bild oder GIF in einem Kommentar als Spoiler markieren. Das Bild wird erst beim Aufdecken geladen.
 
 Einen kompatiblen Skriptlink oder eine Datei in der Comic-Quellenverwaltung hinzufügen. Für eigene Erweiterungen mit [Comic-Quellen entwickeln](#developing-comic-sources) beginnen.
 
@@ -388,7 +403,7 @@ In den Leseeinstellungen vertikales fortlaufendes Lesen oder Wasserfall wählen 
 <a id="statement"></a>
 ## 10. Hinweise
 
-Dieses Repository pflegt den Comicreader VeneraNext selbst. Es **stellt keine Comic-Quellen bereit, bündelt oder hostet sie nicht, empfiehlt sie nicht und verwaltet keine Inhalte der Quellseiten**.
+Das Projekt pflegt VeneraNext, die Erweiterungslaufzeit und den Untertiteleditor. Es **stellt keine Comic-Quellen bereit, bündelt oder hostet sie nicht, empfiehlt sie nicht und verwaltet keine Inhalte der Quellseiten**.
 
 Online-Lesen nutzt Erweiterungen, die mit der JavaScript-API kompatibel sind. Benutzer sind selbst für die Einrichtung rechtmäßig nutzbarer Erweiterungen verantwortlich. Suchergebnisse, Kapitel, Bildverfügbarkeit und Urheberrechte hängen von der jeweiligen Quellseite und ihrer Erweiterung ab.
 

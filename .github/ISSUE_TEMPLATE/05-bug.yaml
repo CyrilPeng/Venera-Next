@@ -31,8 +31,9 @@ body:
   id: version
   attributes:
     label: 应用版本 / App version
-    description: 从关于页面复制具体版本及构建号，注明手机／TV／鸿蒙测试版或自编译 commit；不要只填最新版。 / Copy the exact version/build and identify the app variant
+    description: 从关于页面复制具体版本及构建号，注明手机／TV／鸿蒙原生 HAP 或自编译 commit；不要只填最新版。 / Copy the exact version/build and identify the app variant
       or custom-build commit.
+      字幕制作工具请填源码标签或 commit，并在下方注明 Windows 和 Python 版本。 / For the subtitle editor, give the source tag or commit and include Windows and Python versions below.
     placeholder: 1.18.2+243（手机版） / 1.18.2+243 (mobile)
   validations:
     required: true
@@ -116,7 +117,8 @@ body:
     label: 日志或诊断报告 / Logs or diagnostic report
     description: |-
       界面类选填；扩展运行时和其他应用缺陷必须提供日志，或选择无法取得并填写原因及替代证据。 / Optional for UI reports; required for extension runtime and other app defects.
-      复现后尽快在设置 → 日志 → 更多 → 导出，粘贴相关时间段的脱敏日志／错误调用栈，或拖入 .txt/.log/.json/.zip 附件。启动失败可用系统／原生启动日志。 / Export from Settings → Logs → More → Export, or attach a redacted log/stack trace for the failure.
+      字幕制作工具请附脱敏的终端错误，不要附密钥。 / For the subtitle editor, share redacted terminal errors, never keys.
+      阅读器复现后尽快在设置 → 调试 → 打开日志 → 更多 → 导出，粘贴相关时间段的脱敏日志／错误调用栈，或拖入 .txt/.log/.json/.zip 附件。启动失败可用系统／原生启动日志。 / Export from Settings → Debug → Open Log → More → Export, or attach a redacted log/stack trace for the failure.
     placeholder: 在这里粘贴脱敏日志／报告，或拖入附件。无法取得时写明无法取得，并完成下面两项。 / Paste or attach diagnostics; if unavailable, complete both fields
       below.
   validations:

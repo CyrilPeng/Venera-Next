@@ -29,7 +29,7 @@ body:
   id: version
   attributes:
     label: 应用版本 / App version
-    description: 从关于页面复制具体版本及构建号，注明手机／TV／鸿蒙测试版或自编译 commit；不要只填最新版。 / Copy the exact version/build and identify the app variant
+    description: 从关于页面复制具体版本及构建号，注明手机／TV／鸿蒙原生 HAP 或自编译 commit；不要只填最新版。 / Copy the exact version/build and identify the app variant
       or custom-build commit.
     placeholder: 1.18.2+243（手机版） / 1.18.2+243 (mobile)
   validations:
