@@ -4,6 +4,19 @@ import 'reader_controller.dart';
 import 'image_picker.dart';
 import 'image_read.dart';
 
+/// A vertical viewport may center a short image from an adjacent chapter
+/// while the larger image still owns reading progress.
+typedef ReaderActionImage = ({
+  int chapter,
+  String chapterId,
+  List<String> images,
+  int index,
+});
+
+abstract interface class ReaderCenteredViewport {
+  ReaderActionImage? get centeredImage;
+}
+
 /// Owns the current viewport without retaining a reader State.
 class ReaderViewportBinding {
   ReaderImageViewController? _current;
