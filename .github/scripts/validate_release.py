@@ -37,6 +37,25 @@ def extract_release_notes(tag: str) -> str:
     return body
 
 
+def format_release_notes(tag: str, notes: str) -> str:
+    # Existing clients read only the matching ## version section.
+    intro = windows = ""
+    if tag == "v1.22.0":
+        intro = (
+            "# 以此版本作别 2026，祝各位新的一年万事顺遂。\n"
+            "# *Signing off 2026 with this release. Wishing you smooth sailing into 2027.*\n\n"
+        )
+        windows = (
+            "本版 Windows 主程序和安装器未签名。请从本页下载，可在附件列表核对 SHA-256。\n\n"
+            "The Windows app and installer are unsigned for this release. "
+            "Download them here and check the SHA-256 digests under Assets.\n\n"
+        )
+    return (
+        f"{intro}## {tag}\n\n{notes}\n\n## Windows\n\n{windows}"
+        "[代码签名政策 / Code signing policy](https://cyrilpeng.github.io/Venera-Next/code-signing/)\n"
+    )
+
+
 def validate_installation_guides() -> None:
     try:
         policy = json.loads(read_text(".github/harmonyos-next.json"))
@@ -154,11 +173,7 @@ def main() -> None:
 
     if args.write_notes:
         validate_installation_guides()
-        # Existing clients show only the matching ## version section.
-        body = (f"## {tag}\n\n{notes}\n\n## Windows\n\n"
-                "[代码签名政策 / Code signing policy]"
-                "(https://cyrilpeng.github.io/Venera-Next/code-signing/)\n")
-        Path(args.write_notes).write_text(body, encoding="utf-8")
+        Path(args.write_notes).write_text(format_release_notes(tag, notes), encoding="utf-8")
 
     kind = "Build" if args.build_only else "Release"
     print(f"{kind} metadata for {tag} is valid")

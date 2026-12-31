@@ -34,12 +34,7 @@ Future<void> _focus(WidgetTester tester, Finder target) async {
 }
 
 Future<void> _press(WidgetTester tester, LogicalKeyboardKey key) async {
-  await tester.sendKeyEvent(
-    key,
-    physicalKey: key == LogicalKeyboardKey.goBack
-        ? PhysicalKeyboardKey.escape
-        : null,
-  );
+  await tester.sendKeyEvent(key);
   await tester.pumpAndSettle();
 }
 
@@ -120,7 +115,8 @@ void main() {
     expect(find.byType(AlertDialog), findsNothing);
     await _press(tester, LogicalKeyboardKey.select);
     expect(find.byType(AlertDialog), findsOneWidget);
-    await _press(tester, LogicalKeyboardKey.goBack);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
     expect(find.byType(AlertDialog), findsNothing);
     expect(selected, ['Other']);
     await _press(tester, LogicalKeyboardKey.select);

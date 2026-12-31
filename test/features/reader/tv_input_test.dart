@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -17,6 +19,8 @@ class _HarnessState extends State<_Harness> {
   int cancelled = 0;
   int exits = 0;
   int actions = 0;
+
+  void closeMenu() => setState(() => menuOpen = false);
 
   @override
   Widget build(BuildContext context) => TvReaderInput(
@@ -48,6 +52,88 @@ class _HarnessState extends State<_Harness> {
 
 void main() {
   testWidgets(
+    'Android TV key and system back dismiss one layer without exiting the reader',
+    (tester) async {
+      final navigator = GlobalKey<NavigatorState>();
+      final reader = GlobalKey<_HarnessState>();
+      var saves = 0;
+      await tester.pumpWidget(
+        MaterialApp(
+          navigatorKey: navigator,
+          builder: (_, child) => TvNavigation(
+            enabled: true,
+            onBack: () => unawaited(navigator.currentState!.maybePop()),
+            child: child!,
+          ),
+          home: const Scaffold(body: Text('library')),
+        ),
+      );
+      unawaited(
+        navigator.currentState!.push<void>(
+          MaterialPageRoute(
+            builder: (_) => ReaderExitGuard(
+              onBackRequested: () {
+                if (!reader.currentState!.menuOpen) return false;
+                reader.currentState!.closeMenu();
+                return true;
+              },
+              prepare: () async {
+                saves++;
+                return () {};
+              },
+              holdForLeave: () => () {},
+              onError: (_, _) {},
+              child: Scaffold(body: _Harness(key: reader)),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.sendKeyEvent(LogicalKeyboardKey.select);
+      await tester.pumpAndSettle();
+      expect(reader.currentState!.menuOpen, isTrue);
+      for (final title in ['subtitles', 'dialogue']) {
+        unawaited(
+          showDialog<void>(
+            context: reader.currentContext!,
+            builder: (_) => AlertDialog(
+              content: Focus(autofocus: true, child: Text(title)),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+      }
+      expect(find.byType(AlertDialog), findsNWidgets(2));
+
+      Future<void> back() async {
+        // Android TV 16 can deliver both notifications for one remote press.
+        await tester.sendKeyEvent(
+          LogicalKeyboardKey.goBack,
+          physicalKey: PhysicalKeyboardKey.escape,
+        );
+        await tester.pump();
+        await tester.binding.handlePopRoute();
+        await tester.pumpAndSettle();
+      }
+
+      await back();
+      expect(find.text('dialogue'), findsNothing);
+      expect(find.text('subtitles'), findsOneWidget);
+      await back();
+      expect(find.byType(AlertDialog), findsNothing);
+      expect(reader.currentState!.menuOpen, isTrue);
+      await back();
+      expect(reader.currentState!.menuOpen, isFalse);
+      expect(reader.currentState!.exits, 0);
+      expect(saves, 0);
+      await back();
+      expect(saves, 1);
+      expect(find.text('library'), findsOneWidget);
+    },
+    variant: TargetPlatformVariant.only(TargetPlatform.android),
+  );
+
+  testWidgets(
     'reader handles page keys but menus only handle focus and actions',
     (tester) async {
       final key = GlobalKey<_HarnessState>();
@@ -75,12 +161,31 @@ void main() {
       expect(key.currentState!.exits, 0);
       await tester.sendKeyEvent(LogicalKeyboardKey.arrowLeft);
       expect(key.currentState!.keys, hasLength(4));
+      await tester.sendKeyEvent(LogicalKeyboardKey.gameButtonB);
+      expect(key.currentState!.exits, 1);
+    },
+  );
+
+  testWidgets(
+    'a goBack key without Android system navigation still exits the reader',
+    (tester) async {
+      final key = GlobalKey<_HarnessState>();
+      await tester.pumpWidget(
+        MaterialApp(
+          builder: (_, child) => TvNavigation(enabled: true, child: child!),
+          home: Scaffold(body: _Harness(key: key)),
+        ),
+      );
+      await tester.pumpAndSettle();
+      // Use the remote key map even though the host is not Android.
       await tester.sendKeyEvent(
         LogicalKeyboardKey.goBack,
+        platform: 'android',
         physicalKey: PhysicalKeyboardKey.escape,
       );
       expect(key.currentState!.exits, 1);
     },
+    variant: TargetPlatformVariant.only(TargetPlatform.linux),
   );
 
   testWidgets('backgrounding cancels input and ignores remote repeats', (
