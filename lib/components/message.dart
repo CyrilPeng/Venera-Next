@@ -68,7 +68,10 @@ class _ToastStack extends StatelessWidget {
                 padding: EdgeInsets.only(
                   bottom: i == toasts.length - 1 ? 0 : 8,
                 ),
-                child: _ToastOverlay(toast: toasts[i]),
+                child: IgnorePointer(
+                  ignoring: toasts[i].trailing == null,
+                  child: _ToastOverlay(toast: toasts[i]),
+                ),
               ),
           ],
         ),

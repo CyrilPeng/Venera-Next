@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
@@ -200,6 +201,56 @@ void main() {
         expect(tester.takeException(), isNull);
       },
       variant: TargetPlatformVariant.only(TargetPlatform.android),
+    );
+  }
+
+  for (final mouse in [true, false]) {
+    testWidgets(
+      'scroll from the filename hint with ${mouse ? "wheel" : "touch"}',
+      (tester) async {
+        final ops = ArchiveListingFakeOps()
+          ..files = List.generate(
+            50,
+            (i) => archiveFixtureFile('archive-$i.cbz'),
+          );
+        await mount(
+          tester,
+          ComicBackupManager(operations: ops, readConfig: archiveFixtureConfig),
+        );
+        await tester.pumpAndSettle();
+        final controller = tester
+            .widget<AppScrollBar>(find.byType(AppScrollBar))
+            .controller;
+        final row = find.byType(CheckboxListTile).at(2);
+        final hint = find.textContaining('.cbz\n', findRichText: true);
+        if (mouse) {
+          final pointer = await tester.createGesture(
+            kind: PointerDeviceKind.mouse,
+          );
+          await pointer.addPointer(location: tester.getCenter(row));
+          addTearDown(pointer.removePointer);
+          await tester.pump(const Duration(milliseconds: 600));
+        } else {
+          await tester.longPress(row);
+        }
+        await tester.pumpAndSettle();
+        final point = tester.getCenter(hint);
+        if (mouse) {
+          await tester.sendEventToBinding(
+            PointerScrollEvent(
+              position: point,
+              scrollDelta: const Offset(0, 65),
+            ),
+          );
+        } else {
+          await tester.dragFrom(point, const Offset(0, -110));
+        }
+        await tester.pump();
+        expect(controller.offset, greaterThan(0));
+        expect(hint, findsNothing);
+        expect(find.textContaining('Selected files:'), findsNothing);
+        await tester.pumpAndSettle();
+      },
     );
   }
 
