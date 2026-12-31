@@ -198,10 +198,10 @@ try {
         $digest = (Get-FileHash -LiteralPath $ExpectedApp).Hash
         if ($UpgradeFromUnsigned) {
             $previous = Join-Path $testRoot 'previous.exe'
-            $uri = 'https://github.com/CyrilPeng/Venera-Next/releases/download/v1.20.2/VeneraNext-1.20.2-windows-installer.exe'
+            $uri = 'https://github.com/CyrilPeng/Venera-Next/releases/download/v1.21.0/VeneraNext-1.21.0-windows-installer.exe'
             Invoke-WebRequest -Uri $uri -OutFile $previous -TimeoutSec 120
-            if ((Get-FileHash -LiteralPath $previous).Hash -ne 'b7495efb3ee6206787003f354961dfe115682a5d8d34ea8ea497a9a26cca71c3') {
-                throw 'Unexpected v1.20.2 upgrade fixture'
+            if ((Get-FileHash -LiteralPath $previous).Hash -ne 'f99a2bb38135eae1f5157b147a70e3afe482cd956df2106511ee22c3bfdb3daa') {
+                throw 'Unexpected v1.21.0 upgrade fixture'
             }
             Install-Silently $previous 'previous'
             if ((Get-FileHash -LiteralPath $appPath).Hash -eq $digest) { throw 'Upgrade fixture was not replaced' }

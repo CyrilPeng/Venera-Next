@@ -103,7 +103,7 @@ ctest --test-dir build/windows/startup_tests -C Debug --output-on-failure
 
 项目已通过基金会资格审核。测试证书只用于验证流程，不代表 Windows 已信任发布者。公开说明见[代码签名政策](https://cyrilpeng.github.io/Venera-Next/code-signing/)。
 
-`v1.21.0` 在正式证书签发前沿用未签名的 Windows 主程序和安装器，构建时核对两者未签名，并从 v1.20.2 覆盖安装。此例外只适用于该标签；后续稳定版仍按下方流程签名。
+`v1.22.0` 在正式证书签发前沿用未签名的 Windows 主程序和安装器，构建时核对两者未签名，并从 v1.21.0 覆盖安装。此例外只适用于该标签；后续稳定版仍按下方流程签名。
 
 首次接入时，仓库所有者还需在 GitHub 端安装 [SignPath GitHub App](https://github.com/apps/signpath)，仅选择 `CyrilPeng/Venera-Next`。SignPath 后台关联 GitHub.com、CI 令牌和 GitHub App 授权是三个独立步骤。若签名请求提示 `Failed to retrieve GitHub App token`，先检查应用是否暂停及授权仓库范围，不要因此重新生成 CI 令牌。
 
@@ -122,7 +122,7 @@ ctest --test-dir build/windows/startup_tests -C Debug --output-on-failure
 </artifact-configuration>
 ```
 
-2. **验证接入**：在「构建」工作流选择待验证分支，仅勾选 Windows 和 `signpath_test`。GitHub 托管的 Windows 运行器通过 `test-signing` 申请两次签名，核对测试证书指纹、版本、安装和便携包。测试会先校验并安装未签名的 v1.20.2，再覆盖安装新包。核对运行摘要里的两个请求链接，测试附件 `windows-test-signed` 不进入 Release。证书轮换时从 SignPath 证书详情独立核对新指纹后再更新校验脚本。
+2. **验证接入**：在「构建」工作流选择待验证分支，仅勾选 Windows 和 `signpath_test`。GitHub 托管的 Windows 运行器通过 `test-signing` 申请两次签名，核对测试证书指纹、版本、安装和便携包。测试会先校验并安装未签名的 v1.21.0，再覆盖安装新包。核对运行摘要里的两个请求链接，测试附件 `windows-test-signed` 不进入 Release。证书轮换时从 SignPath 证书详情独立核对新指纹后再更新校验脚本。
 3. **稳定版**：基金会导入正式证书后，核对证书详情，将正式证书本身的 SHA-256（DER 格式，64 位十六进制，无分隔符）写入 Actions 变量 `SIGNPATH_RELEASE_CERT_SHA256`。它不是安装器的摘要，也不是页面上的 SHA-1 指纹。正式标签触发 `release-signing`，Cyril Peng 核对仓库、标签、提交、工作流和文件后分别批准主程序与安装器，每次等待最多 60 分钟。缺少证书、审批超时、签名或时间戳异常都会阻止发布。普通分支、PR 和候选版不使用正式证书。
 
 两次签名之间用同一份主程序生成 ZIP 和 Inno Setup 安装器。核对安装后的程序和 ZIP 中的程序与签名结果逐字节一致，再生成发布回执和 WinGet 清单。签名不会改变安装器 AppId。
