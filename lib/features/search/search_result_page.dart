@@ -19,6 +19,7 @@ import 'package:venera_next/foundation/translations.dart';
 import 'package:venera_next/foundation/widget_utils.dart';
 import 'package:venera_next/routing/discovery_catalog.dart';
 
+import 'network_favorite_batch.dart';
 import 'search_filter.dart';
 import 'search_page.dart';
 
@@ -166,7 +167,8 @@ class _SearchResultPageState extends State<SearchResultPage> {
 
   @override
   Widget build(BuildContext context) {
-    final data = ComicSource.find(sourceKey)?.searchPageData;
+    final source = ComicSource.find(sourceKey);
+    final data = source?.searchPageData;
     if (data == null) {
       return Column(
         children: [
@@ -177,6 +179,22 @@ class _SearchResultPageState extends State<SearchResultPage> {
     }
     return ComicList(
       key: ValueKey((sourceKey, text, jsonEncode(options))),
+      networkFavoriteSelection:
+          source != null &&
+              source.isLogged &&
+              supportsNetworkFavoriteBatch(source.favoriteData)
+          ? (
+              sourceKey: source.key,
+              add: (context, comics, current, progress) =>
+                  showNetworkFavoriteBatchDialog(
+                    context,
+                    source: source,
+                    comics: comics,
+                    isCurrent: current,
+                    onProgress: progress,
+                  ),
+            )
+          : null,
       errorLeading: AppSearchBar(controller: controller, action: buildAction()),
       buildFavoriteSelectionLeading: (selectComics) => SliverSearchBar(
         controller: controller,

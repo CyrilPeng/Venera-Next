@@ -685,6 +685,7 @@
     "features/reader/top_bar.dart",
     "features/reader/tv_input.dart",
     "features/search/aggregated_search_page.dart",
+    "features/search/network_favorite_batch.dart",
     "features/search/search.dart",
     "features/search/search_entry.dart",
     "features/search/search_page.dart",

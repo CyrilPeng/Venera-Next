@@ -188,6 +188,8 @@ class _NormalFavoritePageState extends State<_NormalFavoritePage> {
           ? null
           : (next) => widget.data.loadNext!(next),
       menuBuilder: (comic) {
+        final remove = data.addOrDelFavorite;
+        if (remove == null) return const [];
         return [
           MenuEntry(
             icon: Icons.delete_outline,
@@ -197,12 +199,7 @@ class _NormalFavoritePageState extends State<_NormalFavoritePage> {
               final list = comicListKey.currentState;
               await confirmNetworkFavoriteDeletion(
                 context,
-                delete: () => data.addOrDelFavorite!(
-                  comic.id,
-                  '',
-                  false,
-                  comic.favoriteId,
-                ),
+                delete: () => remove(comic.id, '', false, comic.favoriteId),
                 message: "Remove comic from favorite?".tl,
                 isCurrent: () => mounted && identical(widget.data, data),
                 onCommitted: () {
@@ -258,7 +255,10 @@ class _MultiFolderFavoritesPageState extends State<_MultiFolderFavoritesPage> {
     _requestRunning = true;
     Res<Map<String, String>> res;
     try {
-      res = await widget.data.loadFolders!();
+      final load = widget.data.loadFolders;
+      res = load == null
+          ? Res.error('Network favorites are not supported'.tl)
+          : await load();
     } catch (error, stack) {
       res = Res.fromException(error, stack);
     }
@@ -569,6 +569,8 @@ class _FavoriteFolder extends StatelessWidget {
           ? null
           : (next) => data.loadNext!(next, folderID),
       menuBuilder: (comic) {
+        final remove = data.addOrDelFavorite;
+        if (remove == null) return const [];
         return [
           MenuEntry(
             icon: Icons.delete_outline,
@@ -576,12 +578,8 @@ class _FavoriteFolder extends StatelessWidget {
             onClick: () async {
               await confirmNetworkFavoriteDeletion(
                 context,
-                delete: () => data.addOrDelFavorite!(
-                  comic.id,
-                  folderID,
-                  false,
-                  comic.favoriteId,
-                ),
+                delete: () =>
+                    remove(comic.id, folderID, false, comic.favoriteId),
                 message: "Remove comic from favorite?".tl,
                 isCurrent: () =>
                     context.mounted && identical(context.widget, this),

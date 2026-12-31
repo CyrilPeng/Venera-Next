@@ -331,6 +331,10 @@ class _NetworkSectionState extends State<NetworkFavoriteSection> {
 
   @override
   Widget build(BuildContext context) {
+    if (widget.favoriteData.multiFolder &&
+        widget.favoriteData.loadFolders == null) {
+      return const SizedBox.shrink();
+    }
     if (isLoadingFolders) {
       return _buildLoadingSkeleton();
     }

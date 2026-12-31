@@ -447,6 +447,7 @@ class ComicList extends StatefulWidget {
     this.loadNext,
     this.leadingSliver,
     this.buildFavoriteSelectionLeading,
+    this.networkFavoriteSelection,
     this.trailingSliver,
     this.errorLeading,
     this.menuBuilder,
@@ -465,6 +466,20 @@ class ComicList extends StatefulWidget {
   final Widget? leadingSliver;
   final Widget Function(VoidCallback? selectComics)?
   buildFavoriteSelectionLeading;
+
+  /// Called for selected comics when the current source supports network
+  /// favorites. This is separate from local-favorite selection.
+  final ({
+    String sourceKey,
+    Future<Set<Comic>> Function(
+      BuildContext context,
+      List<Comic> comics,
+      bool Function() isCurrent,
+      ValueChanged<int> onProgress,
+    )
+    add,
+  })?
+  networkFavoriteSelection;
 
   final Widget? trailingSliver;
 
@@ -569,6 +584,9 @@ class ComicListState extends State<ComicList> {
   String? _nextUrl;
   _SearchSelection? _favoriteSelection;
   bool _addingFavorites = false;
+  int? _networkCompleted;
+
+  bool get _canLeaveSelection => !_addingFavorites || _networkCompleted != null;
 
   late bool enablePageStorage = widget.enablePageStorage;
 
@@ -731,17 +749,49 @@ class ComicListState extends State<ComicList> {
     });
   }
 
-  Future<void> _addFavoriteSelection(List<Comic> comics) async {
+  Future<void> _addFavoriteSelection(
+    List<Comic> comics, {
+    bool network = false,
+  }) async {
     final selection = _favoriteSelection;
     if (selection == null || _addingFavorites || comics.isEmpty) return;
+    final generation = _generation;
     bool isCurrent() {
-      if (!mounted || !identical(_favoriteSelection, selection)) return false;
+      if (!_isCurrent(generation) ||
+          !identical(_favoriteSelection, selection)) {
+        return false;
+      }
       return listEquals(_visibleComics(selection.items.keys.toList()), comics);
     }
 
     if (!isCurrent()) return;
-    setState(() => _addingFavorites = true);
+    setState(() {
+      _addingFavorites = true;
+      if (network) _networkCompleted = 0;
+    });
     try {
+      if (network) {
+        final target = widget.networkFavoriteSelection;
+        if (target == null ||
+            comics.any((comic) => comic.sourceKey != target.sourceKey)) {
+          return;
+        }
+        // Selection edits are locked during submission. Filters and deletion
+        // can only remove items; avoid refiltering the entire batch per item.
+        bool active() =>
+            _isCurrent(generation) &&
+            identical(_favoriteSelection, selection) &&
+            selection.items.length == comics.length;
+        final done = await target.add(context, comics, active, (count) {
+          if (active()) setState(() => _networkCompleted = count);
+        });
+        if (isCurrent() && done.isNotEmpty) {
+          selection.items.removeWhere((comic, _) => done.contains(comic));
+          selection.resetRange();
+          if (selection.items.isEmpty) _favoriteSelection = null;
+        }
+        return;
+      }
       await addComicsToFavorites(
         context,
         comics,
@@ -756,7 +806,12 @@ class ComicListState extends State<ComicList> {
       Log.error('Add search favorites', error, stack);
       if (mounted) context.showMessage(message: 'Error'.tl);
     } finally {
-      if (mounted) setState(() => _addingFavorites = false);
+      if (mounted) {
+        setState(() {
+          _addingFavorites = false;
+          _networkCompleted = null;
+        });
+      }
     }
   }
 
@@ -782,7 +837,14 @@ class ComicListState extends State<ComicList> {
     final selectAll = paging ? 'Select this page'.tl : 'Select all'.tl;
     final deselect = paging ? 'Deselect this page'.tl : 'Deselect all'.tl;
     final rangeLabel = selection.pickingEnd ? 'Cancel'.tl : 'Select range'.tl;
-    final inlineRange = MediaQuery.sizeOf(context).width >= 380;
+    final networkTarget = widget.networkFavoriteSelection;
+    final showNetwork =
+        networkTarget != null &&
+        selected.keys.every(
+          (comic) => comic.sourceKey == networkTarget.sourceKey,
+        );
+    final inlineRange =
+        MediaQuery.sizeOf(context).width >= (showNetwork ? 428 : 380);
     void apply(_SelectionAction action) {
       if (!mounted ||
           _favoriteSelection != selection ||
@@ -793,7 +855,9 @@ class ComicListState extends State<ComicList> {
       setState(() => selection.apply(action, _visibleComics(visible), page));
     }
 
-    final title = selection.pickingEnd
+    final title = _networkCompleted != null
+        ? '$_networkCompleted / ${selected.length}'
+        : selection.pickingEnd
         ? 'Select the end of the range'.tl
         : paging && pages > 1
         ? 'Selected: @c · Pages: @p'.tlParams({
@@ -806,7 +870,7 @@ class ComicListState extends State<ComicList> {
         autofocus: true,
         tooltip: 'Cancel'.tl,
         icon: const Icon(Icons.close),
-        onPressed: _addingFavorites ? null : _stopFavoriteSelection,
+        onPressed: _canLeaveSelection ? _stopFavoriteSelection : null,
       ),
       title: FittedBox(
         fit: BoxFit.scaleDown,
@@ -840,6 +904,18 @@ class ComicListState extends State<ComicList> {
               ? null
               : () => _addFavoriteSelection(selected.keys.toList()),
         ),
+        if (showNetwork)
+          IconButton(
+            tooltip: 'Add to network favorites'.tl,
+            icon: const Icon(Icons.cloud_upload_outlined),
+            onPressed:
+                _addingFavorites || selected.isEmpty || selection.pickingEnd
+                ? null
+                : () => _addFavoriteSelection(
+                    selected.keys.toList(),
+                    network: true,
+                  ),
+          ),
         PopupMenuButton<_SelectionAction>(
           enabled: !_addingFavorites,
           onSelected: apply,
@@ -1076,13 +1152,13 @@ class ComicListState extends State<ComicList> {
     return PopScope(
       canPop: _favoriteSelection == null,
       onPopInvokedWithResult: (didPop, _) {
-        if (!didPop && _favoriteSelection != null && !_addingFavorites) {
+        if (!didPop && _favoriteSelection != null && _canLeaveSelection) {
           _stopFavoriteSelection();
         }
       },
       child: CallbackShortcuts(
         bindings: {
-          if (_favoriteSelection != null && !_addingFavorites)
+          if (_favoriteSelection != null && _canLeaveSelection)
             const SingleActivator(LogicalKeyboardKey.escape):
                 _stopFavoriteSelection,
         },

@@ -286,6 +286,12 @@ void main() {
         },
       );
 
+      test('read-only favorites do not advertise a write action', () async {
+        final source = await parse(accountScript + favoritesScript);
+        expect(source.favoriteData!.loadFolders, isNotNull);
+        expect(source.favoriteData!.addOrDelFavorite, isNull);
+      });
+
       for (final failLogin in [false, true]) {
         test(
           'favorites retries once after expired login; login fails=$failLogin',
