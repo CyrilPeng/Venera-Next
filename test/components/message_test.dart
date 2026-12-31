@@ -1,3 +1,4 @@
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:venera_next/components/message.dart';
@@ -130,6 +131,47 @@ void main() {
       expect(find.byType(LinearProgressIndicator), findsNothing);
     });
   }
+
+  testWidgets('passive toasts pass wheel and drag through while actions work', (
+    tester,
+  ) async {
+    final controller = ScrollController();
+    addTearDown(controller.dispose);
+    var presses = 0;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: OverlayWidget(
+          ListView(
+            controller: controller,
+            children: const [SizedBox(height: 3000)],
+          ),
+        ),
+      ),
+    );
+    final context = tester.element(find.byType(ListView));
+    showToast(message: 'Saved', context: context);
+    showToast(
+      message: 'Removed',
+      context: context,
+      trailing: TextButton(
+        onPressed: () => presses++,
+        child: const Text('Undo'),
+      ),
+    );
+    await tester.pump();
+    final point = tester.getCenter(find.text('Saved'));
+    await tester.sendEventToBinding(
+      PointerScrollEvent(position: point, scrollDelta: const Offset(0, 65)),
+    );
+    await tester.pump();
+    expect(controller.offset, 65);
+    await tester.dragFrom(point, const Offset(0, -110));
+    await tester.pump();
+    expect(controller.offset, greaterThan(65));
+    await tester.tap(find.text('Undo'));
+    expect(presses, 1);
+    await tester.pump(const Duration(seconds: 3));
+  });
 
   testWidgets('showToast stacks multiple messages without overlap', (
     tester,

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:venera_next/components/appbar.dart';
 import 'package:venera_next/components/loading.dart';
@@ -23,6 +25,10 @@ class _ComicArchivePageState extends State<ComicArchivePage> {
   List<BackupFile> files = [];
   final selected = <BackupFile>{};
   final _scroll = ScrollController();
+  final _hint = OverlayPortalController();
+  Timer? _hintTimer;
+  String _hintText = '';
+  Offset _hintTarget = Offset.zero;
   final _search = TextEditingController();
   bool _searching = false;
   String _query = '';
@@ -36,6 +42,7 @@ class _ComicArchivePageState extends State<ComicArchivePage> {
   bool _matches(BackupFile file) => file.name.toLowerCase().contains(_query);
 
   void _filter() {
+    _hideHint();
     _visible = _query.isEmpty ? files : files.where(_matches).toList();
   }
 
@@ -52,6 +59,7 @@ class _ComicArchivePageState extends State<ComicArchivePage> {
 
   @override
   void dispose() {
+    _hintTimer?.cancel();
     _search.dispose();
     _scroll.dispose();
     super.dispose();
@@ -63,6 +71,7 @@ class _ComicArchivePageState extends State<ComicArchivePage> {
   @override
   void initState() {
     super.initState();
+    _scroll.addListener(_hideHint);
     _listing = _manager.cachedListing();
     files = _listing?.files ?? [];
     _filter();
@@ -190,48 +199,110 @@ class _ComicArchivePageState extends State<ComicArchivePage> {
     if (_visible.isEmpty && !hasRefreshError) {
       return Center(child: Text(empty));
     }
-    return AppScrollBar(
-      controller: _scroll,
-      child: ScrollConfiguration(
-        behavior: ScrollConfiguration.of(context).copyWith(scrollbars: false),
-        child: CustomScrollView(
-          controller: _scroll,
-          keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-          slivers: [
-            if (hasRefreshError) SliverToBoxAdapter(child: _refreshError()),
-            if (_visible.isEmpty)
-              SliverToBoxAdapter(
-                child: Padding(
-                  padding: const EdgeInsets.all(24),
-                  child: Text(empty, textAlign: TextAlign.center),
-                ),
-              )
-            else ...[
-              // Keep thumb jumps independent of the number of skipped rows.
-              if (_visible.length > 1)
-                SliverPadding(
-                  padding: const EdgeInsets.only(right: 16),
-                  sliver: SliverPrototypeExtentList(
-                    prototypeItem: const ListTile(
-                      isThreeLine: true,
-                      title: Text('M\nM'),
-                      subtitle: Text('M'),
-                    ),
-                    delegate: SliverChildBuilderDelegate(
-                      (context, index) => _fileRow(_visible[index]),
-                      childCount: _visible.length - 1,
+    return OverlayPortal(
+      controller: _hint,
+      overlayChildBuilder: _buildHint,
+      child: AppScrollBar(
+        controller: _scroll,
+        child: ScrollConfiguration(
+          behavior: ScrollConfiguration.of(context).copyWith(scrollbars: false),
+          child: CustomScrollView(
+            controller: _scroll,
+            keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+            slivers: [
+              if (hasRefreshError) SliverToBoxAdapter(child: _refreshError()),
+              if (_visible.isEmpty)
+                SliverToBoxAdapter(
+                  child: Padding(
+                    padding: const EdgeInsets.all(24),
+                    child: Text(empty, textAlign: TextAlign.center),
+                  ),
+                )
+              else ...[
+                // Keep thumb jumps independent of the number of skipped rows.
+                if (_visible.length > 1)
+                  SliverPadding(
+                    padding: const EdgeInsets.only(right: 16),
+                    sliver: SliverPrototypeExtentList(
+                      prototypeItem: const ListTile(
+                        isThreeLine: true,
+                        title: Text('M\nM'),
+                        subtitle: Text('M'),
+                      ),
+                      delegate: SliverChildBuilderDelegate(
+                        (context, index) => _fileRow(_visible[index]),
+                        childCount: _visible.length - 1,
+                      ),
                     ),
                   ),
+                // The last row can wrap freely without shifting any later rows.
+                SliverToBoxAdapter(
+                  child: Padding(
+                    padding: const EdgeInsets.only(right: 16, bottom: 8),
+                    child: _fileRow(_visible.last, titleLines: null),
+                  ),
                 ),
-              // The last row can wrap freely without shifting any later rows.
-              SliverToBoxAdapter(
-                child: Padding(
-                  padding: const EdgeInsets.only(right: 16, bottom: 8),
-                  child: _fileRow(_visible.last, titleLines: null),
+              ],
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  void _hideHint() {
+    _hintTimer?.cancel();
+    if (_hint.isShowing) _hint.hide();
+  }
+
+  void _showHint(Offset position, String message, {bool hover = false}) {
+    _hideHint();
+    void show() {
+      if (!_scroll.hasClients || _scroll.position.isScrollingNotifier.value) {
+        return;
+      }
+      final overlay =
+          Overlay.of(context).context.findRenderObject() as RenderBox;
+      _hintTarget = overlay.globalToLocal(position);
+      _hintText = message;
+      _hint.show();
+      if (!hover) _hintTimer = Timer(const Duration(seconds: 2), _hideHint);
+    }
+
+    if (hover) {
+      _hintTimer = Timer(const Duration(milliseconds: 450), show);
+    } else {
+      show();
+    }
+  }
+
+  // Ignore the entire overlay, including the background and positioning box.
+  // Tooltip's own hover region sits outside its ignorePointer boundary.
+  Widget _buildHint(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    return Positioned.fill(
+      bottom: MediaQuery.viewInsetsOf(context).bottom,
+      child: IgnorePointer(
+        child: ExcludeSemantics(
+          child: CustomSingleChildLayout(
+            delegate: _ArchiveHintLayout(_hintTarget),
+            child: Material(
+              color: colors.inverseSurface,
+              borderRadius: BorderRadius.circular(6),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 6,
+                ),
+                child: Text(
+                  _hintText,
+                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                    color: colors.onInverseSurface,
+                  ),
                 ),
               ),
-            ],
-          ],
+            ),
+          ),
         ),
       ),
     );
@@ -240,31 +311,42 @@ class _ComicArchivePageState extends State<ComicArchivePage> {
   Widget _fileRow(BackupFile file, {int? titleLines = 2}) {
     final details =
         '${bytesToReadableString(file.size)} · ${_formatTime(file.modified)}';
-    return Tooltip(
-      message: '${file.name}\n$details',
-      excludeFromSemantics: true,
-      child: CheckboxListTile(
-        value: selected.contains(file),
-        onChanged: isWorking
-            ? null
-            : (value) {
-                if (_searching) FocusScope.of(context).unfocus();
-                setState(() {
-                  if (value == true) {
-                    selected.add(file);
-                  } else {
-                    selected.remove(file);
-                  }
-                });
-              },
-        title: Text(
-          file.name,
-          maxLines: titleLines,
-          overflow: titleLines == null
-              ? TextOverflow.visible
-              : TextOverflow.ellipsis,
+    final message = '${file.name}\n$details';
+    return MouseRegion(
+      onEnter: (event) => _showHint(event.position, message, hover: true),
+      onHover: (event) {
+        if (!_hint.isShowing && _hintTimer?.isActive != true) {
+          _showHint(event.position, message, hover: true);
+        }
+      },
+      onExit: (_) => _hideHint(),
+      child: GestureDetector(
+        excludeFromSemantics: true,
+        onLongPressStart: (event) => _showHint(event.globalPosition, message),
+        child: CheckboxListTile(
+          value: selected.contains(file),
+          onChanged: isWorking
+              ? null
+              : (value) {
+                  _hideHint();
+                  if (_searching) FocusScope.of(context).unfocus();
+                  setState(() {
+                    if (value == true) {
+                      selected.add(file);
+                    } else {
+                      selected.remove(file);
+                    }
+                  });
+                },
+          title: Text(
+            file.name,
+            maxLines: titleLines,
+            overflow: titleLines == null
+                ? TextOverflow.visible
+                : TextOverflow.ellipsis,
+          ),
+          subtitle: Text(details, maxLines: 1, overflow: TextOverflow.ellipsis),
         ),
-        subtitle: Text(details, maxLines: 1, overflow: TextOverflow.ellipsis),
       ),
     );
   }
@@ -525,4 +607,30 @@ class _ComicArchivePageState extends State<ComicArchivePage> {
     return '${time.year}-${twoDigits(time.month)}-${twoDigits(time.day)} '
         '${twoDigits(time.hour)}:${twoDigits(time.minute)}';
   }
+}
+
+class _ArchiveHintLayout extends SingleChildLayoutDelegate {
+  const _ArchiveHintLayout(this.target);
+
+  final Offset target;
+
+  @override
+  BoxConstraints getConstraintsForChild(BoxConstraints constraints) =>
+      constraints
+          .loosen()
+          .deflate(const EdgeInsets.all(12))
+          .enforce(const BoxConstraints(maxWidth: 480));
+
+  @override
+  Offset getPositionForChild(Size size, Size childSize) => positionDependentBox(
+    size: size,
+    childSize: childSize,
+    target: target,
+    verticalOffset: 24,
+    preferBelow: true,
+  );
+
+  @override
+  bool shouldRelayout(_ArchiveHintLayout oldDelegate) =>
+      oldDelegate.target != target;
 }
