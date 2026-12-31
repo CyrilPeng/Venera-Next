@@ -11,9 +11,9 @@
   <link rel="icon" href="${root}assets/icon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="${root}site.css?v=policies1">
   <script src="${root}language.js?v=reader1" defer></script>
-  <link rel="stylesheet" href="${root}sampler.css?v=layout4">
+  <link rel="stylesheet" href="${root}sampler.css?v=subtitles1">
   <script src="${root}trial-reader.js?v=reader4" defer></script>
-  <script src="${root}sampler.js?v=layout2" defer></script>
+  <script src="${root}sampler.js?v=subtitles1" defer></script>
   <script src="${root}home.js?v=ticket5" defer></script>
   <noscript><style>.deferred { display: none !important; }</style></noscript>
 </head>
@@ -133,7 +133,9 @@
               <a class="desktop-screen" data-lightbox href="${root}assets/ticket-library.webp" aria-label="${zoom_desktop}"><img class="deferred" data-src="${root}assets/ticket-library.webp" width="1872" height="1060" alt="${desktop_alt}" decoding="async"><noscript><img src="${root}assets/ticket-library.webp" width="1872" height="1060" alt="${desktop_alt}" loading="lazy"></noscript></a>
               <a class="phone-screen" data-lightbox href="${root}assets/ticket-phone.webp" aria-label="${zoom_phone}"><img class="deferred" data-src="${root}assets/ticket-phone.webp" width="780" height="1500" alt="${phone_alt}" decoding="async"><noscript><img src="${root}assets/ticket-phone.webp" width="780" height="1500" alt="${phone_alt}" loading="lazy"></noscript></a>
             </div>
-            <figcaption>${screens_caption}</figcaption>
+            <figcaption class="library-caption"><span>${screens_caption}</span>
+              <a data-open-subtitles href="https://github.com/CyrilPeng/Venera-Next/blob/main/doc/user/comic_subtitles.${doc_lang}.md"><svg class="icon" aria-hidden="true"><use href="#i-book"/></svg> ${subtitle_try}</a>
+            </figcaption>
           </figure>
         </div>
       </div>
@@ -154,6 +156,7 @@
               <h3 class="sr-only">${local_heading}</h3>
               <ol><li>${local_1}</li><li>${local_2}</li><li>${local_3}</li></ol>
               <a class="manual-link" href="https://github.com/CyrilPeng/Venera-Next/blob/main/doc/user/import_comic.${doc_lang}.md"><svg class="icon" aria-hidden="true"><use href="#i-book"/></svg> ${import_guide}</a>
+              <a class="manual-link" data-open-subtitles href="https://github.com/CyrilPeng/Venera-Next/blob/main/doc/user/comic_subtitles.${doc_lang}.md"><svg class="icon" aria-hidden="true"><use href="#i-book"/></svg> ${subtitle_try}</a>
               <a class="sample" href="${root}downloads/spring-ticket.cbz" download="${sample_filename}">
                 <span class="sample-art"><img class="deferred" data-src="${root}assets/ticket-cover.webp" width="460" height="690" alt="" decoding="async"><noscript><img src="${root}assets/ticket-cover.webp" width="460" height="690" alt="" loading="lazy"></noscript></span>
                 <span class="sample-description"><strong>${sample_title}</strong><small>${sample_meta}</small></span>
@@ -204,7 +207,7 @@
             <summary><strong>iOS</strong><span class="device">${ios_device}<span class="platform-badge" hidden>${recommended}</span></span><span class="extension">IPA</span></summary>
             <div class="platform-body">
               <p>${ios_text}</p>
-              <div class="inline-links"><a href="https://github.com/CyrilPeng/Venera-Next/releases/latest"><svg class="icon" aria-hidden="true"><use href="#i-download"/></svg> ${release_download}</a><a href="https://github.com/CyrilPeng/Venera-Next/blob/main/${readme}#ios"><svg class="icon" aria-hidden="true"><use href="#i-book"/></svg> ${ios_guide}</a></div>
+              <div class="inline-links"><a href="https://github.com/CyrilPeng/Venera-Next/releases/latest"><svg class="icon" aria-hidden="true"><use href="#i-download"/></svg> ${release_download}</a><a href="https://github.com/CyrilPeng/Venera-Next/blob/main/${readme}#ios"><svg class="icon" aria-hidden="true"><use href="#i-book"/></svg> ${ios_guide}</a><a href="https://raw.githubusercontent.com/CyrilPeng/Venera-Next/main/alt_store.json">${altstore_source}</a></div>
             </div>
           </details>
           <details name="platform" data-platform="mac">
@@ -296,6 +299,30 @@
       <p id="mode-hint" data-waterfall="${hint_waterfall}" data-gallery="${hint_gallery}">${hint_waterfall}</p>
     </footer>
     <p class="sr-only" id="toolbar-help">${toolbar_help}</p>
+  </dialog>
+  <dialog id="subtitle-viewer" aria-labelledby="subtitle-title">
+    <header class="dialog-bar"><strong id="subtitle-title">${subtitle_title}</strong>
+      <button type="button" class="dialog-close" aria-label="${close}" title="${close}"><svg class="icon" aria-hidden="true"><use href="#i-close"/></svg></button>
+    </header>
+    <div class="subtitle-content">
+      <figure class="subtitle-sheet">
+        <img src="${root}assets/mountain-path.png" width="192" height="256" alt="${subtitle_alt}" loading="lazy">
+        <output class="sr-only" lang="ja">山の下</output>
+      </figure>
+      <div>
+        <fieldset>
+          <legend>${subtitle_language}</legend>
+          <div class="segment">
+            <label><input type="radio" name="subtitle" value="ja" checked data-line="山の下"><span>${subtitle_original}</span></label>
+            <label><input type="radio" name="subtitle" value="zh" data-line="山脚下"><span lang="zh-Hans">中文</span></label>
+            <label><input type="radio" name="subtitle" value="en" data-line="Mountain foot"><span lang="en">English</span></label>
+          </div>
+        </fieldset>
+        <p>${subtitle_read}</p>
+        <a class="subtitle-get" href="${root}downloads/mountain-path.cbz" download><svg class="icon" aria-hidden="true"><use href="#i-download"/></svg> ${subtitle_download}</a>
+        <div class="inline-links"><a href="https://github.com/CyrilPeng/Venera-Next/blob/main/doc/user/comic_subtitles.${doc_lang}.md">${subtitle_guide}</a><a href="https://github.com/CyrilPeng/Venera-Next/blob/main/tool/comic_subtitles/README.md${tool_anchor}">${subtitle_tool}</a></div>
+      </div>
+    </div>
   </dialog>
   <dialog id="image-viewer" aria-labelledby="image-caption">
     <header class="dialog-bar"><span id="image-caption"></span>

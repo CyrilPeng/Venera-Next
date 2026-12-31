@@ -3,6 +3,7 @@
   const reduced = matchMedia('(prefers-reduced-motion: reduce)');
   const trial = document.querySelector('#trial-reader');
   const viewer = document.querySelector('#image-viewer');
+  const subtitles = document.querySelector('#subtitle-viewer');
   let activeDialog;
   let opener;
   let beforeClose;
@@ -15,7 +16,12 @@
     activeDialog.close();
     activeDialog = null;
     document.documentElement.classList.remove('dialog-open');
-    opener?.focus({ preventScroll: true });
+    const trigger = opener;
+    trigger?.focus({ preventScroll: true });
+    // Back navigation to a fragment can clear focus after popstate returns.
+    requestAnimationFrame(() => {
+      if (!activeDialog && document.activeElement === document.body) trigger?.focus({ preventScroll: true });
+    });
     window.scrollTo({ ...homeScroll, behavior: 'instant' });
     measureScrollRange();
     waitingForBack = false;
@@ -52,7 +58,7 @@
   }
   window.addEventListener('pageshow', clearStaleEntry);
   window.addEventListener('popstate', clearStaleEntry);
-  for (const dialog of [viewer, trial]) {
+  for (const dialog of [viewer, trial, subtitles]) {
     dialog.querySelector('.dialog-close').addEventListener('click', dismiss);
     dialog.addEventListener('cancel', event => { event.preventDefault(); dismiss(); });
     dialog.addEventListener('click', event => {
@@ -61,6 +67,26 @@
         if (event.clientX < r.left || event.clientX > r.right || event.clientY < r.top || event.clientY > r.bottom) dismiss();
       }
     });
+  }
+
+  if (subtitles.showModal) {
+    const line = subtitles.querySelector('output');
+    function showSubtitle() {
+      const selected = subtitles.querySelector('input:checked');
+      line.lang = selected.value;
+      line.classList.toggle('sr-only', selected.value === 'ja');
+      line.value = selected.dataset.line;
+    }
+    subtitles.addEventListener('change', showSubtitle);
+    for (const link of document.querySelectorAll('[data-open-subtitles]')) {
+      link.setAttribute('aria-haspopup', 'dialog');
+      link.addEventListener('click', event => {
+        if (event.button || event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return;
+        event.preventDefault();
+        showSubtitle();
+        openDialog(subtitles, link, { focus: subtitles.querySelector('input:checked') });
+      });
+    }
   }
 
   const fullImage = viewer.querySelector('img');

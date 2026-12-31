@@ -161,6 +161,56 @@ dialog:focus-visible { outline-offset: -3px; }
 .dialog-bar > :first-child { margin-right: auto; }
 .dialog-bar #image-caption { font-size: 14px; }
 .dialog-bar .dialog-close { flex: 0 0 44px; }
+.screens .library-caption { justify-content: space-between; flex-wrap: wrap; gap: 0 16px; }
+.library-caption a { font-weight: 600; color: var(--accent-text); }
+#subtitle-viewer[open] {
+  width: min(700px, 94vw);
+  max-height: 90vh;
+  max-height: 90dvh;
+  border: 1px solid var(--night-line);
+  border-radius: 12px;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+#subtitle-viewer .dialog-bar { position: sticky; top: 0; z-index: 1; }
+#subtitle-viewer :focus-visible { outline-color: var(--acid); }
+.subtitle-content {
+  display: grid;
+  grid-template-columns: 36% minmax(0, 1fr);
+  gap: clamp(20px, 4vw, 32px);
+  padding: clamp(16px, 4vw, 32px);
+  align-items: center;
+  overflow-wrap: anywhere;
+}
+.subtitle-sheet { position: relative; container-type: inline-size; }
+.subtitle-sheet img { width: 100%; }
+/* Cover the lettering inside the sample's speech bubble without changing the original. */
+.subtitle-sheet output:not(.sr-only) {
+  position: absolute;
+  inset: 15% 30% 57% 30%;
+  display: grid;
+  place-items: center;
+  background: #fff;
+  color: #151515;
+  font: 650 16px/1.2 system-ui, sans-serif;
+  font-size: 9cqw;
+  text-align: center;
+}
+.subtitle-sheet output[lang="en"] { font-size: 7cqw; }
+.subtitle-content legend { margin-bottom: 9px; font-size: 14px; }
+.subtitle-content .segment { max-width: 100%; }
+.subtitle-content .segment label { flex: 1; }
+.subtitle-content .segment span { padding: 4px 8px; min-width: min(80px, 23vw); color: var(--text); }
+.subtitle-content p { margin: 16px 0 12px; color: var(--night-muted); font-size: 15px; }
+.subtitle-get { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; font-weight: 600; color: var(--acid); }
+.subtitle-get:hover { text-decoration: underline; text-underline-offset: 4px; }
+.subtitle-content .inline-links a:first-child { color: var(--night-text); }
+@media (max-width: 600px) {
+  .subtitle-content { grid-template-columns: minmax(0, 1fr); }
+  .subtitle-sheet { width: min(58vw, 186px); margin-inline: auto; }
+  .subtitle-content fieldset { text-align: center; }
+  .subtitle-content legend { margin-inline: auto; }
+}
 #image-viewer[open] {
   display: grid;
   grid-template-rows: auto minmax(0, 1fr);
