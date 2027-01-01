@@ -137,8 +137,27 @@ void main() {
       manager.restoreDownloadingTasks();
       expect(manager.downloadingTasks, [existing]);
       expect(file.readAsStringSync(), invalid);
+      // A missing source must not mask a damaged image or archive record.
+      final unavailableImage = {...restored.toJson(), 'source': 'removed'};
+      final unavailableArchive = {
+        'type': 'ArchiveDownloadTask',
+        'archiveUrl': 'https://example.invalid/archive.zip',
+        'comic': archiveDownloadComic('removed').toJson(),
+      };
+      for (final broken in [
+        {...unavailableImage, 'index': null},
+        {...unavailableArchive, 'archiveUrl': null},
+      ]) {
+        final snapshot = jsonEncode([restored.toJson(), broken]);
+        file.writeAsStringSync(snapshot);
+        manager.restoreDownloadingTasks();
+        expect(manager.downloadingTasks.single, same(existing));
+        expect(file.readAsStringSync(), snapshot);
+      }
       file.writeAsStringSync(
         jsonEncode([
+          unavailableImage,
+          unavailableArchive,
           restored.toJson(),
           {'type': 'unknown'},
         ]),

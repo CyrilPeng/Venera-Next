@@ -32,6 +32,47 @@ void main() {
   });
 
   test(
+    'only the failed head can advance and cleanup precedes B then C',
+    () async {
+      final gate = Completer<void>();
+      final a = _Task('book', events, type: 1)
+        ..error = true
+        ..cleanup = gate.future;
+      final b = _Task('book', events, type: 2);
+      final c = _Task('book', events, type: 3);
+      queue.restorePausedTasks([a, b]);
+      queue.add(c);
+      expect(a.isPaused, isTrue);
+      queue.skipFailed(_Task('book', events, type: 1)..error = true);
+      queue.skipFailed(c..error = true);
+      c.error = false;
+      expect(queue.currentTask, same(a));
+      queue.skipFailed(a);
+      queue.skipFailed(a);
+      queue.complete(a);
+      await queue.moveToFirst(a);
+      expect(queue.tasks, [a, b, c]);
+      expect(queue.currentTask, same(b));
+      expect(b.isPaused, isTrue);
+      expect(events.where((e) => e.startsWith('commit:')), isEmpty);
+      gate.complete();
+      await pumpEventQueue();
+      expect(b.isPaused, isFalse);
+      expect(c.isPaused, isTrue);
+      queue.complete(b);
+      expect(c.isPaused, isFalse);
+      queue.complete(c);
+      expect(queue.currentTask, isNull);
+      expect(queue.tasks, [a]);
+      await queue.retrySkipped(a);
+      await pumpEventQueue();
+      expect(a.isSkipped, isFalse);
+      expect(a.isPaused, isFalse);
+      expect(events.where((e) => e.startsWith('resume:')), hasLength(3));
+    },
+  );
+
+  test(
     'incomplete tasks remain readable without blocking or automatically retrying',
     () async {
       final gate = Completer<void>();
@@ -59,6 +100,57 @@ void main() {
       expect(queue.currentTask, last);
       expect(last.isPaused, isFalse);
       expect(events.where((event) => event == 'resume:missing'), isEmpty);
+    },
+  );
+
+  test(
+    'pause overrides a pending auto-skip and later additions cannot retry an error',
+    () async {
+      final gate = Completer<void>();
+      final failed = _Task('a', events)
+        ..error = true
+        ..cleanup = gate.future;
+      final next = _Task('b', events);
+      queue.restorePausedTasks([failed, next]);
+      queue.skipFailed(failed);
+      final paused = queue.pause(next);
+      gate.complete();
+      await paused;
+      await pumpEventQueue();
+      expect(next.isPaused, isTrue);
+      expect(failed.isSkipped, isTrue);
+      queue.add(_Task('c', events));
+      expect(events.where((e) => e.startsWith('resume:')), isEmpty);
+      next.error = true;
+      queue.add(_Task('d', events));
+      expect(events.where((e) => e.startsWith('resume:')), isEmpty);
+      queue.resume(next);
+      expect(next.isPaused, isFalse);
+    },
+  );
+
+  test(
+    'explicit retry survives a tail cancellation and drains the active task once',
+    () async {
+      final gate = Completer<void>();
+      final skipped = _Task('a', events)
+        ..isSkipped = true
+        ..error = true;
+      final active = _Task('b', events)..cleanup = gate.future;
+      final tail = _Task('c', events);
+      queue.restorePausedTasks([skipped, active, tail]);
+      queue.resume(active);
+      final retry = queue.retrySkipped(skipped);
+      await queue.retrySkipped(skipped);
+      final canceled = queue.cancel(tail);
+      expect(active.isPaused, isTrue);
+      expect(skipped.isPaused, isTrue);
+      gate.complete();
+      await Future.wait([retry, canceled]);
+      await pumpEventQueue();
+      expect(queue.currentTask, same(skipped));
+      expect(events.where((e) => e == 'resume:a'), hasLength(1));
+      expect(events.where((e) => e == 'pause:b'), hasLength(1));
     },
   );
 
@@ -645,7 +737,8 @@ class _Task extends DownloadTask {
   @override
   bool get isPaused => _paused;
   @override
-  bool get isError => false;
+  bool get isError => error;
+  bool error = false;
   @override
   double get progress => 1;
   @override

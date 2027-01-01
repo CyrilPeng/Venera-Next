@@ -36,6 +36,24 @@ void main() {
     },
   );
 
+  testWidgets('skipped-only queue offers a retry, not missing pages or Start', (
+    tester,
+  ) async {
+    final task = _Task('skipped')..isSkipped = true;
+    LocalManager().restorePausedDownloads([task]);
+    await tester.pumpWidget(page());
+    expect(find.text('Downloads awaiting retry'), findsOneWidget);
+    expect(find.text('Waiting for missing pages'), findsNothing);
+    expect(find.text('Start'), findsNothing);
+    await tester.tap(find.byIcon(Icons.more_horiz));
+    await tester.pumpAndSettle();
+    expect(find.text('Retry this comic'), findsOneWidget);
+    expect(find.text('Move To First'), findsNothing);
+    expect(find.text('Retry missing pages'), findsNothing);
+    expect(task.resumes, 0);
+    await tester.pumpWidget(const SizedBox());
+  });
+
   testWidgets(
     'theme changes do not duplicate subscriptions and unmount removes all',
     (tester) async {

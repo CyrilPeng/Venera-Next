@@ -16,11 +16,55 @@ void main() {
     ComicSourceManager().add(downloadFixtureSource(sourceKey));
     appdata.settings['downloadThreads'] = 1;
     appdata.settings['skipUnavailableDownloadImages'] = false;
+    appdata.settings['skipFailedDownloads'] = false;
   });
 
   tearDown(() {
     ComicSourceManager().remove(sourceKey);
     LocalManager.current?.dispose();
+  });
+
+  test('a remote archive failure is retained across queue reloads', () async {
+    final root = Directory.systemTemp.createTempSync('archive-skip-');
+    App.dataPath = root.path;
+    App.cachePath = root.path;
+    final manager = LocalManager(initializeSources: () async {});
+    await manager.init();
+    final task = ArchiveDownloadTask(
+      'https://example.invalid/download.zip',
+      archiveDownloadComic(sourceKey),
+      storage: manager,
+      createDownloader: (url, path) => ControlledArchiveDownloader(
+        url,
+        path,
+        Stream.error(const HandshakeException('certificate')),
+      ),
+    );
+    final next = CompletionQueueTask('next');
+    try {
+      manager.restorePausedDownloads([task, next]);
+      appdata.settings['skipFailedDownloads'] = true;
+      manager.resumeDownload(task);
+      await task.pendingRun;
+      await pumpEventQueue();
+      expect(task.isSkipped, isTrue);
+      expect(next.resumes, 1);
+      await manager.pendingDownloadTaskWrites;
+      manager.restoreDownloadingTasks();
+      final restored = manager.downloadingTasks.single as ArchiveDownloadTask;
+      expect(restored.isSkipped, isTrue);
+      expect(restored.path, task.path);
+      expect(restored.comic.subTitle, task.comic.subTitle);
+      expect(manager.currentDownloadingTask, isNull);
+      expect(manager.find(task.id, task.comicType), isNull);
+      restored.dispose();
+    } finally {
+      await manager.pendingDownloadTaskWrites;
+      manager.dispose();
+      task.dispose();
+      next.dispose();
+      root.deleteSync(recursive: true);
+    }
   });
 
   test(

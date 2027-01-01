@@ -118,10 +118,12 @@ class ArchiveDownloadTask extends DownloadTask {
 
   bool _isError = false;
 
-  void _setError(String message) {
+  void _setError(String message, {DownloadQueueFailure? remote}) {
     _stop();
     _isError = true;
     _message = message;
+    requiresLogin = remote == DownloadQueueFailure.login;
+    if (remote != null) _storage.onRemoteDownloadFailure(this);
     notifyListeners();
     Log.error("Download", message);
   }
@@ -187,7 +189,8 @@ class ArchiveDownloadTask extends DownloadTask {
 
   @override
   void resume() {
-    if (_isRunning) return;
+    if (_isRunning || isSkipped) return;
+    requiresLogin = false;
     final prior = pendingCleanup;
     final generation = ++_generation;
     _isRunning = true;
@@ -241,30 +244,38 @@ class ArchiveDownloadTask extends DownloadTask {
     if (!_isCurrent(generation)) return;
     final archiveFile = File(FilePath.join(workspace.path, 'download.zip'));
     Log.info("Download", "Downloading $archiveUrl");
-    final isDownloaded = await _retry!.run(() async {
-      final downloader = _downloader = _createDownloader(
-        archiveUrl,
-        archiveFile.path,
-      );
-      var completed = false;
-      try {
-        await for (final status in downloader.start()) {
-          if (!_isCurrent(generation)) return false;
-          _currentBytes = status.downloadedBytes;
-          _expectedBytes = status.totalBytes;
-          _message =
-              "${bytesToReadableString(_currentBytes)}/${bytesToReadableString(_expectedBytes)}";
-          _speed = status.bytesPerSecond;
-          completed = status.isFinished;
-          notifyListeners();
+    final bool isDownloaded;
+    try {
+      isDownloaded = await _retry!.run(() async {
+        final downloader = _downloader = _createDownloader(
+          archiveUrl,
+          archiveFile.path,
+        );
+        var completed = false;
+        try {
+          await for (final status in downloader.start()) {
+            if (!_isCurrent(generation)) return false;
+            _currentBytes = status.downloadedBytes;
+            _expectedBytes = status.totalBytes;
+            _message =
+                "${bytesToReadableString(_currentBytes)}/${bytesToReadableString(_expectedBytes)}";
+            _speed = status.bytesPerSecond;
+            completed = status.isFinished;
+            notifyListeners();
+          }
+          return completed;
+        } finally {
+          await downloader.stop();
+          if (identical(_downloader, downloader)) _downloader = null;
+          if (_isCurrent(generation)) _speed = 0;
         }
-        return completed;
-      } finally {
-        await downloader.stop();
-        if (identical(_downloader, downloader)) _downloader = null;
-        if (_isCurrent(generation)) _speed = 0;
-      }
-    });
+      });
+    } catch (error, stack) {
+      if (!_isCurrent(generation)) return;
+      Log.error('Download', error, stack);
+      _setError('Error: $error', remote: downloadQueueFailure(error));
+      return;
+    }
     if (!_isCurrent(generation)) return;
     if (!isDownloaded) {
       _setError("Error: Download failed");
@@ -318,6 +329,8 @@ class ArchiveDownloadTask extends DownloadTask {
     return {
       "type": "ArchiveDownloadTask",
       "archiveUrl": archiveUrl,
+      if (isSkipped) 'skipped': true,
+      if (isSkipped && requiresLogin) 'requiresLogin': true,
       "comic": comic.toJson(),
       "path": path,
     };
@@ -330,11 +343,15 @@ class ArchiveDownloadTask extends DownloadTask {
     if (json["type"] != "ArchiveDownloadTask") {
       return null;
     }
-    return ArchiveDownloadTask(
-      json["archiveUrl"],
-      ComicDetails.fromJson(json["comic"]),
-      storage: storage,
-    )..path = json["path"];
+    final comic = ComicDetails.fromJson(json["comic"]);
+    final archiveUrl = json['archiveUrl'] as String;
+    final path = json['path'] as String?;
+    if (ComicSource.find(comic.sourceKey) == null) return null;
+    return ArchiveDownloadTask(archiveUrl, comic, storage: storage)
+      ..path = path
+      ..isSkipped = json['skipped'] == true
+      ..requiresLogin =
+          json['skipped'] == true && json['requiresLogin'] == true;
   }
 
   String _findCover() {
