@@ -1,6 +1,9 @@
+import 'dart:async';
 import 'dart:isolate';
 
 import 'package:flutter/material.dart';
+import 'package:sqlite3/sqlite3.dart' show SqliteException;
+import 'package:venera_next/features/local_comics/local_storage_guard.dart';
 import 'package:venera_next/foundation/file_interaction.dart';
 import 'package:venera_next/foundation/app.dart';
 import 'package:venera_next/foundation/selection_operation.dart';
@@ -11,6 +14,13 @@ import 'archive.dart';
 import 'document.dart';
 import 'panel_dialog.dart';
 import 'store.dart';
+
+String subtitleErrorText(Object error) {
+  if (isSubtitleStoreBusy(error) || error is LocalComicStorageBusy) {
+    return 'Local comic storage is busy. Try again later.'.tl;
+  }
+  return error is SqliteException ? 'Unknown error'.tl : error.toString();
+}
 
 Future<SubtitleScan> scanSubtitleChapter(
   List<String> images, {
@@ -61,7 +71,7 @@ class SubtitleMountDialog extends StatefulWidget {
   final SubtitleStore store;
   final String book, chapter;
   final String? legacyBook;
-  final String? libraryCoverPath;
+  final Future<String?> Function()? libraryCoverPath;
   final List<String> images;
   final bool Function() isCurrent;
   @override
@@ -76,7 +86,10 @@ class _SubtitleMountDialogState extends State<SubtitleMountDialog> {
   SubtitleDocument? _document;
   List<SubtitleBinding> _bindings = [];
   bool _busy = true;
+  bool _saving = false;
+  bool _retryLoad = false;
   String? _error;
+  String? _operationError;
   Directory? _archiveDirectory;
   SubtitleRevision? _legacy;
 
@@ -87,36 +100,55 @@ class _SubtitleMountDialogState extends State<SubtitleMountDialog> {
       _fingerprints = scan.fingerprints;
       return scan.files;
     });
-    _run(() async {
-      final files = await _files;
-      if (!mounted) return;
-      if (files.isNotEmpty) {
-        final directory = File(files.first.path).parent;
-        if (File('${directory.path}/book.acbf').existsSync()) {
-          _archiveDirectory = directory;
-        }
-      }
-      final current = widget.store.read(widget.book, widget.chapter);
-      _originalToken = current?.token;
-      if (current != null) {
-        await _prepare(current);
-      } else if (widget.legacyBook case final book?) {
-        _legacy = SubtitleStore(
-          '${App.dataPath}/comic-subtitles.db',
-        ).read(book, widget.chapter);
-      }
-    });
+    unawaited(_load());
   }
 
-  Future<void> _run(Future<void> Function() task) async {
+  Future<void> _load() => _run(() async {
+    final files = await _files;
+    if (!mounted || !widget.isCurrent()) return;
+    if (files.isNotEmpty) {
+      final directory = File(files.first.path).parent;
+      if (File('${directory.path}/book.acbf').existsSync()) {
+        _archiveDirectory = directory;
+      }
+    }
+    final current = await widget.store.readAsync(widget.book, widget.chapter);
+    if (!mounted || !widget.isCurrent()) return;
+    _originalToken = current?.token;
+    if (current != null) {
+      await _prepare(current);
+    } else if (widget.legacyBook case final book?) {
+      final legacy = await SubtitleStore(
+        '${File(widget.store.path).parent.path}/comic-subtitles.db',
+      ).readAsync(book, widget.chapter);
+      if (mounted && widget.isCurrent()) _legacy = legacy;
+    }
+  }, loading: true);
+
+  Future<void> _run(
+    Future<void> Function() task, {
+    bool loading = false,
+    bool exporting = false,
+  }) async {
     setState(() {
       _busy = true;
       _error = null;
+      _operationError = null;
+      _retryLoad = false;
     });
     try {
       await task();
     } catch (error) {
-      if (mounted) setState(() => _error = error.toString());
+      if (mounted) {
+        setState(() {
+          if (exporting) {
+            _operationError = subtitleErrorText(error);
+          } else {
+            _error = subtitleErrorText(error);
+          }
+          _retryLoad = loading && error is SqliteException;
+        });
+      }
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -148,7 +180,8 @@ class _SubtitleMountDialogState extends State<SubtitleMountDialog> {
   Future<void> _export() => _run(() async {
     final revision = _revision!;
     final bindings = _bindings;
-    final libraryCoverPath = widget.libraryCoverPath;
+    final libraryCoverPath = await widget.libraryCoverPath?.call();
+    if (!mounted || !widget.isCurrent()) return;
     final chapter = await _files;
     if (chapter.length != widget.images.length) {
       throw const FormatException('An original chapter image is missing');
@@ -178,7 +211,7 @@ class _SubtitleMountDialogState extends State<SubtitleMountDialog> {
         },
       ),
     );
-  });
+  }, exporting: true);
 
   Future<void> _choose(SubtitleBinding binding) async {
     final file = await showDialog<SubtitleFile>(
@@ -229,11 +262,17 @@ class _SubtitleMountDialogState extends State<SubtitleMountDialog> {
     });
   }
 
-  void _apply({bool detach = false}) {
+  Future<void> _apply({bool detach = false}) async {
+    final route = ModalRoute.of<bool>(context);
+    if (_busy || route == null || !route.isCurrent) return;
     if (!widget.isCurrent()) {
       Navigator.pop(context);
       return;
     }
+    setState(() {
+      _busy = _saving = true;
+      _operationError = null;
+    });
     try {
       final draft = _revision;
       final choices = <String, SubtitleChoice>{...?draft?.choices};
@@ -245,28 +284,45 @@ class _SubtitleMountDialogState extends State<SubtitleMountDialog> {
           );
         }
       }
-      widget.store.replace(
-        widget.book,
-        widget.chapter,
-        _originalToken,
-        detach
-            ? null
-            : SubtitleRevision(
-                draft!.acbf,
-                draft.manifest,
-                choices,
-                null,
-                _fingerprints,
-              ),
-      );
-      Navigator.pop(context, true);
+      final saved = await LocalComicStorageGuard.instance.runImport(() async {
+        if (!mounted || !widget.isCurrent()) return false;
+        await widget.store.replaceAsync(
+          widget.book,
+          widget.chapter,
+          _originalToken,
+          detach
+              ? null
+              : SubtitleRevision(
+                  draft!.acbf,
+                  draft.manifest,
+                  choices,
+                  null,
+                  _fingerprints,
+                ),
+        );
+        return true;
+      });
+      if (!mounted || !route.isActive) return;
+      if (route.isCurrent) {
+        Navigator.pop(context, saved);
+      } else {
+        route.navigator?.removeRoute(route, saved);
+      }
     } catch (error) {
-      setState(() => _error = error.toString());
+      if (mounted) {
+        setState(() {
+          _busy = _saving = false;
+          _operationError = subtitleErrorText(error);
+        });
+      }
     }
   }
 
   @override
-  Widget build(BuildContext context) => SubtitlePanelDialog(
+  Widget build(BuildContext context) =>
+      PopScope<bool>(canPop: !_saving, child: _panel(context));
+
+  Widget _panel(BuildContext context) => SubtitlePanelDialog(
     controls: [
       Wrap(
         children: [
@@ -308,10 +364,16 @@ class _SubtitleMountDialogState extends State<SubtitleMountDialog> {
         ],
       ),
       if (_busy) const LinearProgressIndicator(),
-      if (_error != null)
+      if (_operationError ?? _error case final message?)
         Text(
-          _error!,
+          message,
           style: TextStyle(color: Theme.of(context).colorScheme.error),
+        ),
+      if (_retryLoad)
+        TextButton.icon(
+          onPressed: _load,
+          icon: const Icon(Icons.refresh),
+          label: Text('Retry loading subtitles'.tl),
         ),
     ],
     itemCount: _bindings.length,
@@ -337,7 +399,7 @@ class _SubtitleMountDialogState extends State<SubtitleMountDialog> {
           child: Text('Detach subtitles'.tl),
         ),
       TextButton(
-        onPressed: () => Navigator.pop(context),
+        onPressed: _saving ? null : () => Navigator.pop(context),
         child: Text('Cancel'.tl),
       ),
       FilledButton(

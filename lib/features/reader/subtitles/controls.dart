@@ -4,6 +4,7 @@ import 'dart:isolate';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/foundation.dart' show mapEquals;
+import 'package:sqlite3/sqlite3.dart' show SqliteException;
 import 'package:venera_next/components/tv_navigation.dart';
 import 'package:venera_next/features/local_comics/local.dart';
 import 'package:venera_next/foundation/app.dart';
@@ -24,26 +25,51 @@ Future<ChapterSubtitleIndex> loadReadingSubtitles(
   String chapter,
   String owner,
 ) async {
-  final revision = await Isolate.run(() => store.read(owner, chapter));
-  if (revision == null) return ChapterSubtitleIndex(chapter, []);
-  final files = await LocalManager().getImages(book, ComicType.local, chapter);
+  final library = LocalManager.current;
+  bool current() =>
+      library != null &&
+      identical(LocalManager.current, library) &&
+      store.path == '${App.dataPath}/local.db';
+  final revision = await store.readAsync(owner, chapter);
+  if (revision == null || !current()) return ChapterSubtitleIndex(chapter, []);
+  final comic = await library!.subtitleBook(book, owner);
+  if (comic == null || !current()) return ChapterSubtitleIndex(chapter, []);
+  final files = await library.imagesForComic(comic, chapter);
   final scan = await scanSubtitleChapter(
     files,
     previous: revision.fingerprints,
   );
-  if (LocalManager().subtitleOwner(book)?.key != owner) {
-    return ChapterSubtitleIndex(chapter, []);
-  }
-  return Isolate.run(() {
-    if (!mapEquals(revision.fingerprints, scan.fingerprints)) {
-      store.cacheScan(owner, chapter, revision.token!, scan.fingerprints);
-    }
-    return ChapterSubtitleIndex(
-      chapter,
-      bindSubtitlePages(revision.parse(), scan.files, revision.choices),
-    );
-  });
+  if (!current()) return ChapterSubtitleIndex(chapter, []);
+  library.requireStorageAccess();
+  final index = await _indexChapter(
+    store,
+    book,
+    chapter,
+    owner,
+    revision,
+    scan,
+  );
+  return current() ? index : ChapterSubtitleIndex(chapter, []);
 }
+
+Future<ChapterSubtitleIndex> _indexChapter(
+  SubtitleStore store,
+  String book,
+  String chapter,
+  String owner,
+  SubtitleRevision revision,
+  SubtitleScan scan,
+) => Isolate.run(() {
+  final document = revision.parse();
+  if (!store.ownsBook(book, owner)) return ChapterSubtitleIndex(chapter, []);
+  if (!mapEquals(revision.fingerprints, scan.fingerprints)) {
+    store.cacheScan(owner, chapter, revision.token!, scan.fingerprints);
+  }
+  return ChapterSubtitleIndex(
+    chapter,
+    bindSubtitlePages(document, scan.files, revision.choices),
+  );
+});
 
 class ReaderSubtitleControls extends StatelessWidget {
   const ReaderSubtitleControls({
@@ -66,7 +92,10 @@ class ReaderSubtitleControls extends StatelessWidget {
   );
 
   Future<void> _open(BuildContext context) async {
+    final library = LocalManager.current;
+    if (library == null) return;
     final book = reader.cid, chapter = reader.eid, path = App.dataPath;
+    final chapters = reader.widget.chapters, name = reader.widget.name;
     final messenger = ScaffoldMessenger.maybeOf(context);
     final images = List<String>.of(reader.images ?? const []);
     final (start, end) =
@@ -76,13 +105,15 @@ class ReaderSubtitleControls extends StatelessWidget {
         for (var index = start; index < end; index++)
           if (images[index].startsWith('file://')) images[index].substring(7),
     ];
+    var navigation = display.startNavigation();
     bool current() =>
+        display.acceptsNavigation(navigation) &&
         reader.mounted &&
         reader.type == ComicType.local &&
         reader.cid == book &&
-        LocalManager().subtitleOwner(book)?.key == owner.key &&
+        identical(LocalManager.current, library) &&
+        !library.requiresStorageRecovery &&
         App.dataPath == path;
-    display.startNavigation();
     final release = reader.acquireAutomaticReadingPause();
     try {
       final hit = await showDialog<SubtitleHit>(
@@ -91,31 +122,47 @@ class ReaderSubtitleControls extends StatelessWidget {
           display: display,
           currentChapter: chapter,
           pageFiles: pageFiles,
-          chapters: store.chapters(owner.key),
-          title: (id) => reader.widget.chapters?[id] ?? reader.widget.name,
+          searchChapters: () => (chapters?.length ?? 1) <= 1
+              ? Future.value([chapter])
+              : store.chaptersAsync(owner.key),
+          title: (id) => chapters?[id] ?? name,
           mount: (panelContext) async {
+            bool sameChapter() => current() && reader.eid == chapter;
+            if (!sameChapter()) return false;
             final saved = await showDialog<bool>(
               context: panelContext,
               builder: (_) => SubtitleMountDialog(
                 store: store,
                 book: owner.key,
                 legacyBook: owner.legacy ? book : null,
-                libraryCoverPath: LocalManager()
-                    .find(book, ComicType.local)
-                    ?.coverFile
-                    .path,
+                libraryCoverPath: () async {
+                  final comic = await library.subtitleBook(book, owner.key);
+                  if (!sameChapter() || comic == null) {
+                    throw StateError(
+                      'The original book is no longer in the library.',
+                    );
+                  }
+                  return comic.coverFile.path;
+                },
                 chapter: chapter,
                 images: images,
-                isCurrent: () => current() && reader.eid == chapter,
+                isCurrent: sameChapter,
               ),
             );
-            if (saved == true && current()) display.refresh();
-            return store.chapters(owner.key);
+            if (saved != true || !current()) return false;
+            display.refresh();
+            navigation = display.startNavigation();
+            return true;
           },
         ),
       );
       if (hit == null || !current()) return;
-      final navigation = display.startNavigation();
+      Future<bool> stillRegistered() async {
+        final registered = await store.ownsBookAsync(book, owner.key);
+        return registered && current();
+      }
+
+      if (!await stillRegistered() || reader.eid != chapter) return;
       final number =
           (reader.widget.chapters?.ids.toList() ?? ['0']).indexOf(hit.chapter) +
           1;
@@ -123,20 +170,21 @@ class ReaderSubtitleControls extends StatelessWidget {
       final shell = reader.scaffoldKey.currentState;
       if (shell?.isOpen == true) shell!.openOrClose();
       if (reader.eid != hit.chapter && !reader.toChapter(number)) return;
+      bool targetReady() =>
+          reader.eid == hit.chapter &&
+          !reader.controller.content.isLoading &&
+          reader.imageViewController != null &&
+          reader.images?.elementAtOrNull(hit.file.number - 1) ==
+              'file://${hit.file.path}';
       var reached = reader.eid == hit.chapter;
       final deadline = Stopwatch()..start();
-      while (current() &&
-          display.acceptsNavigation(navigation) &&
-          deadline.elapsed < const Duration(seconds: 10)) {
+      while (current() && deadline.elapsed < const Duration(seconds: 10)) {
         if (reader.eid != hit.chapter && (reached || reader.eid != chapter)) {
           return;
         }
         reached |= reader.eid == hit.chapter;
-        if (reader.eid == hit.chapter &&
-            !reader.controller.content.isLoading &&
-            reader.imageViewController != null &&
-            reader.images?.elementAtOrNull(hit.file.number - 1) ==
-                'file://${hit.file.path}') {
+        if (targetReady()) {
+          if (!await stillRegistered() || !targetReady()) return;
           reader.toPage(
             reader.pageLayout.pageForImage(hit.file.number),
             animated: false,
@@ -146,10 +194,14 @@ class ReaderSubtitleControls extends StatelessWidget {
         }
         await Future<void>.delayed(const Duration(milliseconds: 32));
       }
-      if (current() &&
-          display.acceptsNavigation(navigation) &&
-          messenger?.mounted == true) {
+      if (current() && messenger?.mounted == true) {
         messenger!.showSnackBar(SnackBar(content: Text('Page not found'.tl)));
+      }
+    } on SqliteException catch (error) {
+      if (current() && messenger?.mounted == true) {
+        messenger!.showSnackBar(
+          SnackBar(content: Text(subtitleErrorText(error))),
+        );
       }
     } finally {
       release();
@@ -160,18 +212,18 @@ class ReaderSubtitleControls extends StatelessWidget {
 class _SubtitlePanel extends StatefulWidget {
   const _SubtitlePanel({
     required this.display,
-    required this.chapters,
+    required this.searchChapters,
     required this.currentChapter,
     required this.pageFiles,
     required this.mount,
     required this.title,
   });
   final SubtitleDisplay display;
-  final List<String> chapters;
+  final Future<List<String>> Function() searchChapters;
   final String currentChapter;
   final List<String> pageFiles;
   final String Function(String) title;
-  final Future<List<String>> Function(BuildContext) mount;
+  final Future<bool> Function(BuildContext) mount;
   @override
   State<_SubtitlePanel> createState() => _SubtitlePanelState();
 }
@@ -179,7 +231,8 @@ class _SubtitlePanel extends StatefulWidget {
 class _SubtitlePanelState extends State<_SubtitlePanel> {
   final _firstResult = FocusNode(debugLabel: 'First subtitle result');
   String _query = '';
-  late List<String> _chapters = widget.chapters;
+  List<String> _chapters = const [];
+  bool _chapterListFailed = false;
   bool _loading = true;
   int _request = 0;
   @override
@@ -199,6 +252,24 @@ class _SubtitlePanelState extends State<_SubtitlePanel> {
 
   Future<void> _load() async {
     final request = ++_request;
+    // Opening the panel needs only the current chapter. The reader may still
+    // be writing its scan cache, so avoid a synchronous query in the builder.
+    _chapters = const [];
+    _chapterListFailed = false;
+    if (_query.trim().isNotEmpty) {
+      try {
+        final chapters = await widget.searchChapters();
+        if (!mounted || request != _request) return;
+        setState(() => _chapters = chapters);
+      } catch (_) {
+        if (!mounted || request != _request) return;
+        setState(() {
+          _chapterListFailed = true;
+          _loading = false;
+        });
+        return;
+      }
+    }
     for (final chapter in _scope) {
       if (!mounted || request != _request) return;
       await widget.display.ensure(chapter, retryFailed: true);
@@ -297,7 +368,7 @@ class _SubtitlePanelState extends State<_SubtitlePanel> {
             ),
           ),
           if (_loading) const LinearProgressIndicator(),
-          if (!_loading && _scope.any(display.failed))
+          if (!_loading && (_chapterListFailed || _scope.any(display.failed)))
             TextButton.icon(
               onPressed: () {
                 setState(() => _loading = true);
@@ -322,12 +393,9 @@ class _SubtitlePanelState extends State<_SubtitlePanel> {
         actions: [
           TextButton(
             onPressed: () async {
-              final chapters = await widget.mount(context);
-              if (mounted) {
-                setState(() {
-                  _chapters = chapters;
-                  _loading = true;
-                });
+              final saved = await widget.mount(context);
+              if (saved && mounted) {
+                setState(() => _loading = true);
                 await _load();
               }
             },
