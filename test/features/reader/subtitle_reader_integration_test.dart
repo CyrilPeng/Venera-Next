@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -8,6 +9,7 @@ import 'package:sqlite3/sqlite3.dart';
 import 'package:venera_next/features/local_comics/local_repository.dart';
 import 'package:venera_next/features/comic_source/models.dart';
 import 'package:venera_next/features/local_comics/local.dart';
+import 'package:venera_next/features/local_comics/local_storage_guard.dart';
 import 'package:venera_next/features/reader/comic_image.dart';
 import 'package:venera_next/features/reader/subtitles/document.dart';
 import 'package:venera_next/features/reader/subtitles/overlay.dart';
@@ -334,23 +336,37 @@ void main() {
         await pumpReaderUntil(tester, () => busy.evaluate().isNotEmpty);
         expect(saved().token, original.token);
         expect(tester.widget<FilledButton>(save).onPressed, isNotNull);
-        await tester.tap(save);
-        await tester.pump();
-        final overlay = showDialog<void>(
-          context: tester.element(save),
-          builder: (_) => const AlertDialog(title: Text('Another dialog')),
-        );
-        await tester.pump();
         writer.execute('ROLLBACK');
-        await pumpReaderUntil(
-          tester,
-          () =>
-              save.evaluate().isEmpty &&
-              find.byType(LinearProgressIndicator).evaluate().isEmpty,
+        await tester.pumpAndSettle();
+
+        // Gate the retry at the library boundary, not against a second SQLite
+        // timeout. The covering route must be active before the save completes.
+        final gate = Completer<void>();
+        final exclusive = LocalComicStorageGuard.instance.runExclusive(
+          () => gate.future,
         );
+        late final Future<void> overlay;
+        try {
+          await tester.tap(save);
+          await tester.pump();
+          expect(tester.widget<FilledButton>(save).onPressed, isNull);
+          overlay = showDialog<void>(
+            context: tester.element(save),
+            builder: (_) => const AlertDialog(title: Text('Another dialog')),
+          );
+          await tester.pump();
+        } finally {
+          gate.complete();
+          await exclusive;
+        }
+        await pumpReaderUntil(tester, () => save.evaluate().isEmpty);
         expect(find.text('Another dialog'), findsOneWidget);
         await tester.binding.handlePopRoute();
         await overlay;
+        await pumpReaderUntil(
+          tester,
+          () => find.byType(LinearProgressIndicator).evaluate().isEmpty,
+        );
         await tester.pumpAndSettle();
         expect(find.text('Manage subtitles'), findsOneWidget);
         expect(busy, findsNothing);
