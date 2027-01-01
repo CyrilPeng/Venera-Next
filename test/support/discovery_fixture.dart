@@ -24,7 +24,11 @@ class DiscoveryFixture {
   late Directory root;
   late LocalFavoritesManager favorites;
 
-  Future<void> prepare(WidgetTester tester, {int count = 32}) async {
+  Future<void> prepare(
+    WidgetTester tester, {
+    int count = 32,
+    String? firstKey,
+  }) async {
     root = Directory.systemTemp.createTempSync('venera-discovery-');
     final before = jsonDecode(jsonEncode(appdata.toJson()['settings'])) as Map;
     final implicit = Map<String, dynamic>.from(appdata.implicitData);
@@ -52,7 +56,7 @@ class DiscoveryFixture {
       final name = index == 0
           ? '公共画册'
           : '示例源 ${(index + 1).toString().padLeft(2, '0')}';
-      final key = 'preview-$index';
+      final key = index == 0 && firstKey != null ? firstKey : 'preview-$index';
       final titles = ['$name · 推荐', if (index == 0) '$name · 新上架'];
       final comics = [
         for (var comic = 0; comic < 12; comic++)

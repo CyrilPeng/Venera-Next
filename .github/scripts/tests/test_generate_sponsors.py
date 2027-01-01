@@ -11,6 +11,7 @@ from pathlib import Path
 from string import Formatter
 from urllib.error import HTTPError
 from urllib.parse import urljoin, urlsplit
+from xml.etree import ElementTree
 from unittest.mock import patch
 from zipfile import ZipFile
 
@@ -317,6 +318,36 @@ class GenerateSponsorsTest(unittest.TestCase):
                     self.assertEqual(Path(guide.path).name, name)
                     self.assertIn(f'<a id="{guide.fragment}">', readmes[name])
 
+    def test_readme_subtitle_links_lead_to_the_reader_sample_and_editor(self):
+        editor = "tool/comic_subtitles/README.md"
+        sample = "spec/comic-subtitles/fixtures/mountain-path-0.1.cbz"
+        self.assertIn("## English quick start", (sponsors.ROOT / editor).read_text(encoding="utf-8"))
+        self.assertTrue((sponsors.ROOT / sample).is_file())
+        for path in sponsors.README_LABELS:
+            with self.subTest(name=path.name):
+                text = path.read_text(encoding="utf-8")
+                english = path.name != "README.md"
+                guide = f"doc/user/comic_subtitles.{'en' if english else 'zh'}.md"
+                self.assertTrue((sponsors.ROOT / guide).is_file())
+                self.assertIn('<a id="comic-subtitles">', text)
+                self.assertIn("](#comic-subtitles)", text)
+                self.assertIn(f"]({guide})", text)
+                self.assertIn(f"]({editor}{'#english-quick-start' if english else ''})", text)
+                self.assertIn(f"](https://raw.githubusercontent.com/CyrilPeng/Venera-Next/main/{sample})", text)
+
+    def test_subtitle_preview_matches_the_downloadable_page_and_dialogue(self):
+        files = sponsors.build_static_site_files()
+        with ZipFile(BytesIO(files["downloads/mountain-path.cbz"])) as archive:
+            page = ElementTree.fromstring(archive.read("book.acbf")).find("{*}body/{*}page")
+            self.assertEqual(files["assets/mountain-path.png"], archive.read(page.find("{*}image").get("href")))
+            lines = {layer.get("lang"): layer.findtext("{*}text-area/{*}p") for layer in page.findall("{*}text-layer")}
+        for lang in sponsors.LANGUAGES:
+            with self.subTest(lang=lang):
+                home = sponsors.render_home_html(lang)
+                for code in ("ja", "zh", "en"):
+                    control = home.split(f'name="subtitle" value="{code}"', 1)[1].split(">", 1)[0]
+                    self.assertIn(f'data-line="{html.escape(lines[code])}"', control)
+
     def test_new_feed_has_only_nicknames_and_display_attributes(self):
         records = [
             _acknowledgement("Earlier regular", "ordinary", "2024-01-01"),
@@ -432,6 +463,7 @@ class PrepareSponsorPagesTest(unittest.TestCase):
               for page in ("privacy", "code-signing")),
             "assets/icon.svg",
             "sampler.js", "trial-reader.js", "sampler.css", "downloads/spring-ticket.cbz",
+            "assets/mountain-path.png", "downloads/mountain-path.cbz",
             "assets/ticket-1.webp", "assets/ticket-2.webp", "assets/ticket-3.webp", "assets/ticket-4.webp",
             "assets/ticket-cover.webp", "assets/ticket-library.webp", "assets/ticket-phone.webp", "assets/ticket-tablet.webp",
             "assets/demo-1.webp", "assets/demo-2.webp", "assets/demo-3.webp", "assets/demo-4.webp",

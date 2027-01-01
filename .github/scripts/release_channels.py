@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import os
 import re
@@ -32,6 +33,15 @@ def version_key(tag: str) -> tuple[int, ...]:
     )
 
 
+def notes_digest(release: dict) -> str:
+    body = release.get("body", "")
+    if body is None:
+        body = ""
+    if not isinstance(body, str):
+        raise ValueError("Invalid release notes")
+    return hashlib.sha256(body.replace("\r\n", "\n").encode("utf-8")).hexdigest()
+
+
 def release_metadata(release: dict, tag: str) -> dict:
     version_key(tag)
     stable = "-" not in tag
@@ -47,6 +57,7 @@ def release_metadata(release: dict, tag: str) -> dict:
         "tag": tag,
         "version": tag[1:],
         "stable": str(stable).lower(),
+        "notes_sha256": notes_digest(release),
         "release_date": published.strftime("%Y-%m-%d"),
         "release_url": f"https://github.com/{REPOSITORY}/releases/tag/{tag}",
     }
@@ -74,7 +85,7 @@ def verify_installer(release: dict, installer: Path) -> None:
         raise ValueError("Windows installer does not match the published asset and SHA-256")
 
 
-def verify_site_index(index: dict, tag: str) -> str:
+def verify_site_index(index: dict, tag: str, notes_sha256: str | None = None) -> str:
     target = version_key(tag)
     if not isinstance(index, dict) or not isinstance(index.get("latest"), dict):
         raise ValueError("Expected a website update index")
@@ -89,11 +100,19 @@ def verify_site_index(index: dict, tag: str) -> str:
     newest = version_key(latest_tag)
     if "-" in latest_tag:
         raise ValueError("The website's latest version must be a stable release")
-    if newest >= target:
-        return latest_tag
     releases = index.get("releases", [])
     if not isinstance(releases, list) or any(not isinstance(item, dict) for item in releases):
         raise ValueError("Expected the website's releases list")
+    if notes_sha256 is not None:
+        # Both the stable and prerelease paths can include this version. A
+        # repaired older release may have aged out of the recent list.
+        if latest_tag == tag and not any(entry.get("tag_name") == tag for entry in releases):
+            raise ValueError(f"The website's releases list does not include {tag}")
+        for entry in [latest, *releases]:
+            if entry.get("tag_name") == tag and notes_digest(entry) != notes_sha256:
+                raise ValueError(f"The website still has different release notes for {tag}")
+    if newest >= target:
+        return latest_tag
     if any(
         item.get("tag_name") == tag and item.get("draft") is False
         and item.get("prerelease") is ("-" in tag)
@@ -103,7 +122,9 @@ def verify_site_index(index: dict, tag: str) -> str:
     raise ValueError(f"The website update index has not included {tag}")
 
 
-def verify_website(tag: str) -> str:
+def verify_website(tag: str, notes_sha256: str) -> str:
+    if not re.fullmatch(r"[0-9a-f]{64}", notes_sha256):
+        raise ValueError("Missing the GitHub release notes digest")
     for attempt in range(6):
         request = Request(
             f"{SITE_URL}update-releases.json?release={tag}&check={time.time_ns()}",
@@ -111,7 +132,7 @@ def verify_website(tag: str) -> str:
         )
         try:
             with urlopen(request, timeout=15) as response:
-                return verify_site_index(json.load(response), tag)
+                return verify_site_index(json.load(response), tag, notes_sha256)
         except (OSError, ValueError):
             if attempt == 5:
                 raise
@@ -235,7 +256,8 @@ def main() -> None:
         website_version = ""
         if results.get("website", {}).get("result") == "success":
             try:
-                website_version = verify_website(args.tag)
+                metadata = results.get("metadata", {}).get("outputs", {})
+                website_version = verify_website(args.tag, metadata.get("notes_sha256", ""))
             except (OSError, ValueError) as error:
                 print(f"::error::Website channel verification failed: {error}")
         result = channel_report(args.tag, results, website_version=website_version)

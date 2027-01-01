@@ -64,6 +64,11 @@ class ReaderImageFavoriteController {
   int _revision = 0;
   bool _disposed = false;
   ReaderImageFavoriteStatus _status = ReaderImageFavoriteStatus.unavailable;
+  Timer? _placeholderTimer;
+  ReaderImageFavoriteStatus? _placeholder;
+  // Visual continuity only. Semantics and interaction always use live status.
+  ReaderImageFavoriteStatus? get loadingPlaceholder =>
+      _status == ReaderImageFavoriteStatus.loading ? _placeholder : null;
   Object? _error;
   StackTrace? _errorStack;
   ReaderImageFavoriteStatus get status => _status;
@@ -99,6 +104,8 @@ class ReaderImageFavoriteController {
     _query = null;
     _revision++;
     _readTask?.cancel();
+    _placeholderTimer?.cancel();
+    _placeholder = null;
     _status = ReaderImageFavoriteStatus.unavailable;
     onChanged();
   }
@@ -109,6 +116,10 @@ class ReaderImageFavoriteController {
 
   void _startRead({required bool notify}) {
     final revision = ++_revision;
+    _placeholderTimer?.cancel();
+    if (_status != ReaderImageFavoriteStatus.loading) {
+      _placeholder = canCollect ? _status : null;
+    }
     _readTask?.cancel();
     _readTask = null;
     _error = null;
@@ -121,6 +132,17 @@ class ReaderImageFavoriteController {
     if (task != null) {
       _readTask = task;
       _tasks.add(task);
+      if (_placeholder != null) {
+        _placeholderTimer = Timer(const Duration(milliseconds: 180), () {
+          if (_disposed ||
+              revision != _revision ||
+              !identical(_readTask, task)) {
+            return;
+          }
+          _placeholder = null;
+          onChanged();
+        });
+      }
       unawaited(_read(query!, task, revision));
     }
     if (notify) onChanged();
@@ -154,7 +176,10 @@ class ReaderImageFavoriteController {
       // A failed status read is recoverable UI state, not a failed write.
     } finally {
       final notify = current();
-      if (identical(_readTask, task)) _readTask = null;
+      if (identical(_readTask, task)) {
+        _placeholderTimer?.cancel();
+        _readTask = null;
+      }
       _tasks.remove(task);
       task.finish();
       if (notify) onChanged();
@@ -165,7 +190,11 @@ class ReaderImageFavoriteController {
     ReaderImageFavoriteRequest? request,
     Future<int?> Function() select,
   ) async {
-    if (_disposed || !canCollect || request == null || !request.isCurrent()) {
+    if (_disposed ||
+        !canCollect ||
+        _query?.isCurrent() != true ||
+        request == null ||
+        !request.isCurrent()) {
       return;
     }
     final task = work.start(cancelSelection: cancelSelection);
@@ -215,6 +244,7 @@ class ReaderImageFavoriteController {
 
   Future<void> dispose() {
     _disposed = true;
+    _placeholderTimer?.cancel();
     _revision++;
     _removeResume();
     final tasks = _tasks.toList();

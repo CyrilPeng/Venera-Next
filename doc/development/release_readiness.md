@@ -13,21 +13,42 @@
 
 1. 完成改动与 CHANGELOG，核对干净、已提交的来源。应用版本、构建号、`release.json`、安装器及根锁保持一致。
    发布分支先演练并完成修正，按内容整理提交后合入主分支；最终标签重新执行同一套门禁与正式构建。已公开标签、来源和附件保持原样。
-   Release 正文将该标签的版本摘要与 Windows 代码签名政策链接分节，应用只读取版本摘要。鸿蒙安装指南从 README 和安装文档进入；应用按安装包类型单独提示签名与覆盖安装要求。修订已公开说明时，只允许删除旧工具为该标签生成的完整双语指南尾注，其余正文继续与原标签一致。旧标签的恢复使用 `main` 上的原包恢复工具兼容这项修订，原标签内的旧脚本保留原校验行为。
+   Release 正文将版本摘要与 Windows 代码签名政策链接分节。鸿蒙安装指南从 README 和安装文档进入，应用按安装包类型单独提示签名与覆盖安装要求。使用 `main` 上的工具复核旧标签时，只接受原文或已登记的精确修订：去除旧工具生成的该标签完整双语安装尾注；`v1.22.0` 另允许调整原有两行寄语的位置与格式、改正字幕设置路径。其他正文和附件仍以原始构建为准。
 2. 在发布前运行版本、结构、架构、依赖与测试清单检查。普通平台使用根 Flutter／Dart／Rust 锁，鸿蒙使用固定独立 SDK 和受控覆盖层。
    正式版打标签前用 `python .github/scripts/validate_release.py --tag vX.Y.Z` 核对发布信息。脚本会指出 `doc/api/` 中英文漫画源及 JS 文档里残留的「待发布」或 commit 测试包提示。已发布的能力改写为使用说明，尚未合入的能力保留在开发分支。分支构建和候选版不限制此类提示。
 3. 标签必须与发布配置精确匹配。分支手动构建只生成验证产物；新版本从其标签重新构建，验收报告绑定准确源码与实际包。
 4. **Windows 稳定版**：按 [SignPath 配置](../distribution/windows.zh.md#signpath) 核对正式证书指纹、CI 令牌和手动审批人。先用分支构建完成测试签名。正式证书未签发或未配置时，不推送稳定版标签；标签构建按顺序审批主程序和安装器。只复用已验证的原包恢复发布，不重新签名。
-   仅 `v1.21.0` 在正式证书签发前沿用未签名 Windows 包。该标签不提交签名请求。分支演练与正式构建都核对主程序及安装器未签名，并从 v1.20.2 覆盖安装。其他稳定标签仍要求正式签名。
+   仅 `v1.22.0` 在正式证书签发前沿用未签名 Windows 包。该标签不提交签名请求。分支演练与正式构建都核对主程序及安装器未签名，并从已校验 SHA-256 的 v1.21.0 覆盖安装。其他稳定标签仍要求正式签名。
 
 ```text
 python .github/scripts/release_version.py --check
 python .github/scripts/validate_release.py --build-only
+python .github/scripts/release_preview.py --output build/release-preview.md
 python .github/scripts/check_structure_imports.py
 python .github/scripts/check_architecture_dependencies.py
 dart tool/check_git_dependencies.dart
 python .github/scripts/test_suites.py --strict-imports
 ```
+
+## 更新说明与可选寄语
+
+在 `CHANGELOG.md` 的版本标题下直接写分类摘要即可。如需寄语，按下例放在该版本的开头，标记后紧跟一或两行纯文本标题，每行最多 160 个字符，与正文之间留一空行。不要在工作流或 Release 编辑器里另写一份。
+
+```markdown
+## vX.Y.Z
+
+<!-- VeneraNext: release greeting -->
+# 新年快乐！
+# Happy New Year!
+
+### 改进
+
+- 更新说明支持显示版本寄语。
+```
+
+GitHub 首屏显示寄语，生成器把版本定位行保留在注释里。旧客户端展开「更新内容」后可见，支持寄语的客户端直接显示并在随包日志中保留。AltStore 只取正式版的寄语和摘要，去掉专供 GitHub 的标记及 Windows 说明。没有寄语时保持普通版本标题和折叠正文。
+
+在已运行 `flutter pub get --enforce-lockfile` 的仓库根目录生成预览，或打开「代码分析 → analyze」的任务摘要。预览使用 `release.json` 指定的版本，调用应用实际解析代码比对更新弹窗、安装后日志与原文，分别列出 GitHub、AltStore 和未发布草稿。文档清单按上一个正式版以来的改动提示需核对的入口；使用方式没变无需改写。五份 README 的字幕入口、工具与指南链接、官网各语言页面和样章由自动检查覆盖。
 
 ## 完整 CI 与资产核验
 
@@ -51,7 +72,7 @@ python .github/scripts/test_suites.py --strict-imports
 
 | 渠道 | 同步内容 | 收尾核对 |
 | --- | --- | --- |
-| 官网 | 复用现有主页与赞助名单生成、Pages 部署流程，刷新 `update-releases.json` | 回读线上更新清单，确认包含目标版本或已有较新的正式版 |
+| 官网 | 复用现有主页与赞助名单生成、Pages 部署流程，刷新 `update-releases.json` | 回读线上清单，确认包含目标版本或已有较新的正式版，并核对 `latest` 和 `releases` 中目标版本的正文与 GitHub 一致 |
 | AltStore | 读取目标正式版的 IPA 信息，更新源文件并创建或复用 PR | 报告源文件或 PR 链接，旧版补跑保留较新的源版本 |
 | WinGet | 下载公开的 Windows 安装器，核对大小及官方 SHA-256，生成用户和全机两种安装范围的清单 | 创建或复用已有版本 PR，已合并的版本沿用上游目录 |
 
@@ -66,6 +87,8 @@ gh workflow run release_channels.yml --ref main -f "tag=$tag"
 
 正在执行的同标签同步会被复用。AltStore 使用 `ALTSTORE_PR_TOKEN`，未配置时沿用 `WINGET_PKGS_TOKEN`。WinGet 使用 `WINGET_PKGS_TOKEN`。执行动作需要 `actions: write`，具体生成及提交任务使用各自权限。渠道报告保留 30 天。
 
+人工编辑公开说明时，`refresh_release_pages.yml` 仅通知 `main` 重新生成 Pages，不在标签上访问名单或部署。正常发布仍显式调用渠道同步，不依赖工作流令牌产生的事件。旧标签未触发新版流程或仅需补刷官网时，使用 `gh workflow run sponsors.yml --ref main -f dry_run=false`；检查线上 `update-releases.json` 与 GitHub 正文是否一致。已安装的客户端使用随包日志，不会因改写线上正文而变化。
+
 ## 设备报告与稳定渠道
 
 当前按 `bundled` 和 `harmonyos` 渠道统一随版发布，真机报告采用 `runtime_acceptance: optional`；正式版和候选版都可在缺少报告时发布或恢复草稿。取消 Beta 分类后仍保留未签名及未完成真机验收标记，源码、版本、原生库和包体摘要核验继续强制执行。主动上传的失败或无效报告仍阻止通过。历史随版 `stable_required` 和 `required` 按原提交恢复，旧渠道和独立分发策略也继续保留。
@@ -75,6 +98,8 @@ gh workflow run release_channels.yml --ref main -f "tag=$tag"
 鸿蒙与其他平台从公开 Release 下载，应用内按稳定／预发布渠道检查匹配安装包。修复提供可安装包后，72 小时无新失败反馈按约定接受；证据不足、没有可验收修复或有明确失败的问题不能套用超时通过。通知只对应本次实际交付，已有充分反馈不重复索取。
 
 ## 证据保留与恢复
+
+单独修订说明无需恢复发布。正文校验接受已登记的修订，并不放宽原包恢复条件：`main` 相对标签的差异必须全部在 `resume_release.py` 允许的工具文件清单内，合入其他功能后不能直接恢复旧构建。
 
 长期保留来源／版本、CI run、资产摘要、签名／来源核验、设备报告和通知回执。本地安装包副本、下载 SDK、编译缓存和临时工程可在验收完成后清理，报告先另存；普通安装包及平台核验回执的 CI artifacts 保留 30 天，测试日志按各工作流的保留策略清理。
 

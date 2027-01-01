@@ -403,6 +403,46 @@ void main() {
   }
 
   testWidgets(
+    'an explicitly marked greeting stays visible when notes are collapsed',
+    (tester) async {
+      const message = 'Happy new year!';
+      final fixture = _Fixture(
+        notes:
+            '<!-- VeneraNext: release greeting\n## v2.0.0 -->\n'
+            '# 新年快乐！\n# Happy new year!\n\n### Added\n- Subtitle support\n'
+            '## Windows\nDo not display this footer',
+      );
+      try {
+        await tester.pumpWidget(fixture.host());
+        final shown = fixture.check();
+        await tester.pumpAndSettle();
+        expect(find.text('新年快乐！').hitTestable(), findsOneWidget);
+        expect(
+          tester.widget<Text>(find.text(message)).style?.fontStyle,
+          FontStyle.italic,
+        );
+        expect(find.text('Subtitle support'), findsNothing);
+        final toggle = find.byKey(
+          const ValueKey('application-update-notes-toggle'),
+        );
+        await tester.tap(toggle);
+        await tester.pumpAndSettle();
+        expect(find.text('Subtitle support'), findsOneWidget);
+        expect(find.text(message), findsOneWidget);
+        expect(find.textContaining('this footer'), findsNothing);
+        await tester.tap(toggle);
+        await tester.pumpAndSettle();
+        expect(find.text(message), findsOneWidget);
+        await tester.tap(find.text('Cancel'.tl));
+        await tester.pumpAndSettle();
+        await shown;
+      } finally {
+        await fixture.dispose(tester);
+      }
+    },
+  );
+
+  testWidgets(
     'download stays in the app and installation uses the verified package',
     (tester) async {
       final fixture = _Fixture();

@@ -2,12 +2,15 @@ import argparse
 import json
 import re
 import os
+import sys
 from datetime import datetime
 from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 from urllib.parse import urlsplit
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent / ".github" / "scripts"))
+from release_notes import altstore_description
 
 def is_project_release_url(url):
     parsed = urlsplit(url)
@@ -31,15 +34,6 @@ def clean_release_history(data):
         entry for entry in data.get("news", [])
         if is_project_release_url(entry.get("url", ""))
     ]
-
-def prepare_description(text):
-    text = re.sub('<[^<]+?>', '', text) # Remove HTML tags
-    text = re.sub(r'#{1,6}\s?', '', text) # Remove markdown header tags
-    text = re.sub(r'\*{2}', '', text) # Remove all occurrences of two consecutive asterisks
-    text = re.sub(r'(?<=\r|\n)-', '•', text) # Only replace - with • if it is preceded by \r or \n
-    text = re.sub(r'`', '"', text) # Replace ` with "
-    text = re.sub(r'\r\n\r\n', '\r \n', text) # Replace \r\n\r\n with \r \n (avoid incorrect display of the description regarding paragraphs)
-    return text
 
 def fetch_latest_release(repo_url, *, tag=None):
     if tag is not None and re.fullmatch(r"v\d+\.\d+\.\d+", tag) is None:
@@ -139,8 +133,7 @@ def update_json_file_release(json_file, latest_release, *, pending_source=None):
     date_obj = datetime.strptime(version_date, "%Y-%m-%dT%H:%M:%SZ")
     version_date = date_obj.strftime("%Y-%m-%d")
 
-    description = latest_release.get("body") or ""
-    description = prepare_description(description)
+    description = altstore_description(tag, latest_release.get("body") or "")
 
     assets = latest_release.get("assets", [])
     asset = find_ipa_asset(assets, version)

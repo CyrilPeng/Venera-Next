@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:isolate';
 import 'dart:typed_data';
 
 import 'package:sqlite3/sqlite3.dart';
@@ -7,6 +8,11 @@ import 'package:uuid/uuid.dart';
 
 import 'binding.dart';
 import 'document.dart';
+
+bool isSubtitleStoreBusy(Object error) =>
+    error is SqliteException &&
+    (error.resultCode == SqlError.SQLITE_BUSY ||
+        error.resultCode == SqlError.SQLITE_LOCKED);
 
 class SubtitleRevision {
   const SubtitleRevision(
@@ -29,13 +35,45 @@ class SubtitleStore {
   const SubtitleStore(this.path);
   final String path;
 
-  T _withDatabase<T>(T Function(Database) action, {bool readOnly = false}) {
+  // Only the path and query parameters cross isolates. Never capture a reader
+  // or pass the library's live SQLite connection to a worker.
+  Future<List<String>> chaptersAsync(String book) =>
+      Isolate.run(() => chapters(book));
+
+  Future<SubtitleRevision?> readAsync(String book, String chapter) =>
+      Isolate.run(() => read(book, chapter));
+
+  bool ownsBook(String id, String owner) => _withDatabase(
+    (db) => db.select(
+      'SELECT 1 FROM subtitle_owners WHERE book=? AND owner=?',
+      [id, owner],
+    ).isNotEmpty,
+    readOnly: true,
+  );
+
+  Future<bool> ownsBookAsync(String id, String owner) =>
+      Isolate.run(() => ownsBook(id, owner));
+
+  Future<void> replaceAsync(
+    String book,
+    String chapter,
+    String? expected,
+    SubtitleRevision? revision,
+  ) => Isolate.run(
+    () => replace(book, chapter, expected, revision, timeoutMs: 1000),
+  );
+
+  T _withDatabase<T>(
+    T Function(Database) action, {
+    bool readOnly = false,
+    int timeoutMs = 5000,
+  }) {
     final database = sqlite3.open(
       path,
       mode: readOnly ? OpenMode.readOnly : OpenMode.readWrite,
     );
     try {
-      database.execute('PRAGMA busy_timeout=5000');
+      database.execute('PRAGMA busy_timeout=$timeoutMs');
       return action(database);
     } finally {
       database.dispose();
@@ -109,20 +147,28 @@ class SubtitleStore {
     String token,
     Map<String, SubtitleFingerprint> fingerprints,
   ) {
-    _withDatabase(
-      (db) => db.execute(
-        'UPDATE subtitle_chapters SET fingerprints=? WHERE book=? AND chapter=? AND token=?',
-        [_encodeFingerprints(fingerprints), book, chapter, token],
-      ),
-    );
+    // A scan is reproducible. Never wait for a writer or discard readable
+    // subtitles just because another connection is using the library.
+    try {
+      _withDatabase(
+        (db) => db.execute(
+          'UPDATE subtitle_chapters SET fingerprints=? WHERE book=? AND chapter=? AND token=?',
+          [_encodeFingerprints(fingerprints), book, chapter, token],
+        ),
+        timeoutMs: 0,
+      );
+    } on SqliteException catch (error) {
+      if (!isSubtitleStoreBusy(error)) rethrow;
+    }
   }
 
   void replace(
     String book,
     String chapter,
     String? expected,
-    SubtitleRevision? revision,
-  ) {
+    SubtitleRevision? revision, {
+    int timeoutMs = 5000,
+  }) {
     final choices = jsonEncode({
       for (final entry
           in (revision?.choices ?? <String, SubtitleChoice>{}).entries)
@@ -167,6 +213,6 @@ class SubtitleStore {
         db.execute('ROLLBACK');
         rethrow;
       }
-    });
+    }, timeoutMs: timeoutMs);
   }
 }

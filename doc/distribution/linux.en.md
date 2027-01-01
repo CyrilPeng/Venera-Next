@@ -2,13 +2,11 @@
 
 [简体中文](linux.zh.md) · [README](../../README.en.md#linux)
 
-Choose an asset from the [latest stable release](https://github.com/CyrilPeng/Venera-Next/releases/latest) matching `uname -m`: `x86_64` corresponds to x64 / amd64; `aarch64` corresponds to ARM64 / arm64. The current stable release, [v1.18.1](https://github.com/CyrilPeng/Venera-Next/releases/tag/v1.18.1), includes DEB, RPM and AppImage packages for both architectures, plus an x86_64 Arch package. Development builds are available as artifacts of the **构建** (Build) Actions workflow.
+Choose an asset from the [latest stable release](https://github.com/CyrilPeng/Venera-Next/releases/latest) matching `uname -m`: `x86_64` corresponds to x64 / amd64; `aarch64` corresponds to ARM64 / arm64. Releases include DEB, RPM and AppImage packages for both architectures, plus an x86_64 Arch package. Development builds are available as artifacts of the **构建** (Build) Actions workflow.
 
 ## Installation
 
-DEB builds use `python3 debian/build.py x64` or `python3 debian/build.py arm64` and the system `dpkg-deb`, without installing `flutter_to_debian`. First run `flutter pub get --enforce-lockfile`. Add `--skip-build` to package an existing release bundle. Output is `build/linux/<arch>/release/debian/`. The script owns dependencies, desktop entries, and the existing `/usr/local/lib/venera-next` installation path; it does not modify repository templates. Quality checks build and extract DEBs with ELF fixtures for both architectures; these checks do not replace real platform compilation or runtime tests.
-
-Replace `xxx` with the version in the downloaded filename.
+Use the exact downloaded filename. In these examples, `xxx` stands for the version in a DEB, `version-build` for RPM and Arch, and `version+build` for AppImage. After verification in the app, open a DEB or RPM with your system installer. Save an Arch package or AppImage and upgrade manually.
 
 ```bash
 # Debian / Ubuntu
@@ -36,9 +34,9 @@ Use the `aarch64` asset for ARM64. No administrator permission is needed. Menu i
 
 Linux packages share a binary compiled on Ubuntu 22.04 with a glibc 2.35 baseline. DEB/RPM use the package manager to install system dependencies such as libstdc++, GTK 3 and WebKitGTK 4.1. RPM records system ELF symbol requirements automatically, and the package manager rejects installation when dependencies are missing.
 
-The current v1.18.1 stable AppImage includes Flutter, GTK 3, WebKitGTK 4.1, its helper processes, image loaders and runtime resources, so no separate GTK/WebKit installation is needed. It still requires host glibc 2.35 or newer and compatible OpenGL/EGL graphics drivers. Filenames are `VeneraNext-<version>-x86_64.AppImage` or `VeneraNext-<version>-aarch64.AppImage`, without `linux`. These bundled libraries and filename changes were introduced in v1.17.0-rc.2.
+The AppImage includes Flutter, GTK 3, WebKitGTK 4.1, its helper processes, image loaders and runtime resources, so no separate GTK/WebKit installation is needed. It still requires host glibc 2.35 or newer and compatible OpenGL/EGL graphics drivers.
 
-The already published **v1.17.0-rc.1 AppImage does not bundle GTK/WebKit** and uses filenames containing linux. That release still needs the following host packages; DEB/RPM continue to use system dependencies:
+DEB and RPM packages use system dependencies. To install GTK and WebKit manually:
 
 ```bash
 sudo apt install libgtk-3-0 libwebkit2gtk-4.1-0  # Ubuntu / Debian
@@ -48,6 +46,8 @@ sudo dnf install gtk3 webkit2gtk4.1             # Fedora
 RPM does not imply compatibility with every Red Hat family distribution. RHEL / Rocky / AlmaLinux 9 use glibc 2.34, below this baseline; AppImage cannot bypass this requirement either. Use a newer distribution with the required libraries, or compile on the target system.
 
 ## GitHub Actions and packaging
+
+DEB builds use `python3 debian/build.py x64` or `python3 debian/build.py arm64` and the system `dpkg-deb`, without installing `flutter_to_debian`. First run `flutter pub get --enforce-lockfile`. Add `--skip-build` to package an existing release bundle. Output is `build/linux/<arch>/release/debian/`. The script owns dependencies, desktop entries, and the existing `/usr/local/lib/venera-next` installation path; it does not modify repository templates. Quality checks build and extract DEBs with ELF fixtures for both architectures; these checks do not replace real platform compilation or runtime tests.
 
 The Linux x64 / ARM64 switches in **构建** build DEB, RPM and AppImage for the selected architecture; x64 also builds Arch packages. The release workflow collects these assets. The additional workflow artifacts are named `linux_extra_x64` and `linux_extra_arm64`.
 

@@ -31,6 +31,7 @@ English version: [testing.en.md](testing.en.md)
 ```bash
 flutter pub get --enforce-lockfile
 python .github/scripts/release_version.py --check
+python .github/scripts/release_preview.py --output build/release-preview.md
 python .github/scripts/check_structure_imports.py
 python .github/scripts/check_architecture_dependencies.py
 python .github/scripts/test_suites.py --strict-imports --output build/test-audit/inventory.json
@@ -41,6 +42,8 @@ git diff --check
 ```
 
 清单检查包含新增文件、过期路径、Windows 归属、测试间导入、外部入口、平台跳过和完整分片并集。新的普通测试会自动进入 default 的完整分片；进入 fast 需要先核实原生依赖、资源生命周期及实际成本。快速组的结果属于完整验证的一部分，提交的完整验证还需要其余适用入口。
+
+发布预览对照 GitHub、App 更新弹窗、安装后日志和 AltStore 的文字，按变化范围提醒复核文档。格式和渠道说明见[发布流程](release_readiness.md#更新说明与可选寄语)。
 
 定向诊断可以显式选择已归属的文件：
 

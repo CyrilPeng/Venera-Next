@@ -466,6 +466,7 @@ def render_policy_html(lang: str, slug: str) -> str:
     return Template(_read_text(SITE_SOURCE / "policy.template.html")).substitute(
         values,
         policy_title=values[key],
+        policy_date="2027-01-01" if slug == "privacy" else "2026-12-18",
         policy_intro=values[key + "_intro"],
         policy_body=Template(_read_text(SITE_SOURCE / f"{slug}.template.html")).substitute(values).strip(),
     )
@@ -477,6 +478,7 @@ def render_home_html(lang: str) -> str:
     values.update(
         readme="README.md" if chinese else f"README.{lang}.md",
         doc_lang="zh" if chinese else "en",
+        tool_anchor="" if chinese else "#english-quick-start",
         android_anchor="android-手机与平板" if chinese else "android-phones-and-tablets",
         manual_anchor="使用说明" if chinese else "usage-guide",
         webdav_anchor="webdav-在线漫画库" if chinese else "webdav-online-library",
@@ -667,6 +669,10 @@ def build_static_site_files() -> dict[str, bytes]:
             member.create_system = 0
             archive.writestr(member, content)
     files["downloads/spring-ticket.cbz"] = buffer.getvalue()
+    sample = (ROOT / "spec/comic-subtitles/fixtures/mountain-path-0.1.cbz").read_bytes()
+    files["downloads/mountain-path.cbz"] = sample
+    with ZipFile(BytesIO(sample)) as archive:
+        files["assets/mountain-path.png"] = archive.read("0001.png")
     return files
 
 

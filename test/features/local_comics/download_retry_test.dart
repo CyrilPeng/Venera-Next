@@ -11,6 +11,10 @@ import 'package:venera_next/network/cloudflare.dart';
 void main() {
   test('whole comic continuation is limited to typed remote failures', () {
     final request = RequestOptions(path: '/cover');
+    final responseBodyError = rhttp.RhttpUnknownException(
+      rhttp.HttpRequest(url: 'https://example.invalid/cover'),
+      'AnyhowException(error decoding response body)',
+    );
     for (final status in [401, 403, 404, 407, 408, 410, 429, 503]) {
       expect(
         downloadQueueFailure(
@@ -32,6 +36,7 @@ void main() {
       const HandshakeException('invalid certificate'),
       CloudflareException('https://example.org'),
       TimeoutException('remote'),
+      responseBodyError,
     ]) {
       expect(
         downloadQueueFailure(
@@ -52,9 +57,19 @@ void main() {
       OperationFailure.message('cancel', kind: FailureKind.cancelled),
       OperationFailure.message('unsupported', kind: FailureKind.unsupported),
       'Cloudflare',
+      rhttp.RhttpUnknownException(
+        rhttp.HttpRequest(url: 'https://example.invalid/cover'),
+        'AnyhowException(unrelated native failure)',
+      ),
     ]) {
       expect(downloadQueueFailure(error), isNull);
     }
+    expect(
+      downloadQueueFailure(
+        DioException(requestOptions: request, error: responseBodyError),
+      ),
+      DownloadQueueFailure.network,
+    );
   });
 
   test(
@@ -112,6 +127,24 @@ void main() {
       expect(
         canSkipUnavailableDownloadImage(const SocketException('offline')),
         isTrue,
+      );
+      expect(
+        canSkipUnavailableDownloadImage(
+          rhttp.RhttpUnknownException(
+            rhttp.HttpRequest(url: 'https://example.invalid/page'),
+            'AnyhowException(error decoding response body)',
+          ),
+        ),
+        isTrue,
+      );
+      expect(
+        canSkipUnavailableDownloadImage(
+          rhttp.RhttpUnknownException(
+            rhttp.HttpRequest(url: 'https://example.invalid/page'),
+            'AnyhowException(unrelated native failure)',
+          ),
+        ),
+        isFalse,
       );
       expect(
         canSkipUnavailableDownloadImage(

@@ -93,6 +93,10 @@ final _loginMarker = RegExp(
 
 bool _loginExpired(String message) => _loginMarker.hasMatch(message.trim());
 
+bool _isResponseBodyDecodeFailure(Object error) =>
+    error is RhttpUnknownException &&
+    error.message.toLowerCase().contains('error decoding response body');
+
 /// Only a terminal failure of a remote request may advance the whole queue.
 DownloadQueueFailure? downloadQueueFailure(Object? error, [int depth = 0]) {
   if (error == null || depth > 8) return null;
@@ -195,6 +199,10 @@ _Failure _classify(Object error, [int depth = 0]) {
   if (error is RhttpInterceptorException) {
     return _classify(error.error, depth + 1);
   }
+  // Rhttp reports a response-body stream interruption as an unknown exception.
+  // Match the native error kind only; other unknown exceptions may be local
+  // implementation failures and must not advance the queue.
+  if (_isResponseBodyDecodeFailure(error)) return _Failure.connection;
   if (error is RhttpException ||
       error is FileSystemException ||
       error is TlsException ||

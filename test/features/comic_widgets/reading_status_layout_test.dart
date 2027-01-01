@@ -30,6 +30,102 @@ void main() {
   });
   tearDown(configureComicWidgets);
 
+  for (final scale in [0.9, 1.0, 2.0]) {
+    testWidgets('inline cover badges share both edges at scale $scale', (
+      tester,
+    ) async {
+      final oldMode = appdata.settings['comicDisplayMode'];
+      appdata.settings['comicDisplayMode'] = 'brief';
+      addTearDown(() => appdata.settings['comicDisplayMode'] = oldMode);
+      configureComicWidgets(
+        tileStateResolver: (_) => const ComicTileState(
+          isFavorite: true,
+          hasNewUpdate: true,
+          historyPage: 23,
+          historyDescription: description,
+        ),
+        tileImageProviderResolver: (_) =>
+            const AssetImage('assets/app_icon.png'),
+      );
+      for (final (mode, width) in [
+        (ComicTileDisplayMode.detailed, 375.0),
+        (null, 160.0),
+        (ComicTileDisplayMode.gallery, 150.0),
+        if (scale <= 1) (ComicTileDisplayMode.gallery, 80.0),
+      ]) {
+        await tester.pumpWidget(
+          MaterialApp(
+            home: MediaQuery(
+              data: MediaQueryData(textScaler: TextScaler.linear(scale)),
+              child: Scaffold(
+                body: SizedBox(
+                  width: width,
+                  height: 210,
+                  child: ComicTile(comic: comic, displayMode: mode),
+                ),
+              ),
+            ),
+          ),
+        );
+        final cover = tester.getRect(find.byType(AnimatedImage));
+        final progress = tester.getRect(find.byTooltip(description));
+        final reason = 'mode=$mode width=$width scale=$scale';
+        expect(progress.top, closeTo(cover.top, 0.01), reason: reason);
+        for (final icon in [Icons.bookmark_rounded, Icons.update]) {
+          final background = find
+              .ancestor(
+                of: find.byIcon(icon),
+                matching: find.byType(ColoredBox),
+              )
+              .first;
+          final rect = tester.getRect(background);
+          expect(rect.top, closeTo(cover.top, 0.01), reason: reason);
+          expect(rect.bottom, closeTo(progress.bottom, 0.01), reason: reason);
+        }
+        expect(tester.takeException(), isNull);
+      }
+    });
+  }
+
+  testWidgets('large text gets the full cover width below the icons', (
+    tester,
+  ) async {
+    configureComicWidgets(
+      tileStateResolver: (_) => const ComicTileState(
+        isFavorite: true,
+        hasNewUpdate: true,
+        historyPage: 23,
+        historyDescription: description,
+      ),
+      tileImageProviderResolver: (_) => const AssetImage('assets/app_icon.png'),
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        home: MediaQuery(
+          data: const MediaQueryData(textScaler: TextScaler.linear(3.2)),
+          child: Scaffold(
+            body: SizedBox(
+              width: 375,
+              height: 152,
+              child: ComicTile(
+                comic: comic,
+                displayMode: ComicTileDisplayMode.detailed,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    final cover = tester.getRect(find.byType(AnimatedImage));
+    final progress = tester.getRect(find.byTooltip(description));
+    final update = tester.getRect(find.byIcon(Icons.update));
+    expect(progress.top, greaterThanOrEqualTo(update.bottom));
+    expect(progress.left, closeTo(cover.left, 0.01));
+    expect(progress.right, closeTo(cover.right, 0.01));
+    expect(progress.bottom, lessThanOrEqualTo(cover.bottom));
+    expect(tester.takeException(), isNull);
+  });
+
   for (final scenario in [
     (size: const Size(375, 667), scale: 1.0, dark: false),
     (size: const Size(375, 667), scale: 3.2, dark: true),

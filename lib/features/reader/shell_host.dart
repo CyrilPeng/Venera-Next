@@ -1,9 +1,12 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:venera_next/features/local_comics/local.dart';
 import 'package:venera_next/foundation/app.dart';
 import 'package:venera_next/foundation/app_profile.dart';
 import 'package:venera_next/foundation/appdata.dart';
 import 'package:venera_next/foundation/comic_type.dart';
+import 'package:venera_next/foundation/log.dart';
 import 'package:venera_next/foundation/reader_menu_lock.dart';
 import 'package:venera_next/foundation/reader_preferences.dart';
 import 'reader_page.dart';
@@ -12,6 +15,8 @@ import 'shell_data.dart';
 import 'subtitles/controls.dart';
 import 'subtitles/overlay.dart';
 import 'subtitles/store.dart';
+
+typedef _SubtitleBook = ({LocalManager library, String path, String id});
 
 /// Widget composition is the only shell layer that knows the reader State.
 /// Page reports rebuild the shell while retaining the content subtree.
@@ -27,8 +32,40 @@ class ReaderShellHost extends StatefulWidget {
 class _ReaderShellHostState extends State<ReaderShellHost> {
   ReaderState get reader => widget.reader;
   SubtitleDisplay? _subtitles;
-  (String, String)? _subtitleBook;
+  _SubtitleBook? _subtitleBook;
+  int _subtitleRequest = 0;
   ({String key, bool legacy})? _owner;
+
+  Future<void> _bindSubtitles(_SubtitleBook book) async {
+    final request = _subtitleRequest;
+    try {
+      final owner = await book.library.subtitleOwnerAsync(book.id);
+      if (!mounted ||
+          request != _subtitleRequest ||
+          owner == null ||
+          book.library != LocalManager.current ||
+          book.path != App.dataPath) {
+        return;
+      }
+      final store = SubtitleStore('${book.path}/local.db');
+      setState(() {
+        _owner = owner;
+        _subtitles = SubtitleDisplay(
+          (chapter) => loadReadingSubtitles(store, book.id, chapter, owner.key),
+        );
+      });
+    } catch (error, stack) {
+      if (!mounted || request != _subtitleRequest) return;
+      // Let the next menu change retry without interrupting reading.
+      _subtitleBook = null;
+      Log.error(
+        'Reader',
+        'Failed to load subtitle registration: $error',
+        stack,
+      );
+    }
+  }
+
   @override
   void dispose() {
     _subtitles?.dispose();
@@ -43,23 +80,17 @@ class _ReaderShellHostState extends State<ReaderShellHost> {
       final enabled =
           reader.type == ComicType.local &&
           reader.preferences.read(ReaderPreferences.externalSubtitles);
-      final book = enabled ? (App.dataPath, reader.cid) : null;
+      final library = LocalManager.current;
+      final book = enabled && library != null
+          ? (library: library, path: App.dataPath, id: reader.cid)
+          : null;
       if (book != _subtitleBook) {
+        _subtitleRequest++;
         _subtitles?.dispose();
+        _subtitles = null;
+        _owner = null;
         _subtitleBook = book;
-        final owner = _owner = book == null
-            ? null
-            : LocalManager().subtitleOwner(book.$2);
-        _subtitles = book == null || owner == null
-            ? null
-            : SubtitleDisplay(
-                (chapter) => loadReadingSubtitles(
-                  SubtitleStore('${book.$1}/local.db'),
-                  book.$2,
-                  chapter,
-                  owner.key,
-                ),
-              );
+        if (book != null) unawaited(_bindSubtitles(book));
       }
       return SubtitleScope(
         notifier: _subtitles,

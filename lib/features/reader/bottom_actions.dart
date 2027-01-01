@@ -23,6 +23,7 @@ class ReaderAutomaticReadingAction {
 List<Widget> buildReaderBottomActions(
   BuildContext context, {
   required ReaderImageFavoriteStatus imageFavoriteStatus,
+  ReaderImageFavoriteStatus? loadingPlaceholder,
   required VoidCallback? onCollect,
   VoidCallback? onRetryImageStatus,
   bool imageCollecting = false,
@@ -60,9 +61,13 @@ List<Widget> buildReaderBottomActions(
               },
         child: IconButton(
           constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+          disabledColor: loadingPlaceholder == null
+              ? null
+              : Theme.of(context).colorScheme.onSurfaceVariant,
           icon:
               imageCollecting ||
-                  imageFavoriteStatus == ReaderImageFavoriteStatus.loading
+                  (imageFavoriteStatus == ReaderImageFavoriteStatus.loading &&
+                      loadingPlaceholder == null)
               ? SizedBox.square(
                   dimension: 20,
                   child: CircularProgressIndicator(
@@ -70,7 +75,7 @@ List<Widget> buildReaderBottomActions(
                     value: MediaQuery.disableAnimationsOf(context) ? 0.5 : null,
                   ),
                 )
-              : Icon(switch (imageFavoriteStatus) {
+              : Icon(switch (loadingPlaceholder ?? imageFavoriteStatus) {
                   ReaderImageFavoriteStatus.collected => Icons.favorite,
                   ReaderImageFavoriteStatus.failed => Icons.error_outline,
                   ReaderImageFavoriteStatus.selectImage =>

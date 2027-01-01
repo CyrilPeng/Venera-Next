@@ -65,10 +65,10 @@ The app supports Venera-compatible JavaScript extensions, local reading, search,
 
 The interface supports Simplified Chinese, Traditional Chinese, English, German, Japanese and Korean. Choose a language in **Settings → App → Language**.
 
-**Quick links:** [Project homepage](https://cyrilpeng.github.io/Venera-Next/en/) · [Install](#download-and-installation) · [Usage](#usage-guide) · [Write a source](doc/api/comic_source.en.md) · [JavaScript API](doc/api/js.en.md) · [Changelog](CHANGELOG.md)
+**Quick links:** [Project homepage](https://cyrilpeng.github.io/Venera-Next/en/) · [Install](#download-and-installation) · [Usage](#usage-guide) · [Write a source](doc/api/comic_source.en.md) · [JavaScript API](doc/api/js.en.md) · [Changelog](CHANGELOG.md) · [Comic subtitles](#comic-subtitles)
 
 > [!IMPORTANT]
-> This repository maintains the reader and extension runtime. It does not provide, bundle, host, or recommend comic sources. Users must configure legal extensions themselves; content and availability depend on the corresponding extension and service.
+> This project maintains the reader, extension runtime and a separate subtitle editor. It does not provide, bundle, host or recommend comic sources. Configure legal extensions yourself; content and availability depend on each extension and service.
 
 <div align="center">
   <a href="https://github.com/CyrilPeng/Venera-Next">
@@ -115,6 +115,7 @@ A fresh install creates this folder automatically (named "追更" by default). T
 
 - **Read Later**: keep comics you plan to read in their own list, ready to find on Home.
 - **Local library**: import image folders, CBZ/ZIP/7Z/CB7, PDF, and image-based EPUB and read them right away, with chapter subfolders and natural sorting; local comics can also be exported as CBZ.
+- **[Local comic subtitles (experimental)](#comic-subtitles)** Read translations offline and search dialogue across chapters in either language.
 - **WebDAV: sync, backup, and NAS reading**: sync settings, favorites, and reading progress across devices, back up local comics, or read NAS image folders online. Each feature is configured separately.
 - **Reading statistics**: track the time you spend reading; History shows total time, comics read, and time rankings.
 - **Favorites gallery and search shortcuts**: switch favorites to a cover gallery, save frequent author/tag searches as shortcuts, and browse saved images per comic.
@@ -132,6 +133,8 @@ A fresh install creates this folder automatically (named "追更" by default). T
 
 <a id="download-and-installation"></a>
 ## 3. Download and installation
+
+**Already using VeneraNext?** Check for updates in the app to download a compatible package. After verification, confirm installation on Android or TV. The Windows installer opens after the app exits. For other formats, follow the prompts to open or save the package and complete the upgrade. If only **Open release page** is available, download the package there.
 
 <a id="android-phones-and-tablets"></a>
 ### 3.1 Android phones and tablets
@@ -189,7 +192,7 @@ Download the HAP package from Assets on the [latest stable release](https://gith
 |---|---|---|
 | `VeneraNext-xxx-harmonyos-arm64-unsigned.hap` | Unsigned ARM64 package | HarmonyOS phones and tablets meeting API 26 requirements |
 
-The same release includes `harmonyos-manifest.json` and `harmonyos-SHA256SUMS`. Verify them, then sign and sideload the HAP yourself. In-app update checks open a release containing the matching HAP. Keep your original signing key for upgrades. See the [HarmonyOS installation guide](doc/distribution/harmonyos-reader.en.md) for instructions and known platform limitations.
+Verify the HAP against `harmonyos-manifest.json` and `harmonyos-SHA256SUMS` on the same release. For upgrades, you can also download, verify and save the unsigned HAP in the app. Sign it with your existing key before installing. See the [HarmonyOS installation guide](doc/distribution/harmonyos-reader.en.md).
 
 <a id="linux"></a>
 ### 3.5 Linux
@@ -210,7 +213,7 @@ Linux packages are built on Ubuntu 22.04 and require glibc 2.35 or newer. The Ap
 <a id="ios"></a>
 ### 3.6 iOS
 
-Download the IPA from the [latest stable release](https://github.com/CyrilPeng/Venera-Next/releases/latest) and sideload it with AltStore.
+Download the IPA from the [latest stable release](https://github.com/CyrilPeng/Venera-Next/releases/latest) and sideload it with AltStore. You can also copy the [official AltStore source URL](https://raw.githubusercontent.com/CyrilPeng/Venera-Next/main/alt_store.json) and add it in AltStore.
 
 <a id="macos"></a>
 ### 3.7 macOS
@@ -238,7 +241,7 @@ Download `VeneraNext-xxx.dmg` from the [latest stable release](https://github.co
 | Gallery | L→R / R→L / T→B | Page-by-page reading with configurable multi-image layouts |
 | Continuous | L→R / R→L / T→B | Scrolling inside the current chapter with explicit boundaries |
 
-- **Preloading:** adjust the image preload count in Settings → Reading to prepare upcoming images and reduce waits. Loading more images also uses more data and memory.
+- **Preloading:** adjust the image preload count in Settings → Reading to prepare upcoming images and reduce waits. Loading more images also uses more data and memory. In the reader toolbar, open Settings to change preloading for the current source or turn off automatic retries. You can still retry manually or refresh.
 - **Resume:** progress stores the chapter and page, and Waterfall records the chapter you are actually reading. Ascending/descending on the details page only changes the list display.
 - **Separate reader settings:** enable device-specific or per-comic settings so you do not have to readjust them each time.
 - Lock the reader menu from its toolbar and tap the small lock to unlock. Hold and drag the lock to snap it to any edge; portrait and landscape positions are remembered separately, and its background fades when idle. Reader settings offer quick placement. Page turns, scrolling, and zoom remain available. See [reader menu lock](doc/user/reader_menu_lock.en.md). In vertical Continuous and Waterfall, set the left and right crop for each comic, or turn cropping off to restore the full page. See [side margins and cropping](doc/user/reader_width.en.md).
@@ -271,6 +274,7 @@ To select comics, use the toolbar on wide screens or the More menu on narrow scr
 - **Update tracking settings:** open Follow Updates from Home to choose which folder to track, or select Check Now to refresh manually.
 - **Read Later:** add or remove a title from comic details or the local-comic menu and open the full list from Home; opening a comic does not remove it.
 - **Reading statistics:** History shows total reading time, comics read, and time rankings; history can be cleaned by retention period.
+- **History gallery:** switch between a list and a cover gallery with its own column count. Select multiple comics to add them to a local favorites folder.
 - **Search shortcuts:** save frequent author/tag searches as shortcuts and reuse them from the search page.
 
 <a id="local-comics-and-offline-downloads"></a>
@@ -286,10 +290,21 @@ To select comics, use the toolbar on wide screens or the More menu on narrow scr
 
 CBZ export, scanning to recover downloads, chapter deletion, and storage migration are available. PDF/EPUB imports consume additional storage; text-only EPUB, directly drawn SVG pages, encrypted PDF, and MOBI/AZW/AZW3 are not supported. See [local import, CBZ, and WebDAV library rules](doc/user/import_comic.en.md) for folder examples, archive compatibility, and metadata templates.
 
+<a id="comic-subtitles"></a>
+#### Local comic subtitles (experimental)
+
+Enable **Settings → Reading → External comic subtitles (experimental)**. Open an imported comic, then choose **Chapter subtitles** in the toolbar to load ACBF subtitles. Show translations on the page or tap markers to read dialogue. Search covers chapters of this book for which you have loaded subtitles.
+
+To try *Mountain Path*, import the CBZ, select **Chapter subtitles → Manage subtitles → Load archived subtitles**, check the matches and save. Select English and search for “Mountain foot” or “山の下” to find the same line.
+
+[Download the three-page sample](https://raw.githubusercontent.com/CyrilPeng/Venera-Next/main/spec/comic-subtitles/fixtures/mountain-path-0.1.cbz) · [Load and export subtitles](doc/user/comic_subtitles.en.md) · [Windows subtitle editor](tool/comic_subtitles/README.md#english-quick-start)
+
+**Creating subtitles:** The separate Windows editor runs OCR and proofreading locally and can use a translation service you configure. It requires Python 3.11 with Tk and additional dependencies. Neither the installer nor the portable reader includes the editor. Reading existing subtitles needs no extra tools; the reader does not run OCR or translate pages.
+
 <a id="network-comic-extensions"></a>
 ### 5.6 Network comic extensions
 
-User-installed JavaScript extensions provide network content. Search, exploration, categories, accounts, favorites, and comment capabilities vary by extension.
+User-installed JavaScript extensions provide network content. Search, exploration, categories, accounts, favorites, and comment capabilities vary by extension. A source may mark a single image or GIF in a comment as a spoiler. The image loads only when you reveal it.
 
 Add a compatible script link or file in Comic Source management. To write an extension, start with [Developing comic sources](#developing-comic-sources).
 
@@ -388,7 +403,7 @@ Run `winget upgrade --id CyrilPeng.VeneraNext --exact`. Public-source availabili
 <a id="statement"></a>
 ## 10. Statement
 
-This repository maintains the VeneraNext comic reader itself. It **does not provide, bundle, host, or recommend any comic source and does not handle source-site content**.
+This project maintains VeneraNext, its extension runtime and a separate subtitle editor. It **does not provide, bundle, host or recommend comic sources or manage source-site content**.
 
 Network reading uses extensions compatible with the JavaScript API. Users are responsible for configuring legal extensions. Search results, chapter loading, image availability, and content copyright depend on the corresponding source site and extension implementation.
 
