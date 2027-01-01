@@ -16,6 +16,7 @@ import 'local_sort_type.dart';
 export 'local_sort_type.dart';
 export 'local_comic_model.dart';
 import 'dart:async';
+import 'dart:isolate';
 
 import 'package:flutter/foundation.dart';
 import 'package:venera_saf/venera_saf.dart';
@@ -407,6 +408,33 @@ class LocalManager with ChangeNotifier implements DownloadTaskStorage {
   ({String key, bool legacy})? subtitleOwner(String book) =>
       _repository.subtitleOwner(book);
 
+  Future<({String key, bool legacy})?> subtitleOwnerAsync(String book) =>
+      _subtitleLookup((repository) => repository.subtitleOwner(book));
+
+  Future<LocalComic?> subtitleBook(String id, String owner) =>
+      _subtitleLookup((repository) {
+        final book = repository.find(id, ComicType.local);
+        return repository.subtitleOwner(id)?.key == owner ? book : null;
+      });
+
+  /// A subtitle lookup can overlap a write to local.db. Keep both the
+  /// connection and any time spent waiting for SQLite off the UI isolate.
+  Future<T?> _subtitleLookup<T>(T? Function(LocalRepository) read) async {
+    requireStorageAccess();
+    final dataPath = App.dataPath;
+    final value = await Isolate.run(() {
+      final db = sqlite3.open('$dataPath/local.db', mode: OpenMode.readOnly);
+      try {
+        db.execute('PRAGMA busy_timeout=5000');
+        return read(LocalRepository(db));
+      } finally {
+        db.dispose();
+      }
+    });
+    requireStorageAccess();
+    return dataPath == App.dataPath ? value : null;
+  }
+
   Future<void> add(LocalComic comic, [String? id]) async {
     LocalComicStorageGuard.instance.write(() => _repository.add(comic, id));
     _rememberComic(comic, id: id);
@@ -547,11 +575,16 @@ class LocalManager with ChangeNotifier implements DownloadTaskStorage {
   }
 
   Future<List<String>> getImages(String id, ComicType type, Object ep) async {
+    final comic =
+        find(id, type) ?? (throw OperationFailure.message("Comic Not Found"));
+    return imagesForComic(comic, ep);
+  }
+
+  /// List files for an already resolved book without querying the library again.
+  Future<List<String>> imagesForComic(LocalComic comic, Object ep) async {
     if (ep is! String && ep is! int) {
       throw OperationFailure.message("Invalid ep");
     }
-    var comic =
-        find(id, type) ?? (throw OperationFailure.message("Comic Not Found"));
     var directory = Directory(comic.baseDir);
     var chapterId = '';
     if (comic.hasChapters) {
