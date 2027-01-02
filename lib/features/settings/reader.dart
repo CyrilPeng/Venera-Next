@@ -9,6 +9,7 @@ import 'package:venera_next/components/appbar.dart';
 import 'package:venera_next/components/code.dart';
 import 'package:venera_next/components/layout.dart';
 import 'package:venera_next/components/scroll.dart';
+import 'package:venera_next/features/ocr/ocr_lab.dart';
 import 'package:venera_next/features/reader/brightness.dart';
 import 'package:venera_next/features/settings/setting_components.dart';
 import 'package:venera_next/features/settings/reader_mode.dart';
@@ -925,6 +926,12 @@ class _ReaderSettingsState extends SettingsSaveState<ReaderSettings> {
               comicId: isEnabledSpecificSettings ? comicId : null,
               comicSource: isEnabledSpecificSettings ? sourceKey : null,
               useDeviceSettings: useDeviceSpecificSettings,
+            ).toSliver(),
+          if (App.isAndroid && !AppProfile.current.isTv && comicId == null)
+            ListTile(
+              title: Text('Comic OCR (experimental)'.tl),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: () => context.to(() => const OcrLab()),
             ).toSliver(),
           const ReaderImageSaveSetting().toSliver(),
         ],

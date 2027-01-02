@@ -98,6 +98,7 @@ android {
     buildTypes {
         release {
             minifyEnabled true
+            proguardFile "ppocr-rules.pro"
             shrinkResources true
             ndk {
                 abiFilters "armeabi-v7a", "arm64-v8a", "x86_64"
@@ -146,6 +147,8 @@ flutter {
 }
 
 dependencies {
+    // Match the pre-SME2 runtime used by VeneraX for ARM device compatibility.
+    mobileImplementation "com.microsoft.onnxruntime:onnxruntime-android:1.22.0"
     implementation "androidx.activity:activity-ktx:1.10.1"
     implementation 'androidx.documentfile:documentfile:1.0.1'
 }

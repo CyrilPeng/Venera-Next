@@ -1,0 +1,49 @@
+name: Android OCR 实验
+on:
+  push:
+    branches: [feat/reader-ai-translation]
+    paths:
+      - 'android/app/**'
+      - 'tool/ocr_probe/**'
+      - '.github/workflows/ocr_probe.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.14'
+      - name: 从相同的源码、模型与公开样章生成独立测试程序
+        run: |
+          dest=build/ocr_probe/src/main
+          samples="$dest/assets/samples"
+          mkdir -p "$dest/java" "$samples"
+          cp tool/ocr_probe/*.gradle build/ocr_probe/
+          cp tool/ocr_probe/AndroidManifest.xml "$dest/"
+          cp tool/ocr_probe/OcrProbe.kt "$dest/java/"
+          cp android/app/src/main/kotlin/com/github/cyrilpeng/veneranext/{OcrLine,OcrLayout,PpOcrPostProcess}.kt "$dest/java/"
+          cp android/app/src/mobile/kotlin/com/github/cyrilpeng/veneranext/{OcrRunner,PpOcr}.kt "$dest/java/"
+          unzip -j spec/comic-subtitles/fixtures/mountain-path-0.1.cbz '*.png' -d "$samples"
+          python3 -m pip install "$(grep '^Pillow==' tool/comic_subtitles/requirements.txt)"
+          python3 tool/comic_subtitles/ppocr.py small --model-dir "$samples"
+          gradle -p build/ocr_probe assembleDebug
+          sudo chmod a+rw /dev/kvm
+      - name: 实测横排、日文竖排与长图
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          arch: x86_64
+          disable-animations: true
+          script: |
+            adb install build/ocr_probe/build/outputs/apk/debug/*-debug.apk
+            adb shell am instrument -w com.github.cyrilpeng.veneranext.ocrprobe/com.github.cyrilpeng.veneranext.OcrProbe | tee build/ocr.log
+            python3 tool/ocr_probe/check.py build/ocr.log

@@ -1,0 +1,5 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application android:allowBackup="false" />
+    <instrumentation android:name="com.github.cyrilpeng.veneranext.OcrProbe"
+        android:targetPackage="com.github.cyrilpeng.veneranext.ocrprobe" />
+</manifest>

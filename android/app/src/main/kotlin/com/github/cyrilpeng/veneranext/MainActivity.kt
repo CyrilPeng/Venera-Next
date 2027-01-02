@@ -36,6 +36,7 @@ import java.util.concurrent.atomic.AtomicInteger
 class MainActivity : FlutterFragmentActivity() {
     private val volumeSubscriptions = VolumeKeySubscriptions()
     private var volumeChannel: MethodChannel? = null
+    private var ocrBridge: OcrBridge? = null
     private var downloadBridge: DownloadBridge? = null
     private var applicationUpdateBridge: ApplicationUpdateBridge? = null
 
@@ -108,6 +109,8 @@ class MainActivity : FlutterFragmentActivity() {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         GeneratedPluginRegistrant.registerWith(flutterEngine)
+        ocrBridge?.close()
+        ocrBridge = OcrBridge(flutterEngine.dartExecutor.binaryMessenger, noBackupFilesDir)
         applicationUpdateBridge?.close()
         applicationUpdateBridge = ApplicationUpdateBridge(this, flutterEngine.dartExecutor.binaryMessenger) { callback ->
             val settings = Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:$packageName"))
@@ -235,6 +238,8 @@ class MainActivity : FlutterFragmentActivity() {
         applicationUpdateBridge = null
         downloadBridge?.close()
         downloadBridge = null
+        ocrBridge?.close()
+        ocrBridge = null
         clearVolumeChannel()
         super.cleanUpFlutterEngine(flutterEngine)
     }
@@ -244,6 +249,8 @@ class MainActivity : FlutterFragmentActivity() {
         applicationUpdateBridge = null
         downloadBridge?.close()
         downloadBridge = null
+        ocrBridge?.close()
+        ocrBridge = null
         clearVolumeChannel()
         super.onDestroy()
     }

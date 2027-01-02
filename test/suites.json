@@ -455,6 +455,22 @@
           "main": "com.github.cyrilpeng.veneranext.Volume_key_subscriptions_testKt"
         },
         {
+          "test": "test/native/ppocr_postprocess_test.kt",
+          "sources": [
+            "android/app/src/main/kotlin/com/github/cyrilpeng/veneranext/OcrLine.kt",
+            "android/app/src/main/kotlin/com/github/cyrilpeng/veneranext/PpOcrPostProcess.kt"
+          ],
+          "main": "com.github.cyrilpeng.veneranext.Ppocr_postprocess_testKt"
+        },
+        {
+          "test": "test/native/ocr_layout_test.kt",
+          "sources": [
+            "android/app/src/main/kotlin/com/github/cyrilpeng/veneranext/OcrLine.kt",
+            "android/app/src/main/kotlin/com/github/cyrilpeng/veneranext/OcrLayout.kt"
+          ],
+          "main": "com.github.cyrilpeng.veneranext.Ocr_layout_testKt"
+        },
+        {
           "test": "test/native/application_update_package_checks_test.kt",
           "sources": [
             "android/app/src/main/kotlin/com/github/cyrilpeng/veneranext/ApplicationUpdatePackageChecks.kt"

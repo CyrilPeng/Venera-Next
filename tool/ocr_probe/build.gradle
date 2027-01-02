@@ -1,0 +1,22 @@
+plugins {
+    id 'com.android.application' version '8.12.3'
+    id 'org.jetbrains.kotlin.android' version '2.1.0'
+}
+repositories { google(); mavenCentral() }
+android {
+    namespace 'com.github.cyrilpeng.veneranext.ocrprobe'
+    compileSdk 36
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+    kotlinOptions { jvmTarget = "17" }
+    defaultConfig {
+        minSdk 24
+        targetSdk 34
+        ndk { abiFilters 'x86_64', 'arm64-v8a' }
+    }
+}
+// The probe must exercise the exact runtime chosen by the app.
+def runtime = (file('../../android/app/build.gradle').text =~ /com\.microsoft\.onnxruntime:onnxruntime-android:[0-9.]+/)[0]
+dependencies { implementation runtime }
