@@ -199,6 +199,10 @@
     ],
     [
       "settings",
+      "ocr"
+    ],
+    [
+      "settings",
       "reader"
     ],
     [
@@ -350,6 +354,8 @@
     "features/local_comics/local_repository.dart",
     "features/local_comics/local_storage_migration.dart",
     "features/local_comics/local_storage_relocation.dart",
+    "features/ocr/device_ocr.dart",
+    "features/ocr/ocr_models.dart",
     "features/reader/brightness_policy.dart",
     "features/reader/chapter_loader.dart",
     "features/reader/chapter_menu.dart",
@@ -635,6 +641,7 @@
     "features/local_comics/local_comics.dart",
     "features/local_comics/local_comics_page.dart",
     "features/local_comics/local_comics_summary.dart",
+    "features/ocr/ocr_lab.dart",
     "features/reader/border_crop_dialog.dart",
     "features/reader/bottom_actions.dart",
     "features/reader/brightness.dart",
@@ -927,6 +934,8 @@
     "features/local_comics/local_storage_guard.dart",
     "features/local_comics/local_storage_migration.dart",
     "features/local_comics/local_storage_relocation.dart",
+    "features/ocr/device_ocr.dart",
+    "features/ocr/ocr_models.dart",
     "features/reader/auto_reading.dart",
     "features/reader/brightness_policy.dart",
     "features/reader/chapter_image_loader.dart",

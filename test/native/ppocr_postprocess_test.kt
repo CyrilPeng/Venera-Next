@@ -21,6 +21,14 @@ fun main() {
     check(decode(0, 0, 3) == null)
     check(decode(1, 2, score = .32f) == null)
 
+    val pair = IntArray(48 * 96) { -1 }
+    for (y in 10..36) pair[y * 48 + 17] = 0
+    check(!hasGlyphGap(pair))
+    for (y in 58..86) pair[y * 48 + 23] = 0
+    check(hasGlyphGap(pair))
+    pair[48 * 48 + 20] = 0
+    check(!hasGlyphGap(pair))
+
     val dense = FloatBuffer.allocate(80 * 80)
     for (y in 0 until 80) for (x in 0 until 80) {
         if (x % 5 < 3 && y % 5 < 3) dense.put(y * 80 + x, 1f)

@@ -16,6 +16,22 @@ fun main() {
     check(group(left, right.copy(top = 49, bottom = 100)).size == 2)
     check(group(left, right.copy(left = 100, right = 120)).size == 2)
 
+    val mountain = OcrLine("山の", .91f, 97, 35, 133, 97)
+    val tail = OcrLine("下", .99f, 60, 44, 93, 80)
+    check(group(tail, mountain).single() == OcrLine("山の下", .91f, 60, 35, 133, 97))
+    check(group(tail.copy(text = "下へ"), mountain).size == 2)
+    check(group(tail.copy(text = "A"), mountain).size == 2)
+    check(group(tail.copy(top = 50, bottom = 86), mountain).size == 2)
+    check(group(tail.copy(left = 54, right = 87), mountain).size == 2)
+    check(group(tail.copy(left = 138, right = 171), mountain).size == 2)
+    check(group(tail, tail.copy(left = 23, right = 56)).size == 2)
+    check(group(tail, tail.copy(top = 43), mountain).size == 3)
+
+    val strip = OcrLayout.tiles(192, 4608)
+    check(strip.first().top == 0 && strip.last().bottom == 4608)
+    check(strip.all { it.sample == 1 && it.bottom - it.top <= 960 })
+    check(strip.zipWithNext().all { (a, b) -> b.top > a.top && a.bottom - b.top >= 160 })
+
     val tiles = OcrLayout.tiles(1024, 3500)
     val layout = OcrLayout()
     val complete = OcrLine("本文", .8f, 400, 1980, 440, 2130)

@@ -6,6 +6,8 @@ import kotlin.math.roundToInt
 private val OcrLine.width get() = right - left
 private val OcrLine.height get() = bottom - top
 private val OcrLine.vertical get() = height >= width * 1.5
+private val OcrLine.terminalGlyph get() = height >= width * .8 && height <= width * 1.3 &&
+    text.singleOrNull()?.let { it in 'ぁ'..'ヿ' || it in '㐀'..'鿿' } == true
 private val OcrLine.centerX get() = (left + right) / 2.0
 
 /** Android-independent page geometry, with coordinates in the original image. */
@@ -18,8 +20,10 @@ internal class OcrLayout {
             require(width in 1..16384 && height in 1..131072 && width.toLong() * height <= 160_000_000L)
             var sample = 1
             while (width > 2048 * sample) sample *= 2
-            val span = 2048 * sample
-            val step = span - 384 * sample
+            // The detector caps its longest edge at 960. Avoid shrinking a
+            // narrow strip's small glyphs just to fit an unnecessarily tall tile.
+            val span = (width * 2 / sample).coerceIn(960, 2048) * sample
+            val step = span - minOf(384 * sample, span / 5)
             return buildList {
                 var top = 0
                 while (true) {
@@ -73,6 +77,13 @@ internal class OcrLayout {
         val pitch = (right.width + left.width) / 2.0
         val gap = right.left - left.right
         val overlap = minOf(right.bottom, left.bottom) - maxOf(right.top, left.top)
+        // Only a tightly aligned final CJK glyph may finish a vertical chain.
+        // A square glyph cannot initiate or extend a chain on its own.
+        if (!left.vertical) {
+            return minOf(right.width, left.width) >= .8 * maxOf(right.width, left.width) &&
+                gap >= -.1 * pitch && gap <= .25 * pitch && abs(right.top - left.top) <= .3 * pitch &&
+                overlap >= .9 * left.height
+        }
         return minOf(right.width, left.width) >= .7 * maxOf(right.width, left.width) &&
             gap >= -.4 * pitch && gap <= .5 * pitch && abs(right.top - left.top) <= .5 * pitch &&
             overlap >= .8 * minOf(right.height, left.height)
@@ -80,13 +91,14 @@ internal class OcrLayout {
 
     fun dialogues(): List<OcrLine> {
         val columns = lines.indices.filter { lines[it].vertical }
+        val candidates = columns + lines.indices.filter { lines[it].terminalGlyph }
         val next = mutableMapOf<Int, Int>()
         val incoming = IntArray(lines.size)
         for (i in columns) {
             val right = lines[i]
             var matches = 0
             var candidate = -1
-            for (j in columns) {
+            for (j in candidates) {
                 val left = lines[j]
                 if (right.centerX <= left.centerX || !aligned(right, left)) continue
                 incoming[j]++

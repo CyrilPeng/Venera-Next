@@ -37,13 +37,41 @@ class PpOcr(modelDir: File) : Closeable {
     }
 
     fun recognize(bitmap: Bitmap, cancelled: () -> Boolean = { false }): List<OcrLine> {
+        val boxes = detect(bitmap, cancelled)
+        val result = readBoxes(bitmap, boxes, cancelled)
+        // A frame mistaken for a single text line can swallow the whole page.
+        // Retry once without the outer margins; never recurse or replace a good read.
+        val box = boxes.singleOrNull() ?: return result
+        if (box.width * box.height < .75f * bitmap.width * bitmap.height ||
+            minOf(bitmap.width, bitmap.height) < 96 || (result.firstOrNull()?.score ?: 0f) >= .75f
+        ) return result
+        if (cancelled()) throw CancellationException()
+        val dx = bitmap.width / 6
+        val dy = bitmap.height / 6
+        val center = Bitmap.createBitmap(bitmap, dx, dy, bitmap.width - 2 * dx, bitmap.height - 2 * dy)
+        try {
+            val candidates = detect(center, cancelled).filter {
+                it.left > 0 && it.top > 0 && it.right < center.width && it.bottom < center.height
+            }
+            return readBoxes(center, candidates, cancelled).filter { it.score >= .8f }.map {
+                it.copy(left = it.left + dx, top = it.top + dy, right = it.right + dx, bottom = it.bottom + dy)
+            }.ifEmpty { result }
+        } finally {
+            center.recycle()
+        }
+    }
+
+    private fun detect(bitmap: Bitmap, cancelled: () -> Boolean): List<PpOcrBox> {
         val ratio = minOf(1f, 960f / maxOf(bitmap.width, bitmap.height))
         fun aligned(side: Int) = maxOf(1, (side * ratio / 32).roundToInt()) * 32
         val width = aligned(bitmap.width)
         val height = aligned(bitmap.height)
         val mask = infer(detector, bitmap, width, height)
         if (cancelled()) throw CancellationException()
-        val boxes = textRegions(mask, width, height, bitmap.width, bitmap.height)
+        return textRegions(mask, width, height, bitmap.width, bitmap.height)
+    }
+
+    private fun readBoxes(bitmap: Bitmap, boxes: List<PpOcrBox>, cancelled: () -> Boolean): List<OcrLine> {
         return boxes.mapNotNull { box ->
             if (cancelled()) throw CancellationException()
             val crop = Bitmap.createBitmap(bitmap, box.left, box.top, box.width, box.height)
@@ -51,7 +79,24 @@ class PpOcr(modelDir: File) : Closeable {
                 val aspect = if (box.vertical) box.height.toFloat() / box.width else box.width.toFloat() / box.height
                 val contentWidth = ceil(48 * aspect).toInt().coerceIn(1, 960)
                 val scores = infer(recognizer, crop, contentWidth, 48, maxOf(320, contentWidth), box.vertical)
-                decodeText(scores, labels, box)
+                val initial = decodeText(scores, labels, box)
+                if (!box.vertical || aspect > 2.5f || (initial?.score ?: 0f) >= .96f) return@mapNotNull initial
+                // Short CJK columns can resemble different characters when rotated.
+                // Read two upright glyphs as a row only if the midpoint is clear.
+                if (cancelled()) throw CancellationException()
+                val pair = Bitmap.createScaledBitmap(crop, 48, 96, true)
+                try {
+                    val pixels = IntArray(48 * 96)
+                    pair.getPixels(pixels, 0, 48, 0, 0, 48, 96)
+                    if (!hasGlyphGap(pixels)) return@mapNotNull initial
+                    val upright = infer(recognizer, pair, 96, 48, 320, vertical = true, uprightPair = true)
+                    val alternative = decodeText(upright, labels, box)
+                    if (alternative != null && alternative.text.codePointCount(0, alternative.text.length) == 2 &&
+                        alternative.score >= .85f && alternative.score > (initial?.score ?: 0f) + .03f
+                    ) alternative else initial
+                } finally {
+                    if (pair !== crop) pair.recycle()
+                }
             } finally {
                 if (crop !== bitmap) crop.recycle()
             }
@@ -65,6 +110,7 @@ class PpOcr(modelDir: File) : Closeable {
         height: Int,
         paddedWidth: Int = width,
         vertical: Boolean = false,
+        uprightPair: Boolean = false,
     ): FloatBuffer {
         val plane = paddedWidth * height
         val buffer = ByteBuffer.allocateDirect(3 * plane * Float.SIZE_BYTES)
@@ -78,7 +124,11 @@ class PpOcr(modelDir: File) : Closeable {
                 for (x in row.indices) {
                     // RapidOCR uses BGR, normalized to [-1,1]. Vertical strips are
                     // rotated counter-clockwise so the top character comes first.
-                    val i = if (vertical) (height - 1 - x) * paddedWidth + y else y * paddedWidth + x
+                    val i = when {
+                        uprightPair -> (y % height) * paddedWidth + x + (y / height) * height
+                        vertical -> (height - 1 - x) * paddedWidth + y
+                        else -> y * paddedWidth + x
+                    }
                     val pixel = row[x]
                     buffer.put(i, (pixel and 255) / 127.5f - 1)
                     buffer.put(i + plane, (pixel ushr 8 and 255) / 127.5f - 1)

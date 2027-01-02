@@ -100,3 +100,25 @@ internal fun decodeText(
     if (text.isBlank() || confidence / count < 0.5f) return null
     return OcrLine(text.toString().trim(), confidence / count, box.left, box.top, box.right, box.bottom)
 }
+
+/** The normalized 48x96 column must have two inked halves and a clear separator. */
+internal fun hasGlyphGap(pixels: IntArray): Boolean {
+    require(pixels.size == 48 * 96)
+    var topInk = 0
+    var bottomInk = 0
+    for (y in 0 until 96) {
+        var darkest = 255
+        var lightest = 0
+        for (x in 3 until 45) {
+            val color = pixels[y * 48 + x]
+            val luminance = ((color ushr 16 and 255) + 2 * (color ushr 8 and 255) + (color and 255)) / 4
+            darkest = minOf(darkest, luminance)
+            lightest = maxOf(lightest, luminance)
+        }
+        if (lightest - darkest >= 64) {
+            if (y in 46..49) return false
+            if (y < 46) topInk++ else bottomInk++
+        }
+    }
+    return topInk >= 8 && bottomInk >= 8
+}
